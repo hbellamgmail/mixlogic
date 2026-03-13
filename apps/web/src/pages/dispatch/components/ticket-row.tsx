@@ -1,0 +1,45 @@
+import type { DispatchTicketViewModel, TicketStage } from "@dcop/types";
+
+import { cn } from "@/lib/utils";
+
+const stageBadge: Record<TicketStage, { label: string; className: string }> = {
+  queued: { label: "Queued", className: "bg-muted text-muted-foreground" },
+  at_plant: { label: "At plant", className: "bg-muted text-muted-foreground" },
+  loading: { label: "Loading", className: "bg-success/15 text-success" },
+  in_transit: { label: "In transit", className: "bg-info/15 text-info" },
+  at_site: { label: "At site", className: "bg-success/15 text-success" },
+  pouring: { label: "Pouring", className: "bg-success/15 text-success" },
+  returning: { label: "Returning", className: "bg-muted text-muted-foreground" },
+  complete: { label: "Complete", className: "bg-muted text-muted-foreground" },
+};
+
+export function TicketRow({ ticket }: { ticket: DispatchTicketViewModel }) {
+  const badge = stageBadge[ticket.stage];
+  const isUnassigned = !ticket.truckName;
+
+  return (
+    <div className="flex items-center gap-3 px-3 py-1.5 text-sm">
+      <span className="w-12 shrink-0 text-xs text-muted-foreground">{ticket.code}</span>
+      <span
+        className={cn(
+          "w-12 shrink-0 font-medium",
+          isUnassigned ? "text-danger" : "text-foreground",
+        )}
+      >
+        {ticket.truckName ?? "───"}
+      </span>
+      <span
+        className={cn(
+          "inline-flex shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+          badge.className,
+        )}
+      >
+        {badge.label}
+      </span>
+      <span className="ml-auto shrink-0 text-xs text-muted-foreground">{ticket.metricLabel}</span>
+      <span className="w-10 shrink-0 text-right text-xs text-muted-foreground">
+        {ticket.quantityYd}yd
+      </span>
+    </div>
+  );
+}

@@ -1,0 +1,86 @@
+import type { DispatchJobViewModel } from "@dcop/types";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+import { CopilotInline } from "./copilot-inline";
+import { OrderCard } from "./order-card";
+
+const toneDot: Record<string, string> = {
+  danger: "bg-danger",
+  warning: "bg-warning",
+  info: "bg-info",
+  success: "bg-success",
+  neutral: "bg-muted-foreground",
+};
+
+const toneBadge: Record<string, string> = {
+  danger: "bg-danger/15 text-danger",
+  warning: "bg-warning/15 text-warning",
+  info: "bg-info/15 text-info",
+  success: "bg-success/15 text-success",
+  neutral: "bg-muted text-muted-foreground",
+};
+
+interface JobCardProps {
+  job: DispatchJobViewModel;
+  expanded: boolean;
+  onToggle: () => void;
+}
+
+export function JobCard({ job, expanded, onToggle }: JobCardProps) {
+  const totalOrders = job.orders.length;
+  const totalTickets = job.orders.reduce((sum, o) => sum + o.tickets.length, 0);
+
+  return (
+    <div className="rounded-lg border bg-card">
+      {/* Job header — always visible */}
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30"
+      >
+        <span className={cn("h-2 w-2 shrink-0 rounded-full", toneDot[job.priority])} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-foreground">{job.code}</span>
+            <span className="text-sm text-muted-foreground">&middot;</span>
+            <span className="truncate text-sm text-foreground">{job.customerName}</span>
+            <span
+              className={cn(
+                "inline-flex shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+                toneBadge[job.priority],
+              )}
+            >
+              {job.stageLabel}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {job.siteAddress} &middot; {totalOrders} {totalOrders === 1 ? "order" : "orders"} &middot; {totalTickets} tickets
+          </p>
+        </div>
+        {job.urgencyLabel && (
+          <span className={cn("shrink-0 text-xs font-medium", job.priority === "danger" ? "text-danger" : "text-warning")}>
+            {job.urgencyLabel}
+          </span>
+        )}
+        {expanded ? (
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+        ) : (
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        )}
+      </button>
+
+      {/* Expanded content */}
+      {expanded && (
+        <div className="space-y-2 border-t px-4 py-3">
+          {job.orders.map((order) => (
+            <OrderCard key={order.id} order={order} />
+          ))}
+          {job.suggestions.map((s) => (
+            <CopilotInline key={s.id} suggestion={s} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,119 +1,96 @@
-import { ArrowRight } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Calendar, Clock, Package } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
-import {
-  ActivityFeed,
-  FleetSnapshot,
-  MetricGrid,
-  PlantSnapshot,
-  RecommendationCard,
-  SectionHeader,
-} from "@/components/shared";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { useCopilotDecisions } from "@/hooks/use-copilot-decisions";
 import { useMockData } from "@/hooks/use-mock-data";
+import { cn } from "@/lib/utils";
 
-import { AtRiskJobCard } from "./components/at-risk-job-card";
-import { QuickLinksPanel } from "./components/quick-links-panel";
+import { AttentionList } from "./components/attention-list";
+import { CopilotChip } from "./components/copilot-chip";
+import { FleetPulse } from "./components/fleet-pulse";
+import { MiniStatus } from "./components/mini-status";
+
+const toneColor: Record<string, string> = {
+  danger: "text-danger",
+  warning: "text-warning",
+  info: "text-info",
+  success: "text-success",
+  neutral: "text-foreground",
+};
 
 export function OverviewPage() {
   const data = useMockData();
-  const { pendingInbox, handleDecision } = useCopilotDecisions(data.suggestions);
 
-  const atRiskJobs = data.jobs.filter((j) => j.priority === "danger" || j.priority === "warning");
+  const healthyJobs = data.jobs.filter((j) => j.priority === "success" || j.priority === "info").length;
+  const healthyPlants = data.plants.filter((p) => p.tone === "success" || p.tone === "info").length;
 
   return (
-    <AppShell
-      activeNav="overview"
-      dateLabel={data.dateLabel}
-      description="Exception-first view of today's operations. Focus on what needs a decision."
-      pendingApprovals={pendingInbox.length}
-      tenantName={data.tenant.name}
-      title="Overview"
-      workspaceName={data.tenant.workspace}
-    >
+    <AppShell>
       <div className="space-y-6">
-        <div className="flex flex-wrap gap-3">
-          <Button asChild>
-            <Link to="/dispatch">
-              Open dispatch
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/copilot">Review copilot inbox</Link>
-          </Button>
+        {/* Section 1 — Shift context header */}
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {data.shiftContext.greeting}
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5" />
+              {data.shiftContext.dateLabel}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5" />
+              {data.shiftContext.timeRemainingLabel}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Package className="h-3.5 w-3.5" />
+              {data.shiftContext.loadsRemainingLabel}
+            </span>
+          </div>
         </div>
 
-        <MetricGrid metrics={data.overviewMetrics} />
-
-        <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-          <Card>
-            <CardHeader>
-              <SectionHeader
-                title="At risk today"
-                description="Jobs that need a real decision, not every piece of live operational data."
-              />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {atRiskJobs.map((job) => (
-                <AtRiskJobCard key={job.id} job={job} />
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <SectionHeader
-                title="Copilot recommendations"
-                description="AI appears as a strong product capability inside the workflow."
-              />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {pendingInbox.slice(0, 2).map((item) => (
-                <RecommendationCard key={item.id} item={item} onDecision={handleDecision} />
-              ))}
-            </CardContent>
-          </Card>
+        {/* Section 2 — Fleet pulse bar */}
+        <div className="space-y-2 rounded-lg border bg-card p-4">
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Fleet pulse
+          </h2>
+          <FleetPulse segments={data.fleetPulse} />
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[0.95fr_0.95fr_1.1fr]">
-          <Card>
-            <CardHeader>
-              <SectionHeader title="Recent activity" description="Operational events at a glance." />
-            </CardHeader>
-            <CardContent>
-              <ActivityFeed activity={data.activity} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <SectionHeader title="Plant and fleet snapshot" description="Support context for the overview." />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {data.plants.slice(0, 2).map((plant) => (
-                <PlantSnapshot key={plant.id} plant={plant} />
-              ))}
-              <Separator />
-              {data.fleet.slice(0, 2).map((truck) => (
-                <FleetSnapshot key={truck.id} truck={truck} />
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <SectionHeader title="Quick links" description="Common next steps." />
-            </CardHeader>
-            <CardContent>
-              <QuickLinksPanel links={data.quickLinks} />
-            </CardContent>
-          </Card>
+        {/* Section 3 — Enriched KPI cards */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {data.enrichedMetrics.map((metric) => (
+            <div key={metric.label} className="rounded-lg border bg-card p-4">
+              <p className="text-xs font-medium text-muted-foreground">{metric.label}</p>
+              <p className={cn("mt-1 text-2xl font-semibold", toneColor[metric.tone] ?? "text-foreground")}>
+                {metric.value}
+              </p>
+              {metric.delta && (
+                <p className="mt-0.5 text-xs text-muted-foreground">{metric.delta}</p>
+              )}
+              {metric.context && (
+                <p className="mt-0.5 text-xs text-muted-foreground">{metric.context}</p>
+              )}
+            </div>
+          ))}
         </div>
+
+        {/* Section 4 — Copilot status chip */}
+        <CopilotChip status={data.copilotStatus} />
+
+        {/* Section 5 — Attention list */}
+        <div className="space-y-3">
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Needs your attention
+          </h2>
+          <AttentionList items={data.attentionItems} />
+        </div>
+
+        {/* Section 6 — Plant & fleet mini-status */}
+        <MiniStatus plants={data.plantsMini} fleet={data.fleetSummary} />
+
+        {/* Footer */}
+        <p className="text-center text-xs text-muted-foreground">
+          {healthyJobs} jobs on track &middot; {healthyPlants} plants healthy
+        </p>
       </div>
     </AppShell>
   );

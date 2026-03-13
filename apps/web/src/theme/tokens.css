@@ -1,43 +1,85 @@
 :root {
   color-scheme: light;
 
-  --background: 36 40% 98%;
-  --foreground: 218 24% 17%;
+  --background: 0 0% 100%;
+  --foreground: 240 10% 3.9%;
 
   --card: 0 0% 100%;
-  --card-foreground: 218 24% 17%;
+  --card-foreground: 240 10% 3.9%;
   --popover: 0 0% 100%;
-  --popover-foreground: 218 24% 17%;
+  --popover-foreground: 240 10% 3.9%;
 
-  --primary: 23 84% 55%;
-  --primary-foreground: 24 33% 98%;
-  --secondary: 214 33% 96%;
-  --secondary-foreground: 220 20% 24%;
-  --muted: 210 24% 95%;
-  --muted-foreground: 216 14% 45%;
-  --accent: 24 86% 95%;
-  --accent-foreground: 20 68% 30%;
+  --primary: 240 5.9% 10%;
+  --primary-foreground: 0 0% 98%;
+  --secondary: 240 4.8% 95.9%;
+  --secondary-foreground: 240 5.9% 10%;
+  --muted: 240 4.8% 95.9%;
+  --muted-foreground: 240 3.8% 46.1%;
+  --accent: 240 4.8% 95.9%;
+  --accent-foreground: 240 5.9% 10%;
 
-  --success: 145 52% 42%;
-  --success-foreground: 150 33% 98%;
-  --warning: 30 92% 52%;
-  --warning-foreground: 24 33% 98%;
-  --danger: 0 72% 55%;
+  --success: 142 48% 38%;
+  --success-foreground: 0 0% 100%;
+  --warning: 32 80% 50%;
+  --warning-foreground: 0 0% 100%;
+  --danger: 0 68% 50%;
   --danger-foreground: 0 0% 100%;
-  --info: 212 71% 52%;
-  --info-foreground: 210 40% 98%;
+  --info: 214 60% 50%;
+  --info-foreground: 0 0% 100%;
 
-  --border: 214 27% 90%;
-  --input: 214 27% 88%;
-  --ring: 23 84% 55%;
+  --border: 240 5.9% 90%;
+  --input: 240 5.9% 90%;
+  --ring: 240 5.9% 10%;
 
-  --radius: 1rem;
-  --shadow-app: 0 24px 80px hsl(220 28% 18% / 0.08);
-  --shadow-card: 0 16px 40px hsl(220 28% 18% / 0.06);
+  --radius: 0.625rem;
+  --shadow-app: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 
-  --app-sidebar-width: 16rem;
-  --app-topbar-height: 4.5rem;
-  --page-max-width: 96rem;
-  --card-gap: 1.25rem;
-  --table-row-height: 3.75rem;
+  --app-sidebar-width: 15rem;
+  --app-topbar-height: 3.5rem;
+  --card-gap: 1rem;
+  --table-row-height: 3rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: 240 10% 3.9%;
+  --foreground: 0 0% 98%;
+
+  --card: 240 10% 6%;
+  --card-foreground: 0 0% 98%;
+  --popover: 240 10% 6%;
+  --popover-foreground: 0 0% 98%;
+
+  --primary: 0 0% 98%;
+  --primary-foreground: 240 5.9% 10%;
+  --secondary: 240 3.7% 15.9%;
+  --secondary-foreground: 0 0% 98%;
+  --muted: 240 3.7% 15.9%;
+  --muted-foreground: 240 5% 64.9%;
+  --accent: 240 3.7% 15.9%;
+  --accent-foreground: 0 0% 98%;
+
+  --success: 142 52% 45%;
+  --success-foreground: 0 0% 100%;
+  --warning: 32 85% 55%;
+  --warning-foreground: 0 0% 100%;
+  --danger: 0 72% 58%;
+  --danger-foreground: 0 0% 100%;
+  --info: 214 65% 58%;
+  --info-foreground: 0 0% 100%;
+
+  --border: 240 3.7% 15.9%;
+  --input: 240 3.7% 15.9%;
+  --ring: 240 4.9% 83.9%;
+
+  --radius: 0.625rem;
+  --shadow-app: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.2);
+
+  --app-sidebar-width: 15rem;
+  --app-topbar-height: 3.5rem;
+  --card-gap: 1rem;
+  --table-row-height: 3rem;
 }

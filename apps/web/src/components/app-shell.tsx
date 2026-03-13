@@ -1,204 +1,336 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   Bell,
   Bot,
-  Building2,
+  ChevronRight,
   ClipboardList,
   Factory,
   Gauge,
   LayoutDashboard,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
+  Sun,
   Truck,
 } from "lucide-react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { useTheme } from "@/hooks/use-theme";
 import { cn } from "@/lib/utils";
 
-type AppNavKey = "overview" | "dispatch" | "jobs" | "plants" | "fleet" | "copilot" | "settings";
+/* ------------------------------------------------------------------ */
+/*  Navigation definitions                                            */
+/* ------------------------------------------------------------------ */
 
-interface AppShellProps {
-  activeNav: AppNavKey;
-  children: ReactNode;
-  dateLabel: string;
-  description: string;
-  environmentLabel?: string;
-  pageActions?: ReactNode;
-  pendingApprovals: number;
-  tenantName: string;
-  title: string;
-  workspaceName: string;
-}
-
-const navItems: Array<{
-  key: AppNavKey;
+interface NavDef {
   label: string;
   to: string;
   icon: typeof LayoutDashboard;
-}> = [
-  { key: "overview", label: "Overview", to: "/", icon: LayoutDashboard },
-  { key: "dispatch", label: "Dispatch", to: "/dispatch", icon: Gauge },
-  { key: "jobs", label: "Jobs", to: "/jobs", icon: ClipboardList },
-  { key: "plants", label: "Plants", to: "/plants", icon: Factory },
-  { key: "fleet", label: "Fleet", to: "/fleet", icon: Truck },
-  { key: "copilot", label: "Copilot", to: "/copilot", icon: Bot },
-  { key: "settings", label: "Settings", to: "/settings", icon: Settings },
+}
+
+interface NavGroup {
+  title: string;
+  items: NavDef[];
+}
+
+const navGroups: NavGroup[] = [
+  {
+    title: "Operations",
+    items: [
+      { label: "Overview", to: "/", icon: LayoutDashboard },
+      { label: "Dispatch", to: "/dispatch", icon: Gauge },
+      { label: "Jobs", to: "/jobs", icon: ClipboardList },
+    ],
+  },
+  {
+    title: "Assets",
+    items: [
+      { label: "Plants", to: "/plants", icon: Factory },
+      { label: "Fleet", to: "/fleet", icon: Truck },
+    ],
+  },
+  {
+    title: "Intelligence",
+    items: [{ label: "Copilot", to: "/copilot", icon: Bot }],
+  },
 ];
 
-function NavItem({
-  active,
-  icon: Icon,
-  label,
-}: {
-  active: boolean;
-  icon: typeof LayoutDashboard;
-  label: string;
-}) {
+const bottomNav: NavDef[] = [
+  { label: "Settings", to: "/settings", icon: Settings },
+];
+
+/* ------------------------------------------------------------------ */
+/*  Route → breadcrumb label mapping                                   */
+/* ------------------------------------------------------------------ */
+
+const routeLabels: Record<string, string> = {
+  "/": "Overview",
+  "/dispatch": "Dispatch",
+  "/jobs": "Jobs",
+  "/plants": "Plants",
+  "/fleet": "Fleet",
+  "/copilot": "Copilot",
+  "/settings": "Settings",
+};
+
+/* ------------------------------------------------------------------ */
+/*  Sidebar collapse persistence                                       */
+/* ------------------------------------------------------------------ */
+
+const SIDEBAR_KEY = "dcop-sidebar";
+
+function getInitialCollapsed(): boolean {
+  return localStorage.getItem(SIDEBAR_KEY) === "true";
+}
+
+/* ------------------------------------------------------------------ */
+/*  Shared sidebar link                                                */
+/* ------------------------------------------------------------------ */
+
+function SidebarLink({ item, collapsed }: { item: NavDef; collapsed: boolean }) {
   return (
-    <span
-      className={cn(
-        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-        active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+    <NavLink end={item.to === "/"} to={item.to}>
+      {({ isActive }) => (
+        <span
+          className={cn(
+            "flex items-center rounded-md transition-colors",
+            collapsed ? "justify-center p-2" : "gap-3 px-3 py-2",
+            isActive
+              ? "bg-secondary text-foreground"
+              : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
+          )}
+          title={collapsed ? item.label : undefined}
+        >
+          <item.icon className="h-4 w-4 shrink-0" />
+          {!collapsed && <span className="text-sm font-medium">{item.label}</span>}
+        </span>
       )}
-    >
-      <Icon className="h-4 w-4" />
-      <span>{label}</span>
-    </span>
+    </NavLink>
   );
 }
 
-export function AppShell({
-  activeNav,
-  children,
-  dateLabel,
-  description,
-  environmentLabel,
-  pageActions,
-  pendingApprovals,
-  tenantName,
-  title,
-  workspaceName,
-}: AppShellProps) {
+/* ------------------------------------------------------------------ */
+/*  Mobile sidebar link (always expanded, closes sheet)                */
+/* ------------------------------------------------------------------ */
+
+function MobileSidebarLink({ item, onClose }: { item: NavDef; onClose: () => void }) {
   return (
-    <div className="app-shell bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1800px]">
-        <aside className="app-sidebar hidden border-r bg-card/80 px-5 py-6 lg:flex lg:flex-col">
-          <Link className="flex items-center gap-3" to="/">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Bot className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-display text-lg font-semibold">Dcop</p>
-              <p className="text-sm text-muted-foreground">AI dispatch SaaS</p>
-            </div>
-          </Link>
+    <NavLink end={item.to === "/"} to={item.to} onClick={onClose}>
+      {({ isActive }) => (
+        <span
+          className={cn(
+            "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+            isActive
+              ? "bg-secondary text-foreground"
+              : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
+          )}
+        >
+          <item.icon className="h-4 w-4" />
+          <span>{item.label}</span>
+        </span>
+      )}
+    </NavLink>
+  );
+}
 
-          <div className="mt-8 rounded-xl border bg-accent/60 p-4">
-            <p className="text-xs font-medium uppercase tracking-eyebrow text-accent-foreground">Workspace</p>
-            <p className="mt-3 text-sm font-medium text-foreground">{workspaceName}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{tenantName}</p>
+/* ------------------------------------------------------------------ */
+/*  AppShell                                                           */
+/* ------------------------------------------------------------------ */
+
+interface AppShellProps {
+  children: ReactNode;
+  /** When true, main area has no padding and overflow-hidden (for full-bleed pages like dispatch). */
+  flush?: boolean;
+}
+
+export function AppShell({ children, flush }: AppShellProps) {
+  const { theme, toggle } = useTheme();
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(getInitialCollapsed);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((c) => {
+      localStorage.setItem(SIDEBAR_KEY, String(!c));
+      return !c;
+    });
+  }, []);
+
+  // Close mobile nav on route change
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  const pageLabel = routeLabels[location.pathname] ?? "Page";
+  const notificationCount = 3; // placeholder
+
+  return (
+    <div className="app-shell flex bg-background text-foreground">
+      {/* ── Desktop sidebar ── */}
+      <aside
+        className={cn(
+          "hidden flex-col border-r bg-card transition-[width] duration-200 lg:flex",
+          collapsed ? "w-14" : "app-sidebar",
+        )}
+      >
+        {/* Logo */}
+        <div className={cn("flex h-14 items-center", collapsed ? "justify-center px-2" : "gap-2.5 px-5")}>
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-foreground text-background">
+            <Bot className="h-4 w-4" />
           </div>
-
-          <nav className="mt-8 space-y-1">
-            {navItems.map((item) => (
-              <NavLink key={item.key} end={item.to === "/"} to={item.to}>
-                {({ isActive }) => <NavItem active={isActive || activeNav === item.key} icon={item.icon} label={item.label} />}
-              </NavLink>
-            ))}
-          </nav>
-
-          <div className="mt-auto rounded-xl border bg-muted/40 p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-foreground">Copilot review</p>
-                <p className="text-sm text-muted-foreground">Pending decisions for the current scenario.</p>
-              </div>
-              <Badge variant={pendingApprovals > 0 ? "warning" : "success"}>{pendingApprovals}</Badge>
-            </div>
-          </div>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="app-topbar sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
-            <div className="flex h-full flex-col gap-3 px-4 py-4 lg:px-8">
-              <div className="flex flex-wrap items-center gap-3">
-                <Button className="gap-2" size="sm" variant="outline">
-                  <Building2 className="h-4 w-4" />
-                  <span>{tenantName}</span>
-                </Button>
-
-                <div className="relative min-w-[260px] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input className="pl-9" placeholder="Search jobs, tickets, customers" readOnly value="" />
-                </div>
-
-                {environmentLabel ? <Badge variant="info">{environmentLabel}</Badge> : null}
-                <Badge variant={pendingApprovals > 0 ? "warning" : "success"}>
-                  {pendingApprovals > 0 ? `${pendingApprovals} approvals` : "No approvals waiting"}
-                </Badge>
-
-                <div className="ml-auto flex items-center gap-2">
-                  <Button size="icon" variant="ghost">
-                    <Bell className="h-4 w-4" />
-                  </Button>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button className="gap-3 px-2" variant="ghost">
-                        <Avatar className="h-9 w-9">
-                          <AvatarFallback>DW</AvatarFallback>
-                        </Avatar>
-                        <span className="hidden text-left sm:block">
-                          <span className="block text-sm font-medium">Dispatch Lead</span>
-                          <span className="block text-xs text-muted-foreground">Operations</span>
-                        </span>
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56">
-                      <DropdownMenuLabel>Account</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem>Profile</DropdownMenuItem>
-                      <DropdownMenuItem>Workspace settings</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem>Sign out</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-
-            </div>
-          </header>
-
-          <main className="flex-1 px-4 py-6 lg:px-8">
-            <div className="page-canvas mx-auto space-y-6">
-              <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-                <div className="space-y-2">
-                  <p className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">{dateLabel}</p>
-                  <h1 className="font-display text-3xl font-semibold text-foreground lg:text-4xl">{title}</h1>
-                  <p className="max-w-3xl text-sm leading-7 text-muted-foreground">{description}</p>
-                </div>
-                {pageActions ? <div className="flex flex-wrap items-center gap-3">{pageActions}</div> : null}
-              </div>
-
-              <Separator />
-
-              {children}
-            </div>
-          </main>
+          {!collapsed && (
+            <Link className="text-sm font-semibold tracking-tight" to="/">
+              Dcop
+            </Link>
+          )}
         </div>
+
+        {/* Nav groups */}
+        <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-4">
+          {navGroups.map((group) => (
+            <div key={group.title}>
+              {!collapsed && (
+                <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  {group.title}
+                </p>
+              )}
+              <div className="space-y-0.5">
+                {group.items.map((item) => (
+                  <SidebarLink key={item.to} item={item} collapsed={collapsed} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom */}
+        <div className="space-y-0.5 border-t px-2 py-3">
+          {bottomNav.map((item) => (
+            <SidebarLink key={item.to} item={item} collapsed={collapsed} />
+          ))}
+          {!collapsed && (
+            <div className="flex items-center gap-3 px-3 py-2">
+              <Avatar className="h-7 w-7">
+                <AvatarFallback className="text-xs">DW</AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">Dispatch Lead</p>
+              </div>
+            </div>
+          )}
+          {collapsed && (
+            <div className="flex justify-center py-2">
+              <Avatar className="h-7 w-7">
+                <AvatarFallback className="text-xs">DW</AvatarFallback>
+              </Avatar>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* ── Main area ── */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Topbar */}
+        <header className="app-topbar flex items-center gap-3 border-b bg-background px-4 md:px-6 lg:px-10 xl:px-12">
+          {/* Mobile hamburger */}
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+            <SheetTrigger asChild>
+              <Button size="icon" variant="ghost" className="h-8 w-8 lg:hidden">
+                <Menu className="h-4 w-4" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent>
+              <div className="flex h-full flex-col">
+                <div className="flex h-14 items-center gap-2.5 px-5">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-md bg-foreground text-background">
+                    <Bot className="h-4 w-4" />
+                  </div>
+                  <span className="text-sm font-semibold tracking-tight">Dcop</span>
+                </div>
+                <nav className="flex-1 space-y-4 px-3 py-4">
+                  {navGroups.map((group) => (
+                    <div key={group.title}>
+                      <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        {group.title}
+                      </p>
+                      <div className="space-y-0.5">
+                        {group.items.map((item) => (
+                          <MobileSidebarLink key={item.to} item={item} onClose={() => setMobileOpen(false)} />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </nav>
+                <div className="border-t px-3 py-3">
+                  {bottomNav.map((item) => (
+                    <MobileSidebarLink key={item.to} item={item} onClose={() => setMobileOpen(false)} />
+                  ))}
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          {/* Collapse toggle (desktop) */}
+          <Button
+            onClick={toggleCollapsed}
+            size="icon"
+            variant="ghost"
+            className="hidden h-8 w-8 lg:inline-flex"
+          >
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          </Button>
+
+          {/* Breadcrumb */}
+          <div className="hidden items-center gap-1.5 text-sm text-muted-foreground lg:flex">
+            <span>Dcop</span>
+            <ChevronRight className="h-3 w-3" />
+            <span className="font-medium text-foreground">{pageLabel}</span>
+          </div>
+
+          {/* Spacer */}
+          <div className="flex-1" />
+
+          {/* Search */}
+          <div className="relative w-full max-w-xs sm:max-w-sm lg:max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="h-8 pl-9 pr-12 text-sm"
+              placeholder="Search..."
+              readOnly
+              value=""
+            />
+            <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-block">
+              ⌘K
+            </kbd>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center gap-1">
+            <Button onClick={toggle} size="icon" variant="ghost" className="h-8 w-8">
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+            <Button size="icon" variant="ghost" className="relative h-8 w-8">
+              <Bell className="h-4 w-4" />
+              {notificationCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-danger text-[10px] font-medium text-danger-foreground">
+                  {notificationCount}
+                </span>
+              )}
+            </Button>
+          </div>
+        </header>
+
+        {/* Page content */}
+        <main className={cn("flex-1", flush ? "overflow-hidden" : "overflow-auto px-4 py-6 md:px-6 lg:px-10 xl:px-12")}>
+          {children}
+        </main>
       </div>
     </div>
   );

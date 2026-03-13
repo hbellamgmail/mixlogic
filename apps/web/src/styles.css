@@ -14,9 +14,6 @@
     margin: 0;
     min-width: 320px;
     min-height: 100vh;
-    background-image:
-      radial-gradient(circle at top, hsl(var(--accent) / 0.6), transparent 28%),
-      linear-gradient(180deg, hsl(var(--background)), hsl(210 33% 97%));
   }
 
   a {
@@ -48,10 +45,6 @@
     min-height: var(--app-topbar-height);
   }
 
-  .page-canvas {
-    max-width: var(--page-max-width);
-  }
-
   .card-stack {
     gap: var(--card-gap);
   }
@@ -61,7 +54,7 @@
   }
 
   .soft-surface {
-    @apply bg-card shadow-card;
+    @apply bg-card shadow-card rounded-lg border;
   }
 
   .pill-status {
