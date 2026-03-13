@@ -101,6 +101,42 @@ Avoid changes that make the UX look smarter while weakening these measurable out
 - Treat tickets as the primary cross-system record because they combine dispatch, batch, GPS, and accounting context.
 - When there is tension between "nice AI output" and operational reliability, choose reliability.
 
+## Frontend Architecture
+
+The web app follows a feature-folder convention with a view-model bridge pattern:
+
+### Structure
+```
+apps/web/src/
+  pages/<feature>/
+    <feature>-page.tsx          # Route component, self-contained
+    components/                 # Feature-specific sub-components
+  components/
+    shared/                     # Cross-feature reusable components
+    ui/                         # Radix-based primitives (Badge, Card, Table, etc.)
+    app-shell.tsx               # Authenticated SaaS shell (sidebar, topbar, page chrome)
+  hooks/                        # Shared hooks (use-copilot-decisions, use-mock-data)
+  mocks/                        # Mock data and domain-to-view-model mappers
+  lib/                          # Utility functions (tone mapping, cn helper)
+```
+
+### View-Model Pattern
+- Domain types live in `@dcop/types` (`Truck`, `Ticket`, `Plant`, `CopilotSuggestion`)
+- View-model types also live in `@dcop/types` (`TruckViewModel`, `JobViewModel`, `SuggestionViewModel`)
+- Components only import view-model types, never raw domain types
+- Mapper functions in `mocks/mappers.ts` bridge domain → view-model (future tRPC integration point)
+- `UiTone` (`"neutral" | "info" | "success" | "warning" | "danger"`) is the universal visual severity type
+
+### Self-Contained Pages
+- Each page calls `useMockData()` and `useCopilotDecisions()` internally
+- No prop drilling through the router — App.tsx is a thin route map (~30 lines)
+- Pages own their AppShell configuration (title, description, nav key, page actions)
+
+### Exception-First UI
+- Overview shows at-risk jobs and pending copilot decisions first
+- Normal operations stay out of the operator's way
+- Copilot inbox is the canonical AI surface with approve/dismiss/edit workflow
+
 ## Local References
 
 - `docs/readymix-copilot-spec.docx`

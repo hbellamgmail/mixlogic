@@ -65,3 +65,13 @@ Use harness-first development for copilot logic.
 - Page and route files own layout composition only; shared UI primitives own surfaces, borders, and visual tone.
 - Do not use raw palette utilities, arbitrary visual utilities, or `white`/`black` opacity utilities in `apps/web/src`.
 - Run `pnpm --filter @dcop/web design:check` before considering frontend styling work complete.
+
+## Frontend Architecture
+
+- Feature folder convention: `pages/<feature>/<feature>-page.tsx` owns the route; sub-components live in `pages/<feature>/components/`.
+- View-model types only: components import from `@dcop/types` view-model interfaces (`JobViewModel`, `SuggestionViewModel`, etc.), never raw domain types.
+- Self-contained pages: each page calls `useMockData()` and `useCopilotDecisions()` internally. No prop drilling through the router.
+- `App.tsx` is a thin route map (~30 lines). Do not add component logic or state to it.
+- Shared components in `components/shared/` use barrel exports via `index.ts`.
+- No scenario switcher. Mock data lives in `mocks/data.ts` as a single realistic dataset.
+- Run `pnpm --filter @dcop/web design:check` after any styling changes.

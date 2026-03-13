@@ -16,7 +16,6 @@ import { Link, NavLink } from "react-router-dom";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,7 +27,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import type { ScenarioId } from "@/mocks/workspace";
 
 type AppNavKey = "overview" | "dispatch" | "jobs" | "plants" | "fleet" | "copilot" | "settings";
 
@@ -37,12 +35,9 @@ interface AppShellProps {
   children: ReactNode;
   dateLabel: string;
   description: string;
-  environmentLabel: string;
-  onScenarioChange: (scenario: ScenarioId) => void;
+  environmentLabel?: string;
   pageActions?: ReactNode;
   pendingApprovals: number;
-  scenario: ScenarioId;
-  scenarioOptions: Array<{ id: ScenarioId; label: string }>;
   tenantName: string;
   title: string;
   workspaceName: string;
@@ -91,11 +86,8 @@ export function AppShell({
   dateLabel,
   description,
   environmentLabel,
-  onScenarioChange,
   pageActions,
   pendingApprovals,
-  scenario,
-  scenarioOptions,
   tenantName,
   title,
   workspaceName,
@@ -153,7 +145,7 @@ export function AppShell({
                   <Input className="pl-9" placeholder="Search jobs, tickets, customers" readOnly value="" />
                 </div>
 
-                <Badge variant="info">{environmentLabel}</Badge>
+                {environmentLabel ? <Badge variant="info">{environmentLabel}</Badge> : null}
                 <Badge variant={pendingApprovals > 0 ? "warning" : "success"}>
                   {pendingApprovals > 0 ? `${pendingApprovals} approvals` : "No approvals waiting"}
                 </Badge>
@@ -187,19 +179,6 @@ export function AppShell({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">Mock scenarios</span>
-                {scenarioOptions.map((option) => (
-                  <Button
-                    key={option.id}
-                    onClick={() => onScenarioChange(option.id)}
-                    size="sm"
-                    variant={option.id === scenario ? "default" : "outline"}
-                  >
-                    {option.label}
-                  </Button>
-                ))}
-              </div>
             </div>
           </header>
 

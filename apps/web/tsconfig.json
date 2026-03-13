@@ -4,7 +4,8 @@
     "baseUrl": ".",
     "jsx": "react-jsx",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@dcop/types": ["../../packages/types/src/index.ts"]
     },
     "types": ["vite/client"]
   },

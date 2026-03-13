@@ -7,7 +7,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@dcop/copilot": "workspace:*",
     "@dcop/shared": "workspace:*",
     "drizzle-orm": "*",
     "dotenv": "^16.0.0",
@@ -16,6 +15,7 @@
     "zod": "^3.0.0"
   },
   "devDependencies": {
+    "@dcop/copilot": "workspace:*",
     "@types/luxon": "^3.0.0",
     "@types/pg": "^8.0.0",
     "drizzle-kit": "*"
