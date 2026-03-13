@@ -1,0 +1,19 @@
+{
+  "name": "@dcop/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@dcop/adapters": "workspace:*",
+    "@dcop/shared": "workspace:*",
+    "@dcop/types": "workspace:*",
+    "dotenv": "^16.0.0",
+    "zod": "^3.0.0"
+  },
+  "scripts": {
+    "dev": "node --watch --import tsx/esm src/index.ts",
+    "start": "node --import tsx/esm src/index.ts",
+    "build": "tsup src/index.ts --format esm --clean --sourcemap",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

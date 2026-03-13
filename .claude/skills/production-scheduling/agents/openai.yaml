@@ -1,0 +1,7 @@
+interface:
+  display_name: "Production Scheduling"
+  short_description: "Scheduling, bottlenecks, and re-sequencing"
+  brand_color: "#B45309"
+  default_prompt: "Apply production scheduling patterns: identify constraints, protect the bottleneck, minimize schedule churn, and re-sequence with explicit tradeoffs."
+policy:
+  allow_implicit_invocation: true

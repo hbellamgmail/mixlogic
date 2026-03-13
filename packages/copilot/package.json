@@ -1,0 +1,18 @@
+{
+  "name": "@dcop/copilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@dcop/shared": "workspace:*",
+    "@dcop/types": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts src/jobs/*.ts --format esm --dts --clean --sourcemap",
+    "harness": "node --import tsx ./src/run-harness.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

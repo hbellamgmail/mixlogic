@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dcop-postgres
+    environment:
+      POSTGRES_USER: dcop
+      POSTGRES_PASSWORD: dcop
+      POSTGRES_DB: dcop
+    ports:
+      - "5432:5432"
+    volumes:
+      - dcop-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dcop -d dcop"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dcop-postgres-data:

@@ -1,0 +1,31 @@
+{
+  "name": "@dcop/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./router": "./src/router.ts"
+  },
+  "dependencies": {
+    "@dcop/copilot": "workspace:*",
+    "@dcop/db": "workspace:*",
+    "@dcop/shared": "workspace:*",
+    "@dcop/types": "workspace:*",
+    "@hono/node-server": "^1.0.0",
+    "@trpc/server": "^11.0.0",
+    "dotenv": "^16.0.0",
+    "hono": "^4.0.0",
+    "superjson": "^2.0.0",
+    "ws": "^8.0.0",
+    "zod": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.0.0"
+  },
+  "scripts": {
+    "dev": "node --watch --import tsx/esm src/index.ts",
+    "start": "node --import tsx/esm src/index.ts",
+    "build": "tsup src/index.ts --format esm --clean --sourcemap",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

@@ -1,0 +1,7 @@
+interface:
+  display_name: "ReadyMix Copilot Domain"
+  short_description: "Local product, entities, runtimes, and autonomy rules"
+  brand_color: "#0F766E"
+  default_prompt: "Apply ReadyMix Copilot domain context: entities, runtimes, exception-first workflows, and autonomy phases."
+policy:
+  allow_implicit_invocation: true

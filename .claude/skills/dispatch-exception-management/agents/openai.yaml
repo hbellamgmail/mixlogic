@@ -1,0 +1,7 @@
+interface:
+  display_name: "Dispatch Exceptions"
+  short_description: "Truck, plant, ticket, and customer-impacting disruptions"
+  brand_color: "#B91C1C"
+  default_prompt: "Apply ready-mix dispatch exception management: classify severity, verify inputs, propose the smallest reliable action, and preserve overrideability."
+policy:
+  allow_implicit_invocation: true

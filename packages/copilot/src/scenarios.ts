@@ -1,0 +1,327 @@
+import type { CopilotSuggestion, Customer, Mix, Plant, Ticket, Truck } from "@dcop/types";
+
+import type { CopilotHarnessScenario } from "./harness";
+import { defaultRulesEngine } from "./default-rules";
+
+const DEMO_TENANT_ID = "demo-tenant";
+const FIXED_NOW = new Date("2026-03-12T15:00:00.000Z");
+
+export interface DemoDispatchScenario {
+  tenantId: string;
+  now: Date;
+  trucks: Truck[];
+  tickets: Ticket[];
+  plants: Plant[];
+  customers: Customer[];
+  mixes: Mix[];
+}
+
+function createMix(tenantId: string): Mix {
+  return {
+    id: "mix-4000-fiber",
+    tenantId,
+    externalId: "4000-FIBER",
+    description: "4000 PSI with fiber",
+    psiRating: 4000,
+    recipe: {
+      cement: 611,
+      coarseAgg: 1800,
+      fineAgg: 1200,
+      water: 280,
+    },
+    materialCostPerYd: 128,
+    addMixtures: ["fiber"],
+    maxDrumTimeMin: 60,
+    specialInstructions: null,
+  };
+}
+
+function createCustomer(tenantId: string, now: Date): Customer {
+  return {
+    id: "customer-riverfront",
+    tenantId,
+    externalId: "RIVERFRONT",
+    name: "Riverfront Contractors",
+    creditLimit: 120_000,
+    creditUsed: 65_000,
+    paymentTerms: "net_30",
+    overdueAmount: 0,
+    ytdVolumeYd: 10_420,
+    avgMarginPct: 18,
+    avgSiteWaitMin: 11,
+    priorityTier: "high",
+    lastUpdate: now,
+  };
+}
+
+function createBaseTicket(tenantId: string, now: Date): Ticket {
+  return {
+    id: "ticket-4829",
+    tenantId,
+    externalId: "TK-4829",
+    orderId: "order-771",
+    customerId: "customer-riverfront",
+    plantId: "plant-north",
+    truckId: "truck-12",
+    mixId: "mix-4000-fiber",
+    quantityYd: 9,
+    status: "in_transit",
+    scheduledTime: new Date(now.getTime() - 35 * 60_000),
+    batchStartTime: new Date(now.getTime() - 44 * 60_000),
+    batchEndTime: new Date(now.getTime() - 40 * 60_000),
+    departPlantTime: new Date(now.getTime() - 38 * 60_000),
+    arriveAtSiteTime: null,
+    startPourTime: null,
+    endPourTime: null,
+    departSiteTime: null,
+    returnPlantTime: null,
+    actualWeights: null,
+    waterAdded: null,
+    slump: null,
+    createdBy: "copilot_suggested",
+    copilotReasoning: "Best fit based on route length and plant queue.",
+    copilotConfidence: 0.84,
+    dispatcherOverride: false,
+    overrideDetails: null,
+    predictedEtaToSite: 16,
+    predictedDrumTime: 70,
+    predictedWaitAtSite: 8,
+    predictedRoundTrip: 94,
+  };
+}
+
+function createBaseTruck(tenantId: string, now: Date): Truck {
+  return {
+    id: "truck-12",
+    tenantId,
+    externalId: "T-12",
+    name: "Truck 12",
+    lat: 41.881,
+    lng: -87.624,
+    speed: 11,
+    heading: 78,
+    status: "en_route",
+    currentTicketId: "ticket-4829",
+    drumLoadedYd: 9,
+    drumTimeMin: 37,
+    driverId: "driver-12",
+    driverHoursRemaining: 6.5,
+    homePlantId: "plant-north",
+    lastGpsUpdate: now,
+    lastDispatchUpdate: now,
+  };
+}
+
+function createBasePlant(tenantId: string, now: Date): Plant {
+  return {
+    id: "plant-north",
+    tenantId,
+    externalId: "PL-N",
+    name: "North Yard",
+    lat: 41.905,
+    lng: -87.648,
+    status: "online",
+    cementSiloPct: 62,
+    aggBinLevels: { coarse: 71, fine: 58 },
+    batchQueueCount: 3,
+    currentBatchTicketId: "ticket-4829",
+    avgBatchCycleMin: 4,
+    trucksOnYard: 5,
+    lastUpdate: now,
+  };
+}
+
+export function createDemoDispatchScenario(now = FIXED_NOW): DemoDispatchScenario {
+  const tenantId = DEMO_TENANT_ID;
+  const trucks = [createBaseTruck(tenantId, now)];
+  const tickets = [createBaseTicket(tenantId, now)];
+  const plants = [createBasePlant(tenantId, now)];
+  const customers = [createCustomer(tenantId, now)];
+  const mixes = [createMix(tenantId)];
+
+  return {
+    tenantId,
+    now,
+    trucks,
+    tickets,
+    plants,
+    customers,
+    mixes,
+  };
+}
+
+export function createDemoSuggestions(now = FIXED_NOW): CopilotSuggestion[] {
+  return defaultRulesEngine.evaluate(createDemoDispatchScenario(now));
+}
+
+export function createCopilotHarnessScenarios(now = FIXED_NOW): CopilotHarnessScenario[] {
+  const demo = createDemoDispatchScenario(now);
+
+  const drumScenario = createDemoDispatchScenario(now);
+  drumScenario.trucks = [
+    {
+      ...drumScenario.trucks[0],
+      speed: 25,
+      drumTimeMin: 55,
+    },
+  ];
+  drumScenario.tickets = [
+    {
+      ...drumScenario.tickets[0],
+      predictedEtaToSite: 6,
+      predictedDrumTime: 58,
+    },
+  ];
+
+  const lowMaterialScenario = createDemoDispatchScenario(now);
+  lowMaterialScenario.trucks = [
+    {
+      ...lowMaterialScenario.trucks[0],
+      speed: 26,
+    },
+  ];
+  lowMaterialScenario.tickets = [
+    {
+      ...lowMaterialScenario.tickets[0],
+      predictedEtaToSite: 9,
+      predictedDrumTime: 72,
+    },
+  ];
+  lowMaterialScenario.plants = [
+    {
+      ...lowMaterialScenario.plants[0],
+      cementSiloPct: 17,
+      aggBinLevels: { coarse: 48, fine: 18 },
+    },
+  ];
+
+  const idleTruckScenario = createDemoDispatchScenario(now);
+  idleTruckScenario.trucks = [
+    {
+      ...idleTruckScenario.trucks[0],
+      status: "idle",
+      currentTicketId: null,
+      speed: 0,
+      drumTimeMin: 0,
+      lastDispatchUpdate: new Date(now.getTime() - 32 * 60_000),
+    },
+  ];
+  idleTruckScenario.tickets = [];
+  idleTruckScenario.plants = [
+    {
+      ...idleTruckScenario.plants[0],
+      currentBatchTicketId: null,
+    },
+  ];
+
+  const quietScenario = createDemoDispatchScenario(now);
+  quietScenario.trucks = [
+    {
+      ...quietScenario.trucks[0],
+      speed: 31,
+      drumTimeMin: 18,
+    },
+  ];
+  quietScenario.tickets = [
+    {
+      ...quietScenario.tickets[0],
+      predictedEtaToSite: 8,
+      predictedDrumTime: 70,
+    },
+  ];
+
+  return [
+    {
+      id: "eta-slip-demo",
+      title: "Detect slow in-transit deliveries",
+      description: "An en-route truck slows below the healthy speed envelope for a predicted 16-minute delivery.",
+      input: demo,
+      expectations: {
+        required: [
+          {
+            type: "eta_slipping",
+            severity: "info",
+            relatedTruckIds: ["truck-12"],
+            relatedTicketIds: ["ticket-4829"],
+          },
+        ],
+        forbidden: [
+          {
+            type: "plant_material_low",
+          },
+        ],
+        minSuggestionCount: 1,
+        maxSuggestionCount: 1,
+      },
+    },
+    {
+      id: "drum-time-risk",
+      title: "Warn before drum-time exhaustion",
+      description: "A load approaches its drum-time ceiling while still in transit.",
+      input: drumScenario,
+      expectations: {
+        required: [
+          {
+            type: "drum_time_warning",
+            severity: "critical",
+            relatedTruckIds: ["truck-12"],
+          },
+        ],
+        forbidden: [
+          {
+            type: "eta_slipping",
+          },
+        ],
+        minSuggestionCount: 1,
+        maxSuggestionCount: 1,
+      },
+    },
+    {
+      id: "plant-material-risk",
+      title: "Raise low-inventory plant alerts",
+      description: "Low cement and sand inventory should emit a replenishment warning.",
+      input: lowMaterialScenario,
+      expectations: {
+        required: [
+          {
+            type: "plant_material_low",
+            severity: "critical",
+            relatedPlantIds: ["plant-north"],
+          },
+        ],
+        forbidden: [
+          {
+            type: "eta_slipping",
+          },
+        ],
+        minSuggestionCount: 1,
+        maxSuggestionCount: 1,
+      },
+    },
+    {
+      id: "idle-truck-gap",
+      title: "Surface idle utilization gaps",
+      description: "An unassigned truck idle for more than 30 minutes should trigger review.",
+      input: idleTruckScenario,
+      expectations: {
+        required: [
+          {
+            type: "truck_idle_alert",
+            severity: "info",
+            relatedTruckIds: ["truck-12"],
+          },
+        ],
+        maxSuggestionCount: 1,
+      },
+    },
+    {
+      id: "quiet-route",
+      title: "Suppress noise in healthy cases",
+      description: "Healthy runs should not produce gratuitous copilot suggestions.",
+      input: quietScenario,
+      expectations: {
+        maxSuggestionCount: 0,
+      },
+    },
+  ];
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@dcop/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@dcop/copilot": "workspace:*",
+    "@dcop/shared": "workspace:*",
+    "drizzle-orm": "*",
+    "dotenv": "^16.0.0",
+    "luxon": "^3.0.0",
+    "pg": "^8.0.0",
+    "zod": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/luxon": "^3.0.0",
+    "@types/pg": "^8.0.0",
+    "drizzle-kit": "*"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean --sourcemap",
+    "migrate": "node --import tsx src/scripts/migrate.ts",
+    "seed": "node --import tsx src/scripts/seed.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

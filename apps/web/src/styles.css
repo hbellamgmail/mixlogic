@@ -1,0 +1,70 @@
+@import "./theme/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(circle at top, hsl(var(--accent) / 0.6), transparent 28%),
+      linear-gradient(180deg, hsl(var(--background)), hsl(210 33% 97%));
+  }
+
+  a {
+    @apply text-foreground no-underline;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  code {
+    font-family: "IBM Plex Mono", "SFMono-Regular", monospace;
+  }
+}
+
+@layer components {
+  .app-shell {
+    min-height: 100vh;
+  }
+
+  .app-sidebar {
+    width: var(--app-sidebar-width);
+  }
+
+  .app-topbar {
+    min-height: var(--app-topbar-height);
+  }
+
+  .page-canvas {
+    max-width: var(--page-max-width);
+  }
+
+  .card-stack {
+    gap: var(--card-gap);
+  }
+
+  .table-row-soft {
+    min-height: var(--table-row-height);
+  }
+
+  .soft-surface {
+    @apply bg-card shadow-card;
+  }
+
+  .pill-status {
+    @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium;
+  }
+}

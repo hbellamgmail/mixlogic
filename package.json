@@ -1,0 +1,29 @@
+{
+  "name": "dcop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.30.1",
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "dev:local": "node ./scripts/dev-local.mjs",
+    "build": "turbo run build",
+    "design:check": "pnpm --filter @dcop/web design:check",
+    "harness": "pnpm --filter @dcop/copilot harness",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "DATABASE_URL=${DATABASE_URL:-postgresql://dcop:dcop@127.0.0.1:5432/dcop} pnpm --filter @dcop/db migrate",
+    "db:seed": "DATABASE_URL=${DATABASE_URL:-postgresql://dcop:dcop@127.0.0.1:5432/dcop} pnpm --filter @dcop/db seed",
+    "db:reset": "docker compose down -v && docker compose up -d postgres && pnpm db:migrate && pnpm db:seed",
+    "typecheck": "tsc --noEmit -p tsconfig.json && turbo run typecheck",
+    "check": "pnpm typecheck && pnpm design:check && pnpm build && pnpm harness"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "sst": "^3.0.0",
+    "tsup": "^8.0.0",
+    "tsx": "^4.0.0",
+    "turbo": "^2.0.0",
+    "typescript": "^5.0.0"
+  }
+}

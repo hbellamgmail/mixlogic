@@ -1,0 +1,7 @@
+interface:
+  display_name: "Inventory Planning"
+  short_description: "Demand, replenishment, and safety-stock planning"
+  brand_color: "#0369A1"
+  default_prompt: "Apply inventory demand planning: forecast demand, model variability, size buffers, and surface operational tradeoffs."
+policy:
+  allow_implicit_invocation: true
