@@ -5,22 +5,137 @@ import {
   integer,
   jsonb,
   pgTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
+import type {
+  Address,
+  DotPrequalification,
+  FeatureFlags,
+  OperationalDefaults,
+  StateLicense,
+  TenantCertification,
+} from "@dcop/types";
+
 export const tenants = pgTable(
   "tenants",
   {
+    // A. Identity
     id: text("id").primaryKey(),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
+    legalName: text("legal_name"),
+    externalId: text("external_id"),
+    logoUrl: text("logo_url"),
+    brandColor: text("brand_color"),
+
+    // B. Business Profile — General
+    companyType: text("company_type").notNull().default("producer"),
+    businessLines: text("business_lines").array().notNull().default(["ready_mix"]),
+    primaryEmail: text("primary_email").notNull().default(""),
+    billingEmail: text("billing_email"),
+    phone: text("phone"),
+    website: text("website"),
+    address: jsonb("address").$type<Address | null>(),
+
+    // C. Business Profile — Industry
+    dotNumber: text("dot_number"),
+    mcNumber: text("mc_number"),
+    taxId: text("tax_id"),
+    naicsCode: text("naics_code"),
+    nrmcaMemberId: text("nrmca_member_id"),
+    certifications: jsonb("certifications").$type<TenantCertification[] | null>(),
+    stateContractorLicenses: jsonb("state_contractor_licenses").$type<StateLicense[] | null>(),
+    dotPrequalifications: jsonb("dot_prequalifications").$type<DotPrequalification[] | null>(),
+
+    // D. Operational Scale
+    plantCount: integer("plant_count").notNull().default(0),
+    fleetSize: integer("fleet_size").notNull().default(0),
+    driverCount: integer("driver_count").notNull().default(0),
+    serviceRadiusMiles: integer("service_radius_miles"),
+    operatesOwnFleet: boolean("operates_own_fleet").notNull().default(true),
+    hasCentralDispatch: boolean("has_central_dispatch").notNull().default(true),
+
+    // E. Subscription & Billing
+    stripeCustomerId: text("stripe_customer_id"),
+    billingProvider: text("billing_provider").notNull().default("stripe"),
+    planTier: text("plan_tier").notNull().default("trial"),
+    planSeats: integer("plan_seats").notNull().default(5),
+    planPlantLimit: integer("plan_plant_limit").notNull().default(1),
+    planTruckLimit: integer("plan_truck_limit").notNull().default(10),
+    billingCurrency: text("billing_currency").notNull().default("USD"),
+    taxExempt: boolean("tax_exempt").notNull().default(false),
+
+    // F. Configuration & Preferences
     timezone: text("timezone").notNull(),
+    locale: text("locale").notNull().default("en-US"),
+    unitSystem: text("unit_system").notNull().default("imperial"),
+    currency: text("currency").notNull().default("USD"),
+    fiscalYearStartMonth: smallint("fiscal_year_start_month").notNull().default(1),
+    dispatchMode: text("dispatch_mode").notNull().default("copilot_suggest"),
+    copilotConfidenceThreshold: doublePrecision("copilot_confidence_threshold").notNull().default(0.85),
+    features: jsonb("features").$type<FeatureFlags>().notNull().default({
+      qcModule: false,
+      gpsTracking: true,
+      creditCheck: false,
+      driverHos: true,
+      asphaltModule: false,
+      pumpScheduling: false,
+      customerPortal: false,
+      advancedAnalytics: false,
+    }),
+    operationalDefaults: jsonb("operational_defaults").$type<OperationalDefaults>().notNull().default({
+      defaultDrumTimeLimitMin: 90,
+      shortLoadThresholdYd: 4,
+      overtimeStartHour: 17,
+      saturdayRateMultiplier: 1.5,
+      defaultPourWindowMin: 60,
+      minLoadSizeYd: 1,
+      maxLoadsPerTruck: 10,
+      washoutTimeSec: 300,
+    }),
+
+    // G. Security & Compliance
+    ssoEnabled: boolean("sso_enabled").notNull().default(false),
+    ssoProvider: text("sso_provider"),
+    ssoConnectionId: text("sso_connection_id"),
+    ssoDomain: text("sso_domain"),
+    mfaRequired: boolean("mfa_required").notNull().default(false),
+    dataRetentionDays: integer("data_retention_days").notNull().default(2555),
+    dataResidencyRegion: text("data_residency_region"),
+
+    // H. Lifecycle
+    status: text("status").notNull().default("pending_setup"),
+    onboardingStep: text("onboarding_step"),
+    onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true, mode: "date" }),
+    trialStart: timestamp("trial_start", { withTimezone: true, mode: "date" }),
+    trialEnd: timestamp("trial_end", { withTimezone: true, mode: "date" }),
+    activatedAt: timestamp("activated_at", { withTimezone: true, mode: "date" }),
+    suspendedAt: timestamp("suspended_at", { withTimezone: true, mode: "date" }),
+    suspensionReason: text("suspension_reason"),
+    churnedAt: timestamp("churned_at", { withTimezone: true, mode: "date" }),
+    churnReason: text("churn_reason"),
+
+    // I. Metadata
+    parentTenantId: text("parent_tenant_id"),
+    tags: text("tags").array().notNull().default([]),
+    publicMetadata: jsonb("public_metadata").$type<Record<string, unknown>>().notNull().default({}),
+    privateMetadata: jsonb("private_metadata").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    createdBy: text("created_by"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
   },
   (table) => ({
     slugIdx: uniqueIndex("tenants_slug_idx").on(table.slug),
+    statusIdx: index("tenants_status_idx").on(table.status),
+    planTierIdx: index("tenants_plan_tier_idx").on(table.planTier),
+    stripeIdx: uniqueIndex("tenants_stripe_idx").on(table.stripeCustomerId),
+    parentIdx: index("tenants_parent_idx").on(table.parentTenantId),
+    dotIdx: index("tenants_dot_idx").on(table.dotNumber),
   }),
 );
 
@@ -141,5 +256,56 @@ export const copilotSuggestions = pgTable(
   (table) => ({
     tenantIdx: index("copilot_suggestions_tenant_idx").on(table.tenantId),
     pendingIdx: index("copilot_suggestions_pending_idx").on(table.tenantId, table.dispatcherResponse),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Users                                                              */
+/* ------------------------------------------------------------------ */
+
+export const users = pgTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    workosUserId: text("workos_user_id"),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    avatarUrl: text("avatar_url"),
+    status: text("status").notNull().default("active"),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    emailIdx: uniqueIndex("users_email_idx").on(table.email),
+    workosIdx: uniqueIndex("users_workos_idx").on(table.workosUserId),
+    statusIdx: index("users_status_idx").on(table.status),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Tenant Memberships                                                 */
+/* ------------------------------------------------------------------ */
+
+export const tenantMemberships = pgTable(
+  "tenant_memberships",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    userId: text("user_id").notNull(),
+    role: text("role").notNull().default("viewer"),
+    invitedBy: text("invited_by"),
+    invitedAt: timestamp("invited_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true, mode: "date" }),
+    status: text("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => ({
+    tenantIdx: index("memberships_tenant_idx").on(table.tenantId),
+    userIdx: index("memberships_user_idx").on(table.userId),
+    tenantUserIdx: uniqueIndex("memberships_tenant_user_idx").on(table.tenantId, table.userId),
+    statusIdx: index("memberships_status_idx").on(table.status),
   }),
 );

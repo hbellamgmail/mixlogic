@@ -136,3 +136,228 @@ export interface Order {
   requestedTime: Date;
   quoteId: string | null;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Tenant supporting types                                            */
+/* ------------------------------------------------------------------ */
+
+export interface Address {
+  street: string;
+  city: string;
+  state: string;
+  zip: string;
+  country: string;
+}
+
+export interface TenantCertification {
+  type: "nrmca_plant" | "nrmca_quality" | "nrmca_sustainability" | "iso_9001" | "leed";
+  id: string;
+  expiresAt: Date | null;
+}
+
+export interface StateLicense {
+  state: string;
+  licenseNumber: string;
+  licenseType: string;
+  expiresAt: Date | null;
+}
+
+export interface DotPrequalification {
+  stateDot: string;
+  workClasses: string[];
+  maxCapacityRating: number | null;
+  expiresAt: Date | null;
+}
+
+export interface FeatureFlags {
+  qcModule: boolean;
+  gpsTracking: boolean;
+  creditCheck: boolean;
+  driverHos: boolean;
+  asphaltModule: boolean;
+  pumpScheduling: boolean;
+  customerPortal: boolean;
+  advancedAnalytics: boolean;
+}
+
+export interface OperationalDefaults {
+  defaultDrumTimeLimitMin: number;
+  shortLoadThresholdYd: number;
+  overtimeStartHour: number;
+  saturdayRateMultiplier: number;
+  defaultPourWindowMin: number;
+  minLoadSizeYd: number;
+  maxLoadsPerTruck: number;
+  washoutTimeSec: number;
+}
+
+export type TenantStatus =
+  | "pending_setup"
+  | "trialing"
+  | "active"
+  | "past_due"
+  | "suspended"
+  | "churned"
+  | "archived";
+
+export type CompanyType = "producer" | "contractor" | "supplier" | "broker";
+
+export type BusinessLine =
+  | "ready_mix"
+  | "asphalt"
+  | "aggregates"
+  | "precast"
+  | "block"
+  | "sand_gravel";
+
+export type UnitSystem = "imperial" | "metric";
+
+export type DispatchMode = "manual" | "copilot_suggest" | "copilot_auto";
+
+export type BillingProvider = "stripe" | "manual" | "enterprise";
+
+export type PlanTier = "trial" | "starter" | "professional" | "enterprise";
+
+/* ------------------------------------------------------------------ */
+/*  Tenant entity                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface Tenant {
+  // A. Identity
+  id: string;
+  slug: string;
+  name: string;
+  legalName: string | null;
+  externalId: string | null;
+  logoUrl: string | null;
+  brandColor: string | null;
+
+  // B. Business Profile — General
+  companyType: CompanyType;
+  businessLines: BusinessLine[];
+  primaryEmail: string;
+  billingEmail: string | null;
+  phone: string | null;
+  website: string | null;
+  address: Address | null;
+
+  // C. Business Profile — Industry
+  dotNumber: string | null;
+  mcNumber: string | null;
+  taxId: string | null;
+  naicsCode: string | null;
+  nrmcaMemberId: string | null;
+  certifications: TenantCertification[] | null;
+  stateContractorLicenses: StateLicense[] | null;
+  dotPrequalifications: DotPrequalification[] | null;
+
+  // D. Operational Scale
+  plantCount: number;
+  fleetSize: number;
+  driverCount: number;
+  serviceRadiusMiles: number | null;
+  operatesOwnFleet: boolean;
+  hasCentralDispatch: boolean;
+
+  // E. Subscription & Billing
+  stripeCustomerId: string | null;
+  billingProvider: BillingProvider;
+  planTier: PlanTier;
+  planSeats: number;
+  planPlantLimit: number;
+  planTruckLimit: number;
+  billingCurrency: string;
+  taxExempt: boolean;
+
+  // F. Configuration & Preferences
+  timezone: string;
+  locale: string;
+  unitSystem: UnitSystem;
+  currency: string;
+  fiscalYearStartMonth: number;
+  dispatchMode: DispatchMode;
+  copilotConfidenceThreshold: number;
+  features: FeatureFlags;
+  operationalDefaults: OperationalDefaults;
+
+  // G. Security & Compliance
+  ssoEnabled: boolean;
+  ssoProvider: string | null;
+  ssoConnectionId: string | null;
+  ssoDomain: string | null;
+  mfaRequired: boolean;
+  dataRetentionDays: number;
+  dataResidencyRegion: string | null;
+
+  // H. Lifecycle
+  status: TenantStatus;
+  onboardingStep: string | null;
+  onboardingCompletedAt: Date | null;
+  trialStart: Date | null;
+  trialEnd: Date | null;
+  activatedAt: Date | null;
+  suspendedAt: Date | null;
+  suspensionReason: string | null;
+  churnedAt: Date | null;
+  churnReason: string | null;
+
+  // I. Metadata
+  parentTenantId: string | null;
+  tags: string[];
+  publicMetadata: Record<string, unknown>;
+  privateMetadata: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: string | null;
+  deletedAt: Date | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  User supporting types                                              */
+/* ------------------------------------------------------------------ */
+
+export type UserStatus = "active" | "suspended" | "deactivated";
+
+export type MembershipStatus = "pending" | "active" | "suspended" | "revoked";
+
+export type TenantRole =
+  | "owner"
+  | "admin"
+  | "dispatcher"
+  | "plant_manager"
+  | "driver"
+  | "viewer";
+
+/* ------------------------------------------------------------------ */
+/*  User entity                                                        */
+/* ------------------------------------------------------------------ */
+
+export interface User {
+  id: string;
+  workosUserId: string | null;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  status: UserStatus;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  TenantMembership entity                                            */
+/* ------------------------------------------------------------------ */
+
+export interface TenantMembership {
+  id: string;
+  tenantId: string;
+  userId: string;
+  role: TenantRole;
+  invitedBy: string | null;
+  invitedAt: Date;
+  acceptedAt: Date | null;
+  status: MembershipStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}

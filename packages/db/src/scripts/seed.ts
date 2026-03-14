@@ -3,7 +3,7 @@ import "dotenv/config";
 import { createDemoDispatchScenario, defaultRulesEngine } from "@dcop/copilot";
 
 import { closeDatabaseClients, createDatabaseClients, requireDatabase, type DatabaseClients } from "../client";
-import { copilotSuggestions, plants, tenants, tickets, trucks } from "../schema";
+import { copilotSuggestions, plants, tenantMemberships, tenants, tickets, trucks, users } from "../schema";
 
 const DEMO_TENANT_TIMEZONE = "America/Chicago";
 
@@ -16,14 +16,108 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
   await db.delete(tickets);
   await db.delete(trucks);
   await db.delete(plants);
+  await db.delete(tenantMemberships);
+  await db.delete(users);
   await db.delete(tenants);
 
   await db.insert(tenants).values({
+    // A. Identity
     id: scenario.tenantId,
     slug: scenario.tenantId,
-    name: "Dcop Demo Tenant",
+    name: "Chicago Central Ready-Mix",
+    legalName: "Demo Ready-Mix LLC",
+    brandColor: "#1E40AF",
+
+    // B. Business Profile
+    companyType: "producer",
+    businessLines: ["ready_mix"],
+    primaryEmail: "dispatch@demo.dcop.dev",
+    billingEmail: "accounting@demo.dcop.dev",
+    phone: "312-555-0100",
+    website: "https://demo.dcop.dev",
+    address: { street: "1200 W Harrison St", city: "Chicago", state: "IL", zip: "60607", country: "US" },
+
+    // C. Industry
+    dotNumber: "1234567",
+    taxId: "36-1234567",
+    naicsCode: "327320",
+    nrmcaMemberId: "NRM-2024-1234",
+    certifications: [
+      { type: "nrmca_plant" as const, id: "CERT-P-2024", expiresAt: new Date("2026-12-31") },
+      { type: "nrmca_quality" as const, id: "CERT-Q-2024", expiresAt: new Date("2027-06-30") },
+    ],
+    stateContractorLicenses: [
+      { state: "IL", licenseNumber: "IL-CON-98765", licenseType: "General Contractor", expiresAt: new Date("2027-03-31") },
+    ],
+
+    // D. Scale
+    plantCount: 3,
+    fleetSize: 18,
+    driverCount: 22,
+    serviceRadiusMiles: 45,
+    operatesOwnFleet: true,
+    hasCentralDispatch: true,
+
+    // E. Billing
+    billingProvider: "manual",
+    planTier: "professional",
+    planSeats: 50,
+    planPlantLimit: 10,
+    planTruckLimit: 100,
+    billingCurrency: "USD",
+
+    // F. Config
     timezone: DEMO_TENANT_TIMEZONE,
+    locale: "en-US",
+    unitSystem: "imperial",
+    currency: "USD",
+    fiscalYearStartMonth: 1,
+    dispatchMode: "copilot_suggest",
+    copilotConfidenceThreshold: 0.85,
+    features: {
+      qcModule: true, gpsTracking: true, creditCheck: true, driverHos: true,
+      asphaltModule: false, pumpScheduling: false, customerPortal: false, advancedAnalytics: false,
+    },
+    operationalDefaults: {
+      defaultDrumTimeLimitMin: 90, shortLoadThresholdYd: 4, overtimeStartHour: 17,
+      saturdayRateMultiplier: 1.5, defaultPourWindowMin: 60, minLoadSizeYd: 1,
+      maxLoadsPerTruck: 10, washoutTimeSec: 300,
+    },
+
+    // G. Security
+    dataResidencyRegion: "us-east",
+
+    // H. Lifecycle
+    status: "active",
+    onboardingStep: "completed",
+    onboardingCompletedAt: new Date("2025-01-15"),
+    trialStart: new Date("2024-12-01"),
+    trialEnd: new Date("2024-12-31"),
+    activatedAt: new Date("2025-01-01"),
+
+    // I. Metadata
+    tags: ["demo", "professional"],
   });
+
+  // --- Demo Users ---
+  const demoUsers = [
+    { id: "usr_demo_admin_001", email: "admin@demo.dcop.dev", name: "Maria Santos", status: "active" },
+    { id: "usr_demo_dispatch_001", email: "dispatch@demo.dcop.dev", name: "Jake Morrison", status: "active" },
+    { id: "usr_demo_plant_001", email: "plant@demo.dcop.dev", name: "Ray Chen", status: "active" },
+    { id: "usr_demo_driver_001", email: "driver@demo.dcop.dev", name: "Carlos Rivera", status: "active" },
+    { id: "usr_demo_viewer_001", email: "viewer@demo.dcop.dev", name: "Sarah Kim", status: "active" },
+  ];
+  await db.insert(users).values(demoUsers);
+
+  // --- Demo Memberships ---
+  const demoMemberships = [
+    { id: "mem_demo_001", tenantId: scenario.tenantId, userId: "usr_demo_admin_001", role: "owner", status: "active", acceptedAt: new Date("2025-01-01") },
+    { id: "mem_demo_002", tenantId: scenario.tenantId, userId: "usr_demo_dispatch_001", role: "dispatcher", status: "active", acceptedAt: new Date("2025-01-15") },
+    { id: "mem_demo_003", tenantId: scenario.tenantId, userId: "usr_demo_plant_001", role: "plant_manager", status: "active", acceptedAt: new Date("2025-02-01") },
+    { id: "mem_demo_004", tenantId: scenario.tenantId, userId: "usr_demo_driver_001", role: "driver", status: "active", acceptedAt: new Date("2025-02-15") },
+    { id: "mem_demo_005", tenantId: scenario.tenantId, userId: "usr_demo_viewer_001", role: "viewer", status: "active", acceptedAt: new Date("2025-03-01") },
+  ];
+  await db.insert(tenantMemberships).values(demoMemberships);
 
   await db.insert(plants).values(
     scenario.plants.map((plant) => ({
@@ -127,6 +221,8 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     trucks: scenario.trucks.length,
     plants: scenario.plants.length,
     suggestions: suggestions.length,
+    users: demoUsers.length,
+    memberships: demoMemberships.length,
   };
 }
 
@@ -135,7 +231,11 @@ async function main() {
 
   try {
     const summary = await seedDemoTenant(clients, new Date());
-    console.log(`Seeded tenant ${summary.tenantId}: ${summary.tickets} ticket(s), ${summary.trucks} truck(s), ${summary.plants} plant(s), ${summary.suggestions} suggestion(s).`);
+    console.log(
+      `Seeded tenant ${summary.tenantId}: ${summary.tickets} ticket(s), ${summary.trucks} truck(s), ` +
+      `${summary.plants} plant(s), ${summary.suggestions} suggestion(s), ` +
+      `${summary.users} user(s), ${summary.memberships} membership(s).`,
+    );
   } finally {
     await closeDatabaseClients(clients);
   }

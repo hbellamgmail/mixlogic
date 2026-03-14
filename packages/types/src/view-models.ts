@@ -1,5 +1,5 @@
 import type { CopilotSuggestion } from "./copilot";
-import type { Plant, Ticket, TruckStatus } from "./entities";
+import type { Address, OperationalDefaults, Plant, Ticket, TruckStatus } from "./entities";
 
 export type UiTone = "neutral" | "info" | "success" | "warning" | "danger";
 
@@ -427,4 +427,60 @@ export interface ScheduleDaySummaryViewModel {
   off: number;
   unassigned: number;
   coverageGaps: number;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Settings / Tenant view-models                                      */
+/* ------------------------------------------------------------------ */
+
+export interface TenantSettingsViewModel {
+  // Organization tab
+  id: string;
+  slug: string;
+  name: string;
+  legalName: string | null;
+  logoUrl: string | null;
+  brandColor: string | null;
+  companyType: string;
+  businessLines: string[];
+  primaryEmail: string;
+  billingEmail: string | null;
+  phone: string | null;
+  website: string | null;
+  address: Address | null;
+  dotNumber: string | null;
+  mcNumber: string | null;
+  nrmcaMemberId: string | null;
+  taxId: string | null;
+
+  // Operations tab
+  timezone: string;
+  unitSystem: string;
+  locale: string;
+  currency: string;
+  fiscalYearStartMonth: number;
+  dispatchMode: string;
+  copilotConfidenceThreshold: number;
+  operationalDefaults: OperationalDefaults;
+
+  // Billing tab (read-only)
+  planTier: string;
+  planSeats: number;
+  planPlantLimit: number;
+  planTruckLimit: number;
+  billingCurrency: string;
+  billingProvider: string;
+  stripeCustomerId: string | null;
+  plantCount: number;
+  fleetSize: number;
+  driverCount: number;
+
+  // Security tab
+  ssoEnabled: boolean;
+  mfaRequired: boolean;
+  dataRetentionDays: number;
+  dataResidencyRegion: string | null;
+
+  // Status
+  status: string;
 }

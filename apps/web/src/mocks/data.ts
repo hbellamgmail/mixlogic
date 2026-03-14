@@ -30,6 +30,7 @@ import type {
   SuggestionViewModel,
   TimelineTicketViewModel,
   TruckViewModel,
+  TenantSettingsViewModel,
   TurnTimeEntryViewModel,
   UiTone,
 } from "@dcop/types";
@@ -926,3 +927,74 @@ export function computeScheduleDaySummary(
   const coverageGaps = coverage.filter((c) => c.gap < 0).length;
   return { date, dateLabel, dayLabel, totalDrivers: mockDriverProfiles.length, assigned, off, unassigned, coverageGaps };
 }
+
+/* ------------------------------------------------------------------ */
+/*  Tenant settings mock                                               */
+/* ------------------------------------------------------------------ */
+
+export const mockTenantSettings: TenantSettingsViewModel = {
+  // Organization
+  id: "t_demo_001",
+  slug: "chicago-central",
+  name: "Chicago Central Ready-Mix",
+  legalName: "Chicago Central Ready-Mix LLC",
+  logoUrl: null,
+  brandColor: "#1e40af",
+  companyType: "llc",
+  businessLines: ["ready_mix", "aggregates"],
+  primaryEmail: "dispatch@chicagocentral.com",
+  billingEmail: "billing@chicagocentral.com",
+  phone: "+1-312-555-0142",
+  website: "https://chicagocentral.com",
+  address: {
+    street: "4200 W Grand Ave",
+    city: "Chicago",
+    state: "IL",
+    zip: "60651",
+    country: "US",
+  },
+  dotNumber: "1234567",
+  mcNumber: "MC-987654",
+  nrmcaMemberId: "NRMCA-2024-1138",
+  taxId: "36-1234567",
+
+  // Operations
+  timezone: "America/Chicago",
+  unitSystem: "imperial",
+  locale: "en-US",
+  currency: "USD",
+  fiscalYearStartMonth: 1,
+  dispatchMode: "copilot_suggest",
+  copilotConfidenceThreshold: 0.75,
+  operationalDefaults: {
+    defaultDrumTimeLimitMin: 90,
+    shortLoadThresholdYd: 3,
+    overtimeStartHour: 10,
+    saturdayRateMultiplier: 1.5,
+    defaultPourWindowMin: 15,
+    minLoadSizeYd: 1,
+    maxLoadsPerTruck: 12,
+    washoutTimeSec: 300,
+  },
+
+  // Billing
+  planTier: "professional",
+  planSeats: 25,
+  planPlantLimit: 10,
+  planTruckLimit: 50,
+  billingCurrency: "USD",
+  billingProvider: "stripe",
+  stripeCustomerId: "cus_demo_xxxx",
+  plantCount: 3,
+  fleetSize: 18,
+  driverCount: 22,
+
+  // Security
+  ssoEnabled: false,
+  mfaRequired: false,
+  dataRetentionDays: 2555,
+  dataResidencyRegion: "us-east-1",
+
+  // Status
+  status: "active",
+};

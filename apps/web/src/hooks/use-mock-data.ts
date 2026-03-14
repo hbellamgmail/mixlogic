@@ -29,6 +29,7 @@ import {
   mockQuickLinks,
   mockShiftContext,
   mockSuggestions,
+  mockTenantSettings,
   mockTimelineTickets,
 } from "@/mocks/data";
 
@@ -63,6 +64,7 @@ export function useMockData() {
     plantOpsCards: mockPlantOpsCards,
     driverProfiles: mockDriverProfiles,
     driverAssignments: mockDriverAssignments,
+    tenantSettings: mockTenantSettings,
     computePlantCoverage,
     computeScheduleDaySummary,
   };

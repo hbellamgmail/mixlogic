@@ -288,7 +288,7 @@ export function AppShell({ children, flush }: AppShellProps) {
       </aside>
 
       {/* ── Main area ── */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Topbar */}
         <header className="app-topbar flex items-center gap-3 border-b bg-background px-4 md:px-6 lg:px-10 xl:px-12">
           {/* Mobile hamburger */}

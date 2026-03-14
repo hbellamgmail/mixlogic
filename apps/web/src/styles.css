@@ -34,7 +34,8 @@
 
 @layer components {
   .app-shell {
-    min-height: 100vh;
+    height: 100vh;
+    overflow: hidden;
   }
 
   .app-sidebar {

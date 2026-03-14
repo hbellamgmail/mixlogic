@@ -1,10 +1,113 @@
+import type { OperationalDefaultsInput, TenantUpdateInput } from "@dcop/types";
+import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTenantSettings } from "@/hooks/use-tenant-settings";
+import { OrganizationTab } from "./components/organization-tab";
+import { OperationsTab } from "./components/operations-tab";
+import { BillingTab } from "./components/billing-tab";
+import { SecurityTab } from "./components/security-tab";
 
 export function SettingsPage() {
+  const {
+    tenantSettings,
+    isLoading,
+    error,
+    updateTenant,
+    updateOperationalDefaults,
+  } = useTenantSettings();
+
+  async function handleOrganizationSave(values: TenantUpdateInput) {
+    try {
+      await updateTenant.mutateAsync(values);
+      toast.success("Organization settings saved.");
+    } catch (err) {
+      toast.error("Failed to save organization settings.", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  }
+
+  async function handleOperationsSave(regional: TenantUpdateInput, defaults: OperationalDefaultsInput) {
+    try {
+      await Promise.all([
+        updateTenant.mutateAsync(regional),
+        updateOperationalDefaults.mutateAsync(defaults),
+      ]);
+      toast.success("Operations settings saved.");
+    } catch (err) {
+      toast.error("Failed to save operations settings.", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  }
+
+  async function handleSecuritySave(values: TenantUpdateInput) {
+    try {
+      await updateTenant.mutateAsync(values);
+      toast.success("Security settings saved.");
+    } catch (err) {
+      toast.error("Failed to save security settings.", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  }
+
   return (
     <AppShell>
-      <div className="flex flex-1 items-center justify-center">
-        <p className="text-sm text-muted-foreground">Coming soon</p>
+      <div className="mx-auto w-full max-w-4xl space-y-6">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+          <p className="text-sm text-muted-foreground">
+            Manage your organization, operations, billing, and security settings.
+          </p>
+        </div>
+
+        {isLoading && (
+          <p className="text-sm text-muted-foreground">Loading settings...</p>
+        )}
+
+        {error && (
+          <p className="text-sm text-destructive">
+            Failed to load settings: {error.message}
+          </p>
+        )}
+
+        {tenantSettings && (
+          <Tabs defaultValue="organization">
+            <TabsList>
+              <TabsTrigger value="organization">Organization</TabsTrigger>
+              <TabsTrigger value="operations">Operations</TabsTrigger>
+              <TabsTrigger value="billing">Billing</TabsTrigger>
+              <TabsTrigger value="security">Security</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="organization">
+              <OrganizationTab
+                data={tenantSettings}
+                onSave={handleOrganizationSave}
+                isSaving={updateTenant.isPending}
+              />
+            </TabsContent>
+            <TabsContent value="operations">
+              <OperationsTab
+                data={tenantSettings}
+                onSave={handleOperationsSave}
+                isSaving={updateTenant.isPending || updateOperationalDefaults.isPending}
+              />
+            </TabsContent>
+            <TabsContent value="billing">
+              <BillingTab data={tenantSettings} />
+            </TabsContent>
+            <TabsContent value="security">
+              <SecurityTab
+                data={tenantSettings}
+                onSave={handleSecuritySave}
+                isSaving={updateTenant.isPending}
+              />
+            </TabsContent>
+          </Tabs>
+        )}
       </div>
     </AppShell>
   );
