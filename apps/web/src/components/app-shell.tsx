@@ -1,20 +1,31 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   Bell,
+  Blocks,
   Bot,
+  Building2,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Cable,
+  CalendarClock,
   ChevronRight,
+  CircleDollarSign,
   ClipboardList,
   Factory,
+  FlaskConical,
   Gauge,
   LayoutDashboard,
   Menu,
   Moon,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
+  Receipt,
   Search,
   Settings,
   Sun,
   Truck,
+  UserCog,
 } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
@@ -46,19 +57,42 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Overview", to: "/", icon: LayoutDashboard },
       { label: "Dispatch", to: "/dispatch", icon: Gauge },
-      { label: "Jobs", to: "/jobs", icon: ClipboardList },
+      { label: "Plant Ops", to: "/plant-ops", icon: Factory },
+      { label: "Driver Schedule", to: "/driver-schedule", icon: CalendarClock },
+      { label: "Copilot", to: "/copilot", icon: Bot },
     ],
   },
   {
-    title: "Assets",
+    title: "Management",
+    items: [
+      { label: "Orders", to: "/orders", icon: Package },
+      { label: "Jobs", to: "/jobs", icon: ClipboardList },
+      { label: "Tickets", to: "/tickets", icon: Receipt },
+      { label: "Customers", to: "/customers", icon: Building2 },
+    ],
+  },
+  {
+    title: "Configuration",
     items: [
       { label: "Plants", to: "/plants", icon: Factory },
       { label: "Fleet", to: "/fleet", icon: Truck },
+      { label: "Drivers", to: "/drivers", icon: UserCog },
+      { label: "Mix Designs", to: "/mix-designs", icon: FlaskConical },
+      { label: "Products", to: "/products", icon: Blocks },
+      { label: "Extras", to: "/extras", icon: CircleDollarSign },
+      { label: "Connectors", to: "/connectors", icon: Cable },
+    ],
+  },
+  {
+    title: "Data Flow",
+    items: [
+      { label: "Data Sources", to: "/data-sources", icon: ArrowDownToLine },
+      { label: "Data Exports", to: "/data-exports", icon: ArrowUpFromLine },
     ],
   },
   {
     title: "Intelligence",
-    items: [{ label: "Copilot", to: "/copilot", icon: Bot }],
+    items: [],
   },
 ];
 
@@ -73,9 +107,22 @@ const bottomNav: NavDef[] = [
 const routeLabels: Record<string, string> = {
   "/": "Overview",
   "/dispatch": "Dispatch",
+  "/plant-ops": "Plant Ops",
+
+  "/driver-schedule": "Driver Schedule",
+  "/orders": "Orders",
   "/jobs": "Jobs",
+  "/tickets": "Tickets",
+  "/customers": "Customers",
   "/plants": "Plants",
   "/fleet": "Fleet",
+  "/drivers": "Drivers",
+  "/mix-designs": "Mix Designs",
+  "/products": "Products",
+  "/extras": "Extras",
+  "/connectors": "Connectors",
+  "/data-sources": "Data Sources",
+  "/data-exports": "Data Exports",
   "/copilot": "Copilot",
   "/settings": "Settings",
 };
@@ -168,7 +215,12 @@ export function AppShell({ children, flush }: AppShellProps) {
     setMobileOpen(false);
   }, [location.pathname]);
 
-  const pageLabel = routeLabels[location.pathname] ?? "Page";
+  // Build breadcrumb: for child routes like /plant-ops/:id, show parent as link
+  const isPlantDashboard = location.pathname.startsWith("/plant-ops/") && location.pathname !== "/plant-ops";
+  const pageLabel = routeLabels[location.pathname]
+    ?? (isPlantDashboard ? "Plant Dashboard" : "Page");
+  const parentLabel = isPlantDashboard ? "Plant Ops" : null;
+  const parentTo = isPlantDashboard ? "/plant-ops" : null;
   const notificationCount = 3; // placeholder
 
   return (
@@ -194,7 +246,7 @@ export function AppShell({ children, flush }: AppShellProps) {
 
         {/* Nav groups */}
         <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-4">
-          {navGroups.map((group) => (
+          {navGroups.filter((g) => g.items.length > 0).map((group) => (
             <div key={group.title}>
               {!collapsed && (
                 <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -255,7 +307,7 @@ export function AppShell({ children, flush }: AppShellProps) {
                   <span className="text-sm font-semibold tracking-tight">Dcop</span>
                 </div>
                 <nav className="flex-1 space-y-4 px-3 py-4">
-                  {navGroups.map((group) => (
+                  {navGroups.filter((g) => g.items.length > 0).map((group) => (
                     <div key={group.title}>
                       <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                         {group.title}
@@ -289,8 +341,14 @@ export function AppShell({ children, flush }: AppShellProps) {
 
           {/* Breadcrumb */}
           <div className="hidden items-center gap-1.5 text-sm text-muted-foreground lg:flex">
-            <span>Dcop</span>
+            <Link to="/" className="hover:text-foreground transition-colors">Dcop</Link>
             <ChevronRight className="h-3 w-3" />
+            {parentLabel && parentTo ? (
+              <>
+                <Link to={parentTo} className="hover:text-foreground transition-colors">{parentLabel}</Link>
+                <ChevronRight className="h-3 w-3" />
+              </>
+            ) : null}
             <span className="font-medium text-foreground">{pageLabel}</span>
           </div>
 

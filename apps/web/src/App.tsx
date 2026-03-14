@@ -2,28 +2,80 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { CopilotPage } from "@/pages/copilot/copilot-page";
 import { DispatchPage } from "@/pages/dispatch/dispatch-page";
-import { FleetPage } from "@/pages/fleet/fleet-page";
-import { JobsPage } from "@/pages/jobs/jobs-page";
-import { OverviewPage } from "@/pages/overview/overview-page";
-import { PlantsPage } from "@/pages/plants/plants-page";
-import { SettingsPage } from "@/pages/settings/settings-page";
 import { TrackingPage } from "@/pages/tracking/tracking-page";
+import { OverviewPage } from "@/pages/overview/overview-page";
+import { SettingsPage } from "@/pages/settings/settings-page";
+
+/* Operations */
+import { PlantOpsPage } from "@/pages/plant-ops/plant-ops-page";
+import { PlantDashboardPage } from "@/pages/plant-ops/plant-dashboard-page";
+
+import { DriverSchedulePage } from "@/pages/driver-schedule/driver-schedule-page";
+
+/* Management */
+import { OrdersPage } from "@/pages/orders/orders-page";
+import { JobsPage } from "@/pages/jobs/jobs-page";
+import { TicketsPage } from "@/pages/tickets/tickets-page";
+import { CustomersPage } from "@/pages/customers/customers-page";
+
+/* Configuration */
+import { PlantsPage } from "@/pages/plants/plants-page";
+import { FleetPage } from "@/pages/fleet/fleet-page";
+import { DriversPage } from "@/pages/drivers/drivers-page";
+import { MixDesignsPage } from "@/pages/mix-designs/mix-designs-page";
+import { ProductsPage } from "@/pages/products/products-page";
+import { ExtrasPage } from "@/pages/extras/extras-page";
+
+/* Connectors & Data Flow */
+import { ConnectorsPage } from "@/pages/connectors/connectors-page";
+import { DataSourcesPage } from "@/pages/data-flow/data-sources-page";
+import { DataExportsPage } from "@/pages/data-flow/data-exports-page";
 
 export function App() {
   return (
     <Routes>
+      {/* Operations */}
       <Route path="/" element={<OverviewPage />} />
       <Route path="/dispatch" element={<DispatchPage />} />
-      <Route path="/copilot" element={<CopilotPage />} />
+      <Route path="/plant-ops" element={<PlantOpsPage />} />
+      <Route path="/plant-ops/:id" element={<PlantDashboardPage />} />
+
+      <Route path="/driver-schedule" element={<DriverSchedulePage />} />
+
+      {/* Management */}
+      <Route path="/orders" element={<OrdersPage />} />
       <Route path="/jobs" element={<JobsPage />} />
+      <Route path="/tickets" element={<TicketsPage />} />
+      <Route path="/customers" element={<CustomersPage />} />
+
+      {/* Configuration */}
       <Route path="/plants" element={<PlantsPage />} />
       <Route path="/fleet" element={<FleetPage />} />
+      <Route path="/drivers" element={<DriversPage />} />
+      <Route path="/mix-designs" element={<MixDesignsPage />} />
+      <Route path="/products" element={<ProductsPage />} />
+      <Route path="/extras" element={<ExtrasPage />} />
+
+      {/* Connectors & Data Flow */}
+      <Route path="/connectors" element={<ConnectorsPage />} />
+      <Route path="/data-sources" element={<DataSourcesPage />} />
+      <Route path="/data-exports" element={<DataExportsPage />} />
+      <Route path="/adapters" element={<Navigate replace to="/connectors" />} />
+
+      {/* Intelligence */}
+      <Route path="/copilot" element={<CopilotPage />} />
+
+      {/* Settings */}
       <Route path="/settings" element={<SettingsPage />} />
+
+      {/* Tracking (public) */}
+      <Route path="/track/:trackingCode" element={<TrackingPage />} />
+
+      {/* Legacy redirects */}
       <Route path="/dispatcher" element={<Navigate replace to="/dispatch" />} />
       <Route path="/admin" element={<Navigate replace to="/settings" />} />
       <Route path="/gm" element={<Navigate replace to="/" />} />
       <Route path="/tracking" element={<Navigate replace to="/track/demo-load-4829" />} />
-      <Route path="/track/:trackingCode" element={<TrackingPage />} />
     </Routes>
   );
 }

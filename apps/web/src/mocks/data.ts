@@ -1,23 +1,37 @@
 import type {
   ActivityItemViewModel,
   AttentionItemViewModel,
+  CopilotMetricsViewModel,
   CopilotStatusViewModel,
+  DecisionLogEntryViewModel,
   DispatchJobViewModel,
+  DriverAssignmentViewModel,
+  DriverProfileViewModel,
   EnrichedMetricViewModel,
   FleetPulseSegment,
   FleetSidebarSummaryViewModel,
   FleetSidebarTruckViewModel,
   FleetSummaryViewModel,
   JobViewModel,
+  LaneViewModel,
   MetricCardViewModel,
   PlantCapacityViewModel,
+  PlantCoverageViewModel,
+  PlantDashboardViewModel,
   PlantMiniViewModel,
+  PlantOpsCardViewModel,
   PlantViewModel,
   QuickLinkViewModel,
+  ScheduleDaySummaryViewModel,
+  SchedulePlantName,
+  ScheduleStartTime,
   ShiftContextViewModel,
+  SiloViewModel,
   SuggestionViewModel,
   TimelineTicketViewModel,
   TruckViewModel,
+  TurnTimeEntryViewModel,
+  UiTone,
 } from "@dcop/types";
 
 export const MOCK_TENANT = { name: "Chicago Central", workspace: "Dcop demo tenant" };
@@ -510,3 +524,405 @@ export const mockFleetSidebarSummary: FleetSidebarSummaryViewModel = {
   down: 1,
   dotWarningCount: 2,
 };
+
+/* ------------------------------------------------------------------ */
+/*  Plant dashboard mock data (North Yard)                             */
+/* ------------------------------------------------------------------ */
+
+const mockLanes: LaneViewModel[] = [
+  { laneNumber: 1, status: "active", currentCycleTimeMin: 7.2, tone: "success" },
+  { laneNumber: 2, status: "active", currentCycleTimeMin: 8.5, tone: "info" },
+  { laneNumber: 3, status: "down", currentCycleTimeMin: null, tone: "danger" },
+];
+
+const mockSilos: SiloViewModel[] = [
+  { id: "silo-cement", materialName: "Cement", fillPct: 42, tonsRemaining: 84, burnRateTonsPerHr: 12, runwayHours: 7, tone: "warning" },
+  { id: "silo-flyash", materialName: "Fly Ash", fillPct: 68, tonsRemaining: 34, burnRateTonsPerHr: 4, runwayHours: 8.5, tone: "info" },
+  { id: "silo-coarse", materialName: "Coarse Aggregate", fillPct: 81, tonsRemaining: 405, burnRateTonsPerHr: 30, runwayHours: 13.5, tone: "success" },
+  { id: "silo-fine", materialName: "Fine Aggregate", fillPct: 55, tonsRemaining: 220, burnRateTonsPerHr: 22, runwayHours: 10, tone: "info" },
+  { id: "silo-admix", materialName: "Admixture", fillPct: 23, tonsRemaining: 1.2, burnRateTonsPerHr: 0.3, runwayHours: 4, tone: "danger" },
+];
+
+const mockTurnTimeEntries: TurnTimeEntryViewModel[] = [
+  { id: "tt-1", truckCode: "T-214", arrivalTime: "9:02 AM", queueWaitMin: 4, batchMin: 7, departLagMin: 2, totalTurnMin: 13, tone: "success" },
+  { id: "tt-2", truckCode: "T-118", arrivalTime: "9:18 AM", queueWaitMin: 11, batchMin: 8, departLagMin: 3, totalTurnMin: 22, tone: "warning" },
+  { id: "tt-3", truckCode: "T-307", arrivalTime: "9:26 AM", queueWaitMin: 6, batchMin: 7, departLagMin: 1, totalTurnMin: 14, tone: "success" },
+  { id: "tt-4", truckCode: "T-275", arrivalTime: "9:33 AM", queueWaitMin: 14, batchMin: 9, departLagMin: 4, totalTurnMin: 27, tone: "danger" },
+  { id: "tt-5", truckCode: "T-440", arrivalTime: "9:41 AM", queueWaitMin: 8, batchMin: 7, departLagMin: 2, totalTurnMin: 17, tone: "info" },
+  { id: "tt-6", truckCode: "T-188", arrivalTime: "9:48 AM", queueWaitMin: 5, batchMin: 8, departLagMin: 1, totalTurnMin: 14, tone: "success" },
+  { id: "tt-7", truckCode: "T-611", arrivalTime: "9:55 AM", queueWaitMin: 10, batchMin: 7, departLagMin: 3, totalTurnMin: 20, tone: "warning" },
+  { id: "tt-8", truckCode: "T-501", arrivalTime: "10:02 AM", queueWaitMin: 12, batchMin: 9, departLagMin: 5, totalTurnMin: 26, tone: "danger" },
+  { id: "tt-9", truckCode: "T-129", arrivalTime: "10:08 AM", queueWaitMin: 3, batchMin: 7, departLagMin: 1, totalTurnMin: 11, tone: "success" },
+  { id: "tt-10", truckCode: "T-312", arrivalTime: "10:14 AM", queueWaitMin: 7, batchMin: 8, departLagMin: 2, totalTurnMin: 17, tone: "info" },
+];
+
+const mockPlantSuggestions: SuggestionViewModel[] = [
+  mockSuggestions[0],
+  {
+    id: "cop-plant-1",
+    title: "Admixture silo below threshold",
+    category: "Plant material",
+    priorityTone: "danger",
+    jobCode: "",
+    reasoning: "Admixture runway is under 5 hours at current burn rate. Delivery lead time is 6 hours.",
+    impact: "Risk of batching interruption for all specialty mixes after 2 PM.",
+    recommendedAction: "Trigger emergency admixture delivery or reroute specialty work to River Batch.",
+    confidence: 0.88,
+    confidenceLabel: "88%",
+    relatedEntities: { plantIds: ["plant-1"] },
+    dispatcherResponse: "pending",
+  },
+  {
+    id: "cop-plant-2",
+    title: "Cement fill dropping below 50%",
+    category: "Plant material",
+    priorityTone: "warning",
+    jobCode: "",
+    reasoning: "At current throughput, cement silo will reach 25% by end of shift without a refill.",
+    impact: "Throughput may need to be throttled if replenishment is delayed.",
+    recommendedAction: "Confirm bulk delivery ETA or reduce batch cadence after 1 PM.",
+    confidence: 0.74,
+    confidenceLabel: "74%",
+    relatedEntities: { plantIds: ["plant-1"] },
+    dispatcherResponse: "pending",
+  },
+  mockSuggestions[1],
+];
+
+/* Extended capacity slots (8 hours for dashboard view) */
+const mockNorthYardCapacity8hr = [
+  { hourLabel: "10 AM", loadCount: 6, capacity: 5, level: "over_committed" as const, tone: "danger" as const },
+  { hourLabel: "11 AM", loadCount: 4, capacity: 5, level: "near_capacity" as const, tone: "warning" as const },
+  { hourLabel: "12 PM", loadCount: 2, capacity: 5, level: "available" as const, tone: "success" as const },
+  { hourLabel: "1 PM", loadCount: 3, capacity: 5, level: "available" as const, tone: "success" as const },
+  { hourLabel: "2 PM", loadCount: 1, capacity: 5, level: "available" as const, tone: "success" as const },
+  { hourLabel: "3 PM", loadCount: 0, capacity: 5, level: "available" as const, tone: "success" as const },
+  { hourLabel: "4 PM", loadCount: 0, capacity: 5, level: "available" as const, tone: "success" as const },
+  { hourLabel: "5 PM", loadCount: 0, capacity: 5, level: "available" as const, tone: "success" as const },
+];
+
+const mockRiverBatchCapacity8hr = [
+  { hourLabel: "10 AM", loadCount: 3, capacity: 6, level: "available" as const, tone: "success" as const },
+  { hourLabel: "11 AM", loadCount: 2, capacity: 6, level: "available" as const, tone: "success" as const },
+  { hourLabel: "12 PM", loadCount: 4, capacity: 6, level: "available" as const, tone: "success" as const },
+  { hourLabel: "1 PM", loadCount: 5, capacity: 6, level: "near_capacity" as const, tone: "warning" as const },
+  { hourLabel: "2 PM", loadCount: 3, capacity: 6, level: "available" as const, tone: "success" as const },
+  { hourLabel: "3 PM", loadCount: 1, capacity: 6, level: "available" as const, tone: "success" as const },
+  { hourLabel: "4 PM", loadCount: 0, capacity: 6, level: "available" as const, tone: "success" as const },
+  { hourLabel: "5 PM", loadCount: 0, capacity: 6, level: "available" as const, tone: "success" as const },
+];
+
+const mockSouthGateCapacity8hr = [
+  { hourLabel: "10 AM", loadCount: 4, capacity: 4, level: "near_capacity" as const, tone: "warning" as const },
+  { hourLabel: "11 AM", loadCount: 2, capacity: 4, level: "available" as const, tone: "success" as const },
+  { hourLabel: "12 PM", loadCount: 1, capacity: 4, level: "available" as const, tone: "success" as const },
+  { hourLabel: "1 PM", loadCount: 3, capacity: 4, level: "near_capacity" as const, tone: "warning" as const },
+  { hourLabel: "2 PM", loadCount: 2, capacity: 4, level: "available" as const, tone: "success" as const },
+  { hourLabel: "3 PM", loadCount: 1, capacity: 4, level: "available" as const, tone: "success" as const },
+  { hourLabel: "4 PM", loadCount: 0, capacity: 4, level: "available" as const, tone: "success" as const },
+  { hourLabel: "5 PM", loadCount: 0, capacity: 4, level: "available" as const, tone: "success" as const },
+];
+
+/* Silos for River Batch and South Gate */
+const mockRiverBatchSilos: SiloViewModel[] = [
+  { id: "rb-silo-cement", materialName: "Cement", fillPct: 78, tonsRemaining: 156, burnRateTonsPerHr: 14, runwayHours: 11.1, tone: "success" },
+  { id: "rb-silo-flyash", materialName: "Fly Ash", fillPct: 82, tonsRemaining: 41, burnRateTonsPerHr: 5, runwayHours: 8.2, tone: "success" },
+  { id: "rb-silo-coarse", materialName: "Coarse Aggregate", fillPct: 91, tonsRemaining: 455, burnRateTonsPerHr: 32, runwayHours: 14.2, tone: "success" },
+  { id: "rb-silo-fine", materialName: "Fine Aggregate", fillPct: 72, tonsRemaining: 288, burnRateTonsPerHr: 24, runwayHours: 12, tone: "success" },
+  { id: "rb-silo-admix", materialName: "Admixture", fillPct: 65, tonsRemaining: 3.2, burnRateTonsPerHr: 0.4, runwayHours: 8, tone: "info" },
+];
+
+const mockSouthGateSilos: SiloViewModel[] = [
+  { id: "sg-silo-cement", materialName: "Cement", fillPct: 61, tonsRemaining: 122, burnRateTonsPerHr: 11, runwayHours: 11.1, tone: "info" },
+  { id: "sg-silo-flyash", materialName: "Fly Ash", fillPct: 44, tonsRemaining: 22, burnRateTonsPerHr: 3.5, runwayHours: 6.3, tone: "warning" },
+  { id: "sg-silo-coarse", materialName: "Coarse Aggregate", fillPct: 73, tonsRemaining: 365, burnRateTonsPerHr: 28, runwayHours: 13, tone: "success" },
+  { id: "sg-silo-fine", materialName: "Fine Aggregate", fillPct: 59, tonsRemaining: 236, burnRateTonsPerHr: 20, runwayHours: 11.8, tone: "info" },
+  { id: "sg-silo-admix", materialName: "Admixture", fillPct: 51, tonsRemaining: 2.5, burnRateTonsPerHr: 0.3, runwayHours: 8.3, tone: "info" },
+];
+
+/* Turn time and lane data for River Batch */
+const mockRiverBatchLanes: LaneViewModel[] = [
+  { laneNumber: 1, status: "active", currentCycleTimeMin: 6.8, tone: "success" },
+  { laneNumber: 2, status: "active", currentCycleTimeMin: 7.1, tone: "success" },
+  { laneNumber: 3, status: "active", currentCycleTimeMin: 7.4, tone: "info" },
+];
+
+const mockRiverBatchTurnTimes: TurnTimeEntryViewModel[] = [
+  { id: "rb-tt-1", truckCode: "T-307", arrivalTime: "9:05 AM", queueWaitMin: 3, batchMin: 7, departLagMin: 1, totalTurnMin: 11, tone: "success" },
+  { id: "rb-tt-2", truckCode: "T-275", arrivalTime: "9:22 AM", queueWaitMin: 4, batchMin: 6, departLagMin: 2, totalTurnMin: 12, tone: "success" },
+  { id: "rb-tt-3", truckCode: "T-312", arrivalTime: "9:38 AM", queueWaitMin: 5, batchMin: 7, departLagMin: 2, totalTurnMin: 14, tone: "success" },
+  { id: "rb-tt-4", truckCode: "T-611", arrivalTime: "9:51 AM", queueWaitMin: 3, batchMin: 7, departLagMin: 1, totalTurnMin: 11, tone: "success" },
+  { id: "rb-tt-5", truckCode: "T-440", arrivalTime: "10:04 AM", queueWaitMin: 6, batchMin: 7, departLagMin: 2, totalTurnMin: 15, tone: "info" },
+];
+
+/* Turn time and lane data for South Gate */
+const mockSouthGateLanes: LaneViewModel[] = [
+  { laneNumber: 1, status: "active", currentCycleTimeMin: 8.1, tone: "info" },
+  { laneNumber: 2, status: "active", currentCycleTimeMin: 7.9, tone: "info" },
+];
+
+const mockSouthGateTurnTimes: TurnTimeEntryViewModel[] = [
+  { id: "sg-tt-1", truckCode: "T-129", arrivalTime: "9:10 AM", queueWaitMin: 5, batchMin: 8, departLagMin: 2, totalTurnMin: 15, tone: "info" },
+  { id: "sg-tt-2", truckCode: "T-501", arrivalTime: "9:28 AM", queueWaitMin: 4, batchMin: 8, departLagMin: 1, totalTurnMin: 13, tone: "success" },
+  { id: "sg-tt-3", truckCode: "T-188", arrivalTime: "9:44 AM", queueWaitMin: 7, batchMin: 8, departLagMin: 3, totalTurnMin: 18, tone: "warning" },
+  { id: "sg-tt-4", truckCode: "T-214", arrivalTime: "10:01 AM", queueWaitMin: 3, batchMin: 7, departLagMin: 2, totalTurnMin: 12, tone: "success" },
+];
+
+/** Plant dashboards keyed by plant ID for route-based lookup. */
+export const mockPlantDashboards: Record<string, PlantDashboardViewModel> = {
+  "plant-1": {
+    plant: mockPlants[0],
+    lanesUp: 2,
+    lanesTotal: 3,
+    batchesToday: 34,
+    avgCycleTimeMin: 7.8,
+    utilizationPct: 72,
+    yardsBatchedToday: 312,
+    avgTurnTimeMin: 18.1,
+    worstTurnTimeEntry: mockTurnTimeEntries[3], // T-275 at 27 min
+    lanes: mockLanes,
+    silos: mockSilos,
+    turnTimeEntries: mockTurnTimeEntries,
+    suggestions: mockPlantSuggestions,
+    capacity: mockNorthYardCapacity8hr,
+  },
+  "plant-2": {
+    plant: mockPlants[1],
+    lanesUp: 3,
+    lanesTotal: 3,
+    batchesToday: 41,
+    avgCycleTimeMin: 7.1,
+    utilizationPct: 88,
+    yardsBatchedToday: 378,
+    avgTurnTimeMin: 12.6,
+    worstTurnTimeEntry: mockRiverBatchTurnTimes[4], // T-440 at 15 min
+    lanes: mockRiverBatchLanes,
+    silos: mockRiverBatchSilos,
+    turnTimeEntries: mockRiverBatchTurnTimes,
+    suggestions: [],
+    capacity: mockRiverBatchCapacity8hr,
+  },
+  "plant-3": {
+    plant: mockPlants[2],
+    lanesUp: 2,
+    lanesTotal: 2,
+    batchesToday: 28,
+    avgCycleTimeMin: 8.0,
+    utilizationPct: 81,
+    yardsBatchedToday: 224,
+    avgTurnTimeMin: 14.5,
+    worstTurnTimeEntry: mockSouthGateTurnTimes[2], // T-188 at 18 min
+    lanes: mockSouthGateLanes,
+    silos: mockSouthGateSilos,
+    turnTimeEntries: mockSouthGateTurnTimes,
+    suggestions: [mockSuggestions[2]], // mix-sensitive hold
+    capacity: mockSouthGateCapacity8hr,
+  },
+};
+
+/** @deprecated Use mockPlantDashboards[plantId] instead. */
+export const mockPlantDashboard: PlantDashboardViewModel = mockPlantDashboards["plant-1"];
+
+/* ------------------------------------------------------------------ */
+/*  Plant ops listing cards                                            */
+/* ------------------------------------------------------------------ */
+
+export const mockPlantOpsCards: PlantOpsCardViewModel[] = [
+  {
+    plant: mockPlants[0],
+    lanesUp: 2,
+    lanesTotal: 3,
+    utilizationPct: 72,
+    throughputYdHr: 92,
+    avgTurnTimeMin: 18.1,
+    trucksOnYard: 6,
+    silos: mockSilos,
+    capacity: mockPlantCapacity[0].slots,
+    suggestions: [mockPlantSuggestions[1], mockPlantSuggestions[2]], // admixture + cement alerts
+  },
+  {
+    plant: mockPlants[1],
+    lanesUp: 3,
+    lanesTotal: 3,
+    utilizationPct: 88,
+    throughputYdHr: 126,
+    avgTurnTimeMin: 12.4,
+    trucksOnYard: 3,
+    silos: mockRiverBatchSilos,
+    capacity: mockPlantCapacity[1].slots,
+    suggestions: [],
+  },
+  {
+    plant: mockPlants[2],
+    lanesUp: 2,
+    lanesTotal: 2,
+    utilizationPct: 81,
+    throughputYdHr: 104,
+    avgTurnTimeMin: 14.7,
+    trucksOnYard: 2,
+    silos: mockSouthGateSilos,
+    capacity: mockPlantCapacity[2].slots,
+    suggestions: [],
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/*  Copilot page mock data                                             */
+/* ------------------------------------------------------------------ */
+
+export const mockCopilotMetrics: CopilotMetricsViewModel = {
+  totalSuggestions: 47,
+  pending: 3,
+  accepted: 29,
+  modified: 8,
+  ignored: 7,
+  adoptionRate: 0.66,
+  overrideRate: 0.22,
+};
+
+export const mockDecisionLog: DecisionLogEntryViewModel[] = [
+  { id: "dl-1", title: "Reroute Truck 501 via I-90 to avoid backup", type: "eta_slipping", severity: "warning", tone: "warning", dispatcherResponse: "accepted", modification: null, respondedAt: "Today 9:41 AM", confidenceLabel: "88%" },
+  { id: "dl-2", title: "Swap Truck 118 onto J-2041 after unload", type: "ticket_reassignment", severity: "critical", tone: "danger", dispatcherResponse: "modified", modification: "Used Truck 214 instead — closer to site", respondedAt: "Today 9:38 AM", confidenceLabel: "91%" },
+  { id: "dl-3", title: "Hold River Batch queue for 10 min", type: "schedule_optimization", severity: "info", tone: "info", dispatcherResponse: "accepted", modification: null, respondedAt: "Today 9:22 AM", confidenceLabel: "82%" },
+  { id: "dl-4", title: "Alert: South Gate cement silo below 20%", type: "plant_material_low", severity: "critical", tone: "danger", dispatcherResponse: "accepted", modification: null, respondedAt: "Today 9:14 AM", confidenceLabel: "94%" },
+  { id: "dl-5", title: "Reassign idle Truck 305 to J-1987", type: "truck_idle_alert", severity: "info", tone: "info", dispatcherResponse: "ignored", modification: null, respondedAt: "Today 9:02 AM", confidenceLabel: "72%" },
+  { id: "dl-6", title: "Drum-time risk on TK-4811", type: "drum_time_warning", severity: "critical", tone: "danger", dispatcherResponse: "accepted", modification: null, respondedAt: "Today 8:47 AM", confidenceLabel: "89%" },
+  { id: "dl-7", title: "Move Truck 129 from South Gate to North Yard", type: "ticket_reassignment", severity: "warning", tone: "warning", dispatcherResponse: "ignored", modification: null, respondedAt: "Today 8:31 AM", confidenceLabel: "68%" },
+  { id: "dl-8", title: "Delay Load 03 by 8 min for queue clearance", type: "schedule_optimization", severity: "info", tone: "info", dispatcherResponse: "modified", modification: "Delayed by 12 min instead — site not ready", respondedAt: "Today 8:18 AM", confidenceLabel: "79%" },
+];
+
+/* ------------------------------------------------------------------ */
+/*  Driver schedule mock data (scheduling tool)                        */
+/* ------------------------------------------------------------------ */
+
+export const mockDriverProfiles: DriverProfileViewModel[] = [
+  { id: "drv-1",  name: "M. Ortega",   initials: "MO", homePlant: "North Yard",  defaultStartTime: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-2",  name: "K. Patino",   initials: "KP", homePlant: "North Yard",  defaultStartTime: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-3",  name: "C. Torres",   initials: "CT", homePlant: "South Gate",  defaultStartTime: "5:00 AM", hoursRemaining: 1.8, hoursLimit: 11, hosWarning: true },
+  { id: "drv-4",  name: "R. Mills",    initials: "RM", homePlant: "River Batch", defaultStartTime: "5:00 AM", hoursRemaining: 1.5, hoursLimit: 11, hosWarning: true },
+  { id: "drv-5",  name: "D. Hsu",      initials: "DH", homePlant: "South Gate",  defaultStartTime: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-6",  name: "S. Kim",      initials: "SK", homePlant: "North Yard",  defaultStartTime: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-7",  name: "A. Reyes",    initials: "AR", homePlant: "River Batch", defaultStartTime: "4:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-8",  name: "P. Vasquez",  initials: "PV", homePlant: "South Gate",  defaultStartTime: "7:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-9",  name: "J. Lewis",    initials: "JL", homePlant: "North Yard",  defaultStartTime: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-10", name: "W. Brooks",   initials: "WB", homePlant: "River Batch", defaultStartTime: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-11", name: "L. Martinez", initials: "LM", homePlant: "River Batch", defaultStartTime: "7:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-12", name: "N. Foster",   initials: "NF", homePlant: "North Yard",  defaultStartTime: "4:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+];
+
+export const SCHEDULE_WEEK_DATES = [
+  "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13",
+  "2026-03-14", "2026-03-15", "2026-03-16",
+];
+
+interface DaySlot {
+  startTime: ScheduleStartTime;
+  deadheadPlant: SchedulePlantName;
+  assignedPlant: SchedulePlantName;
+}
+
+function slot(
+  startTime: ScheduleStartTime,
+  plant: SchedulePlantName,
+  deadhead?: SchedulePlantName,
+): DaySlot {
+  return { startTime, deadheadPlant: deadhead ?? plant, assignedPlant: plant };
+}
+
+function makeAssignments(
+  profile: DriverProfileViewModel,
+  week: (DaySlot | "off" | null)[],
+): DriverAssignmentViewModel[] {
+  return SCHEDULE_WEEK_DATES.map((date, i) => {
+    const s = week[i];
+    const isOff = s === "off" || s === null;
+    const startTime = isOff ? profile.defaultStartTime : s.startTime;
+    const deadhead = isOff ? profile.homePlant : s.deadheadPlant;
+    const assigned = isOff ? profile.homePlant : s.assignedPlant;
+    return {
+      id: `asgn-${profile.id}-${date}`,
+      driverId: profile.id,
+      driverName: profile.name,
+      driverInitials: profile.initials,
+      date,
+      startTime,
+      deadheadPlant: deadhead,
+      assignedPlant: assigned,
+      isOff,
+      isModified: !isOff && (deadhead !== profile.homePlant || assigned !== profile.homePlant),
+    };
+  });
+}
+
+const p = mockDriverProfiles;
+const n = (t: ScheduleStartTime): DaySlot => slot(t, "North Yard");
+const r = (t: ScheduleStartTime): DaySlot => slot(t, "River Batch");
+const s = (t: ScheduleStartTime): DaySlot => slot(t, "South Gate");
+
+export const mockDriverAssignments: DriverAssignmentViewModel[] = [
+  // M. Ortega — North Yard, Mon-Sat, 5 AM
+  ...makeAssignments(p[0],  [n("5:00 AM"), n("5:00 AM"), n("5:00 AM"), n("5:00 AM"), n("5:00 AM"), n("5:00 AM"), "off"]),
+  // K. Patino — North Yard, Mon-Fri, 6 AM
+  ...makeAssignments(p[1],  [n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), "off", "off"]),
+  // C. Torres — South Gate, Mon-Thu + Sat, OFF Friday
+  ...makeAssignments(p[2],  [s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), "off", s("5:00 AM"), "off"]),
+  // R. Mills — River Batch, Mon/Wed-Fri, Tue+Sat off. Fri deadheads to North Yard!
+  ...makeAssignments(p[3],  [r("5:00 AM"), "off", r("5:00 AM"), r("5:00 AM"), slot("5:00 AM", "North Yard", "River Batch"), "off", "off"]),
+  // D. Hsu — South Gate, Mon-Fri, 5 AM
+  ...makeAssignments(p[4],  [s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), "off", "off"]),
+  // S. Kim — North Yard, Mon-Tue/Thu-Sat, Wed off, 6 AM
+  ...makeAssignments(p[5],  [n("6:00 AM"), n("6:00 AM"), "off", n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), "off"]),
+  // A. Reyes — River Batch, Mon-Fri, 4 AM
+  ...makeAssignments(p[6],  [r("4:00 AM"), r("4:00 AM"), r("4:00 AM"), r("4:00 AM"), r("4:00 AM"), "off", "off"]),
+  // P. Vasquez — South Gate, Mon-Fri, 7 AM
+  ...makeAssignments(p[7],  [s("7:00 AM"), s("7:00 AM"), s("7:00 AM"), s("7:00 AM"), s("7:00 AM"), "off", "off"]),
+  // J. Lewis — North Yard, Mon-Fri, 6 AM
+  ...makeAssignments(p[8],  [n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), "off", "off"]),
+  // W. Brooks — River Batch, Mon-Sat, 5 AM
+  ...makeAssignments(p[9],  [r("5:00 AM"), r("5:00 AM"), r("5:00 AM"), r("5:00 AM"), r("5:00 AM"), r("5:00 AM"), "off"]),
+  // L. Martinez — River Batch, Mon-Tue/Thu-Fri, Wed off. Fri reassigned to South Gate!
+  ...makeAssignments(p[10], [r("7:00 AM"), r("7:00 AM"), "off", r("7:00 AM"), slot("7:00 AM", "South Gate", "River Batch"), "off", "off"]),
+  // N. Foster — North Yard, Mon-Fri, 4 AM
+  ...makeAssignments(p[11], [n("4:00 AM"), n("4:00 AM"), n("4:00 AM"), n("4:00 AM"), n("4:00 AM"), "off", "off"]),
+];
+
+/** Plant demand per day — keyed by ISO date string. */
+export const mockPlantDemand: Record<string, { plantName: SchedulePlantName; driversNeeded: number }[]> = {
+  "2026-03-10": [{ plantName: "North Yard", driversNeeded: 7 }, { plantName: "River Batch", driversNeeded: 4 }, { plantName: "South Gate", driversNeeded: 5 }],
+  "2026-03-11": [{ plantName: "North Yard", driversNeeded: 7 }, { plantName: "River Batch", driversNeeded: 4 }, { plantName: "South Gate", driversNeeded: 5 }],
+  "2026-03-12": [{ plantName: "North Yard", driversNeeded: 6 }, { plantName: "River Batch", driversNeeded: 3 }, { plantName: "South Gate", driversNeeded: 5 }],
+  "2026-03-13": [{ plantName: "North Yard", driversNeeded: 8 }, { plantName: "River Batch", driversNeeded: 4 }, { plantName: "South Gate", driversNeeded: 5 }],
+  "2026-03-14": [{ plantName: "North Yard", driversNeeded: 8 }, { plantName: "River Batch", driversNeeded: 4 }, { plantName: "South Gate", driversNeeded: 6 }],
+  "2026-03-15": [{ plantName: "North Yard", driversNeeded: 4 }, { plantName: "River Batch", driversNeeded: 2 }, { plantName: "South Gate", driversNeeded: 3 }],
+  "2026-03-16": [{ plantName: "North Yard", driversNeeded: 0 }, { plantName: "River Batch", driversNeeded: 0 }, { plantName: "South Gate", driversNeeded: 0 }],
+};
+
+export function computePlantCoverage(
+  assignments: DriverAssignmentViewModel[],
+  date: string,
+): PlantCoverageViewModel[] {
+  const demand = mockPlantDemand[date] ?? [];
+  return demand.map(({ plantName, driversNeeded }) => {
+    const driversAssigned = assignments.filter(
+      (a) => a.date === date && !a.isOff && a.assignedPlant === plantName,
+    ).length;
+    const gap = driversAssigned - driversNeeded;
+    const tone: UiTone = gap >= 0 ? "success" : gap >= -1 ? "warning" : "danger";
+    return { plantName, driversNeeded, driversAssigned, gap, tone };
+  });
+}
+
+export function computeScheduleDaySummary(
+  assignments: DriverAssignmentViewModel[],
+  date: string,
+  dateLabel: string,
+  dayLabel: string,
+): ScheduleDaySummaryViewModel {
+  const dayAssignments = assignments.filter((a) => a.date === date);
+  const off = dayAssignments.filter((a) => a.isOff).length;
+  const assigned = dayAssignments.filter((a) => !a.isOff).length;
+  const unassigned = mockDriverProfiles.length - dayAssignments.length;
+  const coverage = computePlantCoverage(assignments, date);
+  const coverageGaps = coverage.filter((c) => c.gap < 0).length;
+  return { date, dateLabel, dayLabel, totalDrivers: mockDriverProfiles.length, assigned, off, unassigned, coverageGaps };
+}

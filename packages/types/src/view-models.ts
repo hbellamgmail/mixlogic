@@ -266,3 +266,165 @@ export interface FleetSidebarSummaryViewModel {
   /** Drivers approaching DOT hours limit */
   dotWarningCount: number;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Plant dashboard view-models                                        */
+/* ------------------------------------------------------------------ */
+
+export type LaneStatus = "active" | "down" | "slow";
+
+export interface LaneViewModel {
+  laneNumber: number;
+  status: LaneStatus;
+  currentCycleTimeMin: number | null;
+  tone: UiTone;
+}
+
+export interface SiloViewModel {
+  id: string;
+  materialName: string;
+  fillPct: number;
+  tonsRemaining: number;
+  burnRateTonsPerHr: number;
+  runwayHours: number;
+  tone: UiTone;
+  /** Scheduled replenishment ETA, if any (e.g. "2:00 PM") */
+  deliveryEta?: string | null;
+}
+
+export interface TurnTimeEntryViewModel {
+  id: string;
+  truckCode: string;
+  arrivalTime: string;
+  queueWaitMin: number;
+  batchMin: number;
+  departLagMin: number;
+  totalTurnMin: number;
+  tone: UiTone;
+}
+
+export interface PlantDashboardViewModel {
+  plant: PlantViewModel;
+  lanesUp: number;
+  lanesTotal: number;
+  batchesToday: number;
+  avgCycleTimeMin: number;
+  utilizationPct: number;
+  yardsBatchedToday: number;
+  /** Average turn time across recent entries */
+  avgTurnTimeMin: number;
+  /** Longest recent turn time for the summary row */
+  worstTurnTimeEntry: TurnTimeEntryViewModel | null;
+  lanes: LaneViewModel[];
+  silos: SiloViewModel[];
+  turnTimeEntries: TurnTimeEntryViewModel[];
+  suggestions: SuggestionViewModel[];
+  capacity: PlantCapacitySlotViewModel[];
+}
+
+/* ------------------------------------------------------------------ */
+/*  Plant ops listing view-models                                      */
+/* ------------------------------------------------------------------ */
+
+/** Rich plant card for the /plant-ops comparison listing. */
+export interface PlantOpsCardViewModel {
+  plant: PlantViewModel;
+  lanesUp: number;
+  lanesTotal: number;
+  utilizationPct: number;
+  throughputYdHr: number;
+  avgTurnTimeMin: number;
+  trucksOnYard: number;
+  silos: SiloViewModel[];
+  capacity: PlantCapacitySlotViewModel[];
+  /** Copilot suggestions relevant to this plant */
+  suggestions: SuggestionViewModel[];
+}
+
+/* ------------------------------------------------------------------ */
+/*  Copilot page view-models                                           */
+/* ------------------------------------------------------------------ */
+
+export interface CopilotMetricsViewModel {
+  totalSuggestions: number;
+  pending: number;
+  accepted: number;
+  modified: number;
+  ignored: number;
+  /** accepted / (accepted + modified + ignored) */
+  adoptionRate: number;
+  /** modified / (accepted + modified) — 0 when denominator is 0 */
+  overrideRate: number;
+}
+
+export interface DecisionLogEntryViewModel {
+  id: string;
+  title: string;
+  type: string;
+  severity: "critical" | "warning" | "info";
+  tone: UiTone;
+  dispatcherResponse: "accepted" | "modified" | "ignored";
+  modification: string | null;
+  respondedAt: string;
+  confidenceLabel: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Driver schedule view-models (scheduling tool)                      */
+/* ------------------------------------------------------------------ */
+
+export type SchedulePlantName = "North Yard" | "River Batch" | "South Gate";
+
+export type ScheduleStartTime = "4:00 AM" | "5:00 AM" | "6:00 AM" | "7:00 AM";
+
+/** Driver profile — identity + defaults for scheduling. */
+export interface DriverProfileViewModel {
+  id: string;
+  name: string;
+  initials: string;
+  homePlant: SchedulePlantName;
+  defaultStartTime: ScheduleStartTime;
+  hoursRemaining: number;
+  hoursLimit: number;
+  hosWarning: boolean;
+}
+
+/** A single day assignment for one driver. */
+export interface DriverAssignmentViewModel {
+  id: string;
+  driverId: string;
+  driverName: string;
+  driverInitials: string;
+  /** ISO date string: "2026-03-14" */
+  date: string;
+  startTime: ScheduleStartTime;
+  /** Where the driver physically reports. */
+  deadheadPlant: SchedulePlantName;
+  /** Where the driver runs loads from. */
+  assignedPlant: SchedulePlantName;
+  /** Driver is off for the day. */
+  isOff: boolean;
+  /** True when deadhead or assigned differs from driver's homePlant. */
+  isModified: boolean;
+}
+
+/** Demand vs. supply per plant per day. */
+export interface PlantCoverageViewModel {
+  plantName: SchedulePlantName;
+  driversNeeded: number;
+  driversAssigned: number;
+  gap: number;
+  tone: UiTone;
+}
+
+/** Roll-up for a single schedule date. */
+export interface ScheduleDaySummaryViewModel {
+  date: string;
+  dateLabel: string;
+  dayLabel: string;
+  totalDrivers: number;
+  assigned: number;
+  off: number;
+  unassigned: number;
+  coverageGaps: number;
+}

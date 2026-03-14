@@ -79,9 +79,90 @@ Current shared components:
 The `AppShell` component provides the authenticated SaaS shell:
 - Sidebar with navigation
 - Topbar with tenant context, search, pending approvals
-- Page chrome with title, description, date, and optional page actions
+- Responsive horizontal padding: `px-4 → md:px-6 → lg:px-10 → xl:px-12`
+- Vertical padding: `py-6`
 
-Each page configures its own AppShell props. No scenario switcher — that was removed.
+Two modes: normal (default) and `flush` (no padding, overflow-hidden for full-bleed pages).
+
+## Page Layout Standard
+
+Every page must follow one of three modes. **No exceptions.**
+
+### Mode 1 — Standard content page
+
+Used by: Overview, Plant Ops, Plant Dashboard, Copilot, Driver Schedule, and all future content pages.
+
+```tsx
+<AppShell>
+  <div className="space-y-6">
+    {/* page header */}
+    <div>
+      <h1 className="text-xl font-semibold tracking-tight">Page Title</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Optional subtitle</p>
+    </div>
+    {/* content sections … */}
+  </div>
+</AppShell>
+```
+
+Rules:
+- **Outer wrapper is always `space-y-6`** — consistent vertical rhythm across all pages
+- **No extra padding** — AppShell's `<main>` already provides responsive horizontal + vertical padding
+- **No extra `overflow-auto`** — AppShell's `<main>` already scrolls
+- **Page title: `text-xl font-semibold tracking-tight`** — the one exception is Overview which uses `text-2xl` for its greeting header
+- **Optional subtitle: `mt-1 text-sm text-muted-foreground`**
+
+### Mode 2 — Flush / full-bleed page
+
+Used by: Dispatch (and future pages that need the full viewport like maps or real-time boards).
+
+```tsx
+<AppShell flush>
+  {/* own padding, overflow, and layout — no constraints from AppShell */}
+</AppShell>
+```
+
+Rules:
+- Pass `flush` prop to AppShell
+- Page owns all padding and overflow behavior
+- Use when the page genuinely needs every pixel (multi-panel layouts, maps, etc.)
+
+### Mode 3 — Placeholder (coming-soon)
+
+Used by: all pages that are not yet implemented.
+
+```tsx
+<AppShell>
+  <div className="flex flex-1 items-center justify-center">
+    <p className="text-sm text-muted-foreground">Page name — coming soon</p>
+  </div>
+</AppShell>
+```
+
+When a placeholder is replaced with real content, convert to Mode 1.
+
+### Section Card Pattern
+
+Section cards are the primary content container within a page:
+
+```tsx
+<div className="rounded-lg border bg-card p-4">
+  <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+    Section Title
+  </h2>
+  {/* section content */}
+</div>
+```
+
+- Container: `rounded-lg border bg-card p-4`
+- Section header: `text-xs font-medium uppercase tracking-wider text-muted-foreground`
+- Internal spacing within a card: `space-y-2` or `space-y-3` (flexible per content density)
+
+### Grid Layouts
+
+- 2-column KPI: `grid grid-cols-2 gap-3 lg:grid-cols-4`
+- 2-panel split: `grid gap-6 lg:grid-cols-5` with `lg:col-span-2` / `lg:col-span-3`
+- Internal card grids: `gap-4` or `gap-6`
 
 ## Design Token Compliance
 
