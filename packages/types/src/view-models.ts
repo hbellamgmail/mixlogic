@@ -142,6 +142,19 @@ export interface PlantMiniViewModel {
   cementPct: number;
 }
 
+/** Plant registry row for the /plants configuration page. */
+export interface PlantConfigViewModel {
+  id: string;
+  name: string;
+  externalId: string;
+  status: Plant["status"];
+  statusTone: UiTone;
+  lat: number;
+  lng: number;
+  locationLabel: string;
+  lastUpdateLabel: string;
+}
+
 export interface FleetSummaryViewModel {
   total: number;
   enRoute: number;
