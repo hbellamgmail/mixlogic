@@ -61,4 +61,26 @@
   .pill-status {
     @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium;
   }
+
+  /* MapLibre popup overrides */
+  .plant-popup.maplibregl-popup {
+    max-width: none !important;
+  }
+
+  .plant-popup .maplibregl-popup-content {
+    @apply rounded-lg border bg-card p-4 shadow-lg;
+    max-width: none;
+    overflow: visible;
+  }
+
+  .plant-popup .maplibregl-popup-close-button {
+    @apply text-muted-foreground hover:text-foreground;
+    font-size: 16px;
+    top: 8px;
+    right: 8px;
+  }
+
+  .plant-popup .maplibregl-popup-tip {
+    border-top-color: hsl(var(--card));
+  }
 }

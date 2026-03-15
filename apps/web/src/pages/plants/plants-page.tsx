@@ -1,6 +1,6 @@
 import type { AreaConfigViewModel, AreaCreateInput, PlantConfigViewModel, PlantCreateInput } from "@dcop/types";
-import { useMemo, useState } from "react";
-import { Factory, MapPin, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Factory, List, Map as MapIcon, MapPin, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
@@ -37,18 +37,15 @@ import { usePlants } from "@/hooks/use-plants";
 import { AreaForm } from "./components/area-form";
 import { AreaGroupHeader } from "./components/area-group-header";
 import { PlantForm } from "./components/plant-form";
+import { capitalize, statusBadgeVariant } from "./constants";
+
+const PlantMapView = lazy(() =>
+  import("./components/plant-map-view").then((m) => ({ default: m.PlantMapView })),
+);
+
+type ViewMode = "list" | "map";
 
 type StatusFilter = "all" | "online" | "offline" | "maintenance";
-
-const statusBadgeVariant = {
-  online: "success",
-  maintenance: "warning",
-  offline: "danger",
-} as const;
-
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
 
 export function PlantsPage() {
   const { areas, isLoading: areasLoading, error: areasError, addArea, updateArea, deleteArea } = useAreas();
@@ -73,6 +70,9 @@ export function PlantsPage() {
   // Submission guard
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // View mode
+  const [viewMode, setViewMode] = useState<ViewMode>("list");
 
   // Filters
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -243,9 +243,9 @@ export function PlantsPage() {
           ]}
         />
 
-        {/* Search + Status filter */}
+        {/* Search + Status filter + View toggle */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(["all", "online", "maintenance", "offline"] as const).map((s) => (
               <Button
                 key={s}
@@ -256,6 +256,30 @@ export function PlantsPage() {
                 {s === "all" ? "All" : capitalize(s)}
               </Button>
             ))}
+
+            <div className="ml-2 h-5 w-px bg-border" />
+
+            {/* View toggle */}
+            <div className="inline-flex rounded-md border">
+              <Button
+                variant={viewMode === "list" ? "default" : "ghost"}
+                size="sm"
+                className="rounded-r-none border-0"
+                onClick={() => setViewMode("list")}
+              >
+                <List className="mr-1.5 h-3.5 w-3.5" />
+                List
+              </Button>
+              <Button
+                variant={viewMode === "map" ? "default" : "ghost"}
+                size="sm"
+                className="rounded-l-none border-0"
+                onClick={() => setViewMode("map")}
+              >
+                <MapIcon className="mr-1.5 h-3.5 w-3.5" />
+                Map
+              </Button>
+            </div>
           </div>
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -279,8 +303,18 @@ export function PlantsPage() {
           </Card>
         )}
 
-        {/* Area groups */}
-        {areas.map((area) => {
+        {/* Map view */}
+        {viewMode === "map" && areas.length > 0 && (
+          <Suspense fallback={<div className="flex h-[560px] items-center justify-center rounded-lg border"><p className="text-sm text-muted-foreground">Loading map...</p></div>}>
+            <PlantMapView
+              plants={filtered}
+              onEditPlant={(plant) => setEditingPlant(plant)}
+            />
+          </Suspense>
+        )}
+
+        {/* List view — Area groups */}
+        {viewMode === "list" && areas.map((area) => {
           const areaPlants = filtered.filter((p) => p.areaId === area.id);
           const allAreaPlants = plants.filter((p) => p.areaId === area.id);
           const isOpen = !collapsed[area.id];
