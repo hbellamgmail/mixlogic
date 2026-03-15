@@ -144,6 +144,62 @@ export interface Ticket {
   predictedRoundTrip: number | null;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Worker types & entity                                              */
+/* ------------------------------------------------------------------ */
+
+export type WorkerType = "driver" | "mechanic" | "helper" | "yard";
+export type WorkerStatus = "active" | "inactive" | "on_leave";
+export type PayRateType = "hourly" | "per_load" | "salary";
+
+export interface Worker {
+  // A. Identity
+  id: string;
+  tenantId: string;
+  externalId: string;
+  firstName: string;
+  lastName: string;
+  initials: string;
+  workerType: WorkerType;
+  status: WorkerStatus;
+
+  // B. Contact
+  phone: string | null;
+  email: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+
+  // C. License & Compliance (drivers only)
+  cdlNumber: string | null;
+  cdlExpiry: Date | null;
+  medicalCertExpiry: Date | null;
+
+  // D. Assignment
+  homePlantId: string;
+  defaultStartTime: string;
+
+  // E. HOS (drivers only)
+  hoursDailyLimit: number | null;
+  hoursWeeklyLimit: number | null;
+  hoursUsedToday: number | null;
+  hoursUsedThisWeek: number | null;
+
+  // F. Pay & Payroll
+  payRateType: PayRateType;
+  payRate: number;
+  payrollId: string | null;
+  payrollSystem: string | null;
+
+  // G. Employment
+  hireDate: Date | null;
+  certifications: string[];
+
+  // H. Lifecycle
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
 export type AreaStatus = "active" | "inactive";
 
 export interface Area {

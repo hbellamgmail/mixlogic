@@ -1,74 +1,43 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
 
 import type { Plant, PlantCreateInput, PlantUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { plants } from "../schema";
-
-function mapPlant(row: typeof plants.$inferSelect): Plant {
-  return {
-    id: row.id,
-    tenantId: row.tenantId,
-    externalId: row.externalId,
-    name: row.name,
-    lat: row.lat,
-    lng: row.lng,
-    status: row.status as Plant["status"],
-    cementSiloPct: row.cementSiloPct,
-    aggBinLevels: row.aggBinLevels,
-    batchQueueCount: row.batchQueueCount,
-    currentBatchTicketId: row.currentBatchTicketId,
-    avgBatchCycleMin: row.avgBatchCycleMin,
-    trucksOnYard: row.trucksOnYard,
-    lastUpdate: row.lastUpdate,
-    areaId: row.areaId,
-    address: row.address,
-    phone: row.phone,
-    operatingHoursStart: row.operatingHoursStart,
-    operatingHoursEnd: row.operatingHoursEnd,
-    batchLaneCount: row.batchLaneCount,
-    maxDailyCapacityYd: row.maxDailyCapacityYd,
-    timezone: row.timezone,
-    plantManagerUserId: row.plantManagerUserId,
-    batchPanelIp: row.batchPanelIp,
-    batchPanelPort: row.batchPanelPort,
-    batchPanelProtocol: row.batchPanelProtocol as Plant["batchPanelProtocol"],
-    batchPanelVendor: row.batchPanelVendor,
-    batchPanelEnabled: row.batchPanelEnabled,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    deletedAt: row.deletedAt,
-  };
-}
+import { mapPlant, type ListOptions } from "./mappers";
 
 export interface PlantConfigRepository {
-  getById(plantId: string): Promise<Plant | null>;
-  listByTenant(tenantId: string): Promise<Plant[]>;
+  getById(plantId: string, tenantId: string): Promise<Plant | null>;
+  listByTenant(tenantId: string, options?: ListOptions): Promise<Plant[]>;
   listByArea(areaId: string): Promise<Plant[]>;
   create(id: string, tenantId: string, data: PlantCreateInput): Promise<Plant>;
-  update(plantId: string, data: PlantUpdateInput): Promise<Plant | null>;
-  softDelete(plantId: string): Promise<boolean>;
+  update(plantId: string, tenantId: string, data: PlantUpdateInput): Promise<Plant | null>;
+  softDelete(plantId: string, tenantId: string): Promise<boolean>;
 }
 
 export function createPlantConfigRepository(clients: DatabaseClients): PlantConfigRepository {
   return {
-    async getById(plantId) {
+    async getById(plantId, tenantId) {
       const db = requireDatabase(clients);
       const [row] = await db
         .select()
         .from(plants)
-        .where(and(eq(plants.id, plantId), isNull(plants.deletedAt)))
+        .where(and(eq(plants.id, plantId), eq(plants.tenantId, tenantId), isNull(plants.deletedAt)))
         .limit(1);
       return row ? mapPlant(row) : null;
     },
 
-    async listByTenant(tenantId) {
+    async listByTenant(tenantId, options) {
       const db = requireDatabase(clients);
-      const rows = await db
+      const conditions = [eq(plants.tenantId, tenantId), isNull(plants.deletedAt)];
+      if (options?.cursor) conditions.push(gt(plants.id, options.cursor));
+      let query = db
         .select()
         .from(plants)
-        .where(and(eq(plants.tenantId, tenantId), isNull(plants.deletedAt)))
+        .where(and(...conditions))
         .orderBy(asc(plants.areaId), asc(plants.name));
+      if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
+      const rows = await query;
       return rows.map(mapPlant);
     },
 
@@ -120,44 +89,22 @@ export function createPlantConfigRepository(clients: DatabaseClients): PlantConf
       return mapPlant(row);
     },
 
-    async update(plantId, data) {
+    async update(plantId, tenantId, data) {
       const db = requireDatabase(clients);
-      // Only include config fields in the update, skip operational fields
-      const updateData: Record<string, unknown> = { updatedAt: new Date() };
-      if (data.name !== undefined) updateData.name = data.name;
-      if (data.externalId !== undefined) updateData.externalId = data.externalId;
-      if (data.areaId !== undefined) updateData.areaId = data.areaId;
-      if (data.status !== undefined) updateData.status = data.status;
-      if (data.lat !== undefined) updateData.lat = data.lat;
-      if (data.lng !== undefined) updateData.lng = data.lng;
-      if (data.address !== undefined) updateData.address = data.address;
-      if (data.phone !== undefined) updateData.phone = data.phone;
-      if (data.operatingHoursStart !== undefined) updateData.operatingHoursStart = data.operatingHoursStart;
-      if (data.operatingHoursEnd !== undefined) updateData.operatingHoursEnd = data.operatingHoursEnd;
-      if (data.batchLaneCount !== undefined) updateData.batchLaneCount = data.batchLaneCount;
-      if (data.maxDailyCapacityYd !== undefined) updateData.maxDailyCapacityYd = data.maxDailyCapacityYd;
-      if (data.timezone !== undefined) updateData.timezone = data.timezone;
-      if (data.plantManagerUserId !== undefined) updateData.plantManagerUserId = data.plantManagerUserId;
-      if (data.batchPanelIp !== undefined) updateData.batchPanelIp = data.batchPanelIp;
-      if (data.batchPanelPort !== undefined) updateData.batchPanelPort = data.batchPanelPort;
-      if (data.batchPanelProtocol !== undefined) updateData.batchPanelProtocol = data.batchPanelProtocol;
-      if (data.batchPanelVendor !== undefined) updateData.batchPanelVendor = data.batchPanelVendor;
-      if (data.batchPanelEnabled !== undefined) updateData.batchPanelEnabled = data.batchPanelEnabled;
-
       const [row] = await db
         .update(plants)
-        .set(updateData)
-        .where(and(eq(plants.id, plantId), isNull(plants.deletedAt)))
+        .set({ ...data, updatedAt: new Date() })
+        .where(and(eq(plants.id, plantId), eq(plants.tenantId, tenantId), isNull(plants.deletedAt)))
         .returning();
       return row ? mapPlant(row) : null;
     },
 
-    async softDelete(plantId) {
+    async softDelete(plantId, tenantId) {
       const db = requireDatabase(clients);
       const [row] = await db
         .update(plants)
         .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(and(eq(plants.id, plantId), isNull(plants.deletedAt)))
+        .where(and(eq(plants.id, plantId), eq(plants.tenantId, tenantId), isNull(plants.deletedAt)))
         .returning();
       return !!row;
     },

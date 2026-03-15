@@ -25,7 +25,7 @@ import { createLogger } from "@dcop/shared";
 
 import { readApiEnv } from "./config";
 import { createContext } from "./context";
-import { appRouter } from "./router";
+import { appRouter } from "./routers";
 import { setupRealtimeServer } from "./realtime";
 import { createApiRuntimeState } from "./state";
 

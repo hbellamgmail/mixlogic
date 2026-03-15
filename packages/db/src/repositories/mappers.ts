@@ -1,0 +1,98 @@
+import type { Plant, Truck } from "@dcop/types";
+
+export interface ListOptions {
+  cursor?: string;
+  limit?: number;
+}
+
+import { plants, trucks } from "../schema";
+
+export function mapTruck(row: typeof trucks.$inferSelect): Truck {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    externalId: row.externalId,
+    name: row.name,
+    truckNumber: row.truckNumber,
+    lat: row.lat,
+    lng: row.lng,
+    speed: row.speed,
+    heading: row.heading,
+    status: row.status as Truck["status"],
+    currentTicketId: row.currentTicketId,
+    drumLoadedYd: row.drumLoadedYd,
+    drumTimeMin: row.drumTimeMin,
+    driverId: row.driverId,
+    driverHoursRemaining: row.driverHoursRemaining,
+    lastGpsUpdate: row.lastGpsUpdate,
+    lastDispatchUpdate: row.lastDispatchUpdate,
+    vin: row.vin,
+    licensePlate: row.licensePlate,
+    licensePlateState: row.licensePlateState,
+    registrationExpiry: row.registrationExpiry,
+    truckType: row.truckType as Truck["truckType"],
+    chassisMake: row.chassisMake,
+    chassisModel: row.chassisModel,
+    chassisYear: row.chassisYear,
+    drumCapacityYd: row.drumCapacityYd,
+    axleCount: row.axleCount,
+    gvwrLbs: row.gvwrLbs,
+    tareLbs: row.tareLbs,
+    transmissionType: row.transmissionType as Truck["transmissionType"],
+    fuelType: row.fuelType as Truck["fuelType"],
+    homePlantId: row.homePlantId,
+    assignmentType: row.assignmentType as Truck["assignmentType"],
+    currentPlantId: row.currentPlantId,
+    ownershipType: row.ownershipType as Truck["ownershipType"],
+    gpsDeviceId: row.gpsDeviceId,
+    gpsProvider: row.gpsProvider,
+    eldDeviceId: row.eldDeviceId,
+    dotInspectionExpiry: row.dotInspectionExpiry,
+    insuranceExpiry: row.insuranceExpiry,
+    insuranceCarrier: row.insuranceCarrier,
+    lastPreventiveMaintenanceDate: row.lastPreventiveMaintenanceDate,
+    nextPreventiveMaintenanceMiles: row.nextPreventiveMaintenanceMiles,
+    odometer: row.odometer,
+    engineHours: row.engineHours,
+    hourlyOperatingCost: row.hourlyOperatingCost,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+export function mapPlant(row: typeof plants.$inferSelect): Plant {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    externalId: row.externalId,
+    name: row.name,
+    lat: row.lat,
+    lng: row.lng,
+    status: row.status as Plant["status"],
+    cementSiloPct: row.cementSiloPct,
+    aggBinLevels: row.aggBinLevels,
+    batchQueueCount: row.batchQueueCount,
+    currentBatchTicketId: row.currentBatchTicketId,
+    avgBatchCycleMin: row.avgBatchCycleMin,
+    trucksOnYard: row.trucksOnYard,
+    lastUpdate: row.lastUpdate,
+    areaId: row.areaId,
+    address: row.address,
+    phone: row.phone,
+    operatingHoursStart: row.operatingHoursStart,
+    operatingHoursEnd: row.operatingHoursEnd,
+    batchLaneCount: row.batchLaneCount,
+    maxDailyCapacityYd: row.maxDailyCapacityYd,
+    timezone: row.timezone,
+    plantManagerUserId: row.plantManagerUserId,
+    batchPanelIp: row.batchPanelIp,
+    batchPanelPort: row.batchPanelPort,
+    batchPanelProtocol: row.batchPanelProtocol as Plant["batchPanelProtocol"],
+    batchPanelVendor: row.batchPanelVendor,
+    batchPanelEnabled: row.batchPanelEnabled,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}

@@ -21,7 +21,7 @@ import { CustomersPage } from "@/pages/customers/customers-page";
 /* Configuration */
 import { PlantsPage } from "@/pages/plants/plants-page";
 import { FleetPage } from "@/pages/fleet/fleet-page";
-import { DriversPage } from "@/pages/drivers/drivers-page";
+import { WorkforcePage } from "@/pages/workforce/workforce-page";
 import { MixDesignsPage } from "@/pages/mix-designs/mix-designs-page";
 import { ProductsPage } from "@/pages/products/products-page";
 import { ExtrasPage } from "@/pages/extras/extras-page";
@@ -51,7 +51,7 @@ export function App() {
       {/* Configuration */}
       <Route path="/plants" element={<PlantsPage />} />
       <Route path="/fleet" element={<FleetPage />} />
-      <Route path="/drivers" element={<DriversPage />} />
+      <Route path="/workforce" element={<WorkforcePage />} />
       <Route path="/mix-designs" element={<MixDesignsPage />} />
       <Route path="/products" element={<ProductsPage />} />
       <Route path="/extras" element={<ExtrasPage />} />

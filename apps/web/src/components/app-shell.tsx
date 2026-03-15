@@ -76,7 +76,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Plants", to: "/plants", icon: Factory },
       { label: "Fleet", to: "/fleet", icon: Truck },
-      { label: "Drivers", to: "/drivers", icon: UserCog },
+      { label: "Workforce", to: "/workforce", icon: UserCog },
       { label: "Mix Designs", to: "/mix-designs", icon: FlaskConical },
       { label: "Products", to: "/products", icon: Blocks },
       { label: "Extras", to: "/extras", icon: CircleDollarSign },
@@ -116,7 +116,7 @@ const routeLabels: Record<string, string> = {
   "/customers": "Customers",
   "/plants": "Plants",
   "/fleet": "Fleet",
-  "/drivers": "Drivers",
+  "/workforce": "Workforce",
   "/mix-designs": "Mix Designs",
   "/products": "Products",
   "/extras": "Extras",

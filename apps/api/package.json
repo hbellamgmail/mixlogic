@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./router": "./src/router.ts"
+    "./routers": "./src/routers/index.ts"
   },
   "dependencies": {
     "@dcop/copilot": "workspace:*",

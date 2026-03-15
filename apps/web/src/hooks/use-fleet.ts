@@ -102,14 +102,14 @@ function mapTruckToViewModel(truck: Truck, plantLookup: Map<string, Plant>): Fle
 export function useFleet() {
   const utils = trpc.useUtils();
 
-  const trucksQuery = trpc.fleetConfig.list.useQuery();
-  const plantsQuery = trpc.plantConfig.list.useQuery();
+  const trucksQuery = trpc.truck.list.useQuery();
+  const plantsQuery = trpc.plant.list.useQuery();
 
-  const createTruck = trpc.fleetConfig.create.useMutation({
-    onSuccess: () => utils.fleetConfig.list.invalidate(),
+  const createTruck = trpc.truck.create.useMutation({
+    onSuccess: () => utils.truck.list.invalidate(),
   });
-  const updateTruckMut = trpc.fleetConfig.update.useMutation({
-    onSuccess: () => utils.fleetConfig.list.invalidate(),
+  const updateTruckMut = trpc.truck.update.useMutation({
+    onSuccess: () => utils.truck.list.invalidate(),
   });
   // Build plant lookup for homePlantName / currentPlantName
   const plantLookup = new Map<string, Plant>();

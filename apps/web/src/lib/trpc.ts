@@ -2,7 +2,7 @@ import { createTRPCReact } from "@trpc/react-query";
 import { httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 
-import type { AppRouter } from "@dcop/api/router";
+import type { AppRouter } from "@dcop/api/routers";
 
 export const trpc = createTRPCReact<AppRouter>();
 

@@ -6,6 +6,7 @@ import {
   createPlantConfigRepository,
   createTenantRepository,
   createUserRepository,
+  createWorkerConfigRepository,
   type AreaRepository,
   type DatabaseClients,
   type DispatcherRepository,
@@ -14,6 +15,7 @@ import {
   type TenantMembershipRepository,
   type TenantRepository,
   type UserRepository,
+  type WorkerConfigRepository,
 } from "@dcop/db";
 
 import type { TenantMembership, User } from "@dcop/types";
@@ -29,11 +31,12 @@ export interface Context {
   repositories: {
     area: AreaRepository;
     dispatcher: DispatcherRepository;
-    fleetConfig: FleetConfigRepository;
+    truck: FleetConfigRepository;
     membership: TenantMembershipRepository;
-    plantConfig: PlantConfigRepository;
+    plant: PlantConfigRepository;
     tenant: TenantRepository;
     user: UserRepository;
+    worker: WorkerConfigRepository;
   };
   state: ApiRuntimeState;
 }
@@ -49,11 +52,12 @@ export async function createContext(args: {
   const repositories = {
     area: createAreaRepository(args.clients),
     dispatcher: createDispatcherRepository(args.clients),
-    fleetConfig: createFleetConfigRepository(args.clients),
+    truck: createFleetConfigRepository(args.clients),
     membership: createMembershipRepository(args.clients),
-    plantConfig: createPlantConfigRepository(args.clients),
+    plant: createPlantConfigRepository(args.clients),
     tenant: createTenantRepository(args.clients),
     user: createUserRepository(args.clients),
+    worker: createWorkerConfigRepository(args.clients),
   };
 
   // Dev-mode mock auth: resolve user from x-dev-user-email header

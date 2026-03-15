@@ -1,9 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import type { User, UserCreateInput, UserUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
-import { users } from "../schema";
+import { tenantMemberships, users } from "../schema";
 
 function mapUser(row: typeof users.$inferSelect): User {
   return {
@@ -25,7 +25,7 @@ export interface UserRepository {
   getByEmail(email: string): Promise<User | null>;
   create(id: string, data: UserCreateInput): Promise<User>;
   update(userId: string, data: UserUpdateInput): Promise<User | null>;
-  list(): Promise<User[]>;
+  listByTenant(tenantId: string): Promise<User[]>;
 }
 
 export function createUserRepository(clients: DatabaseClients): UserRepository {
@@ -75,12 +75,16 @@ export function createUserRepository(clients: DatabaseClients): UserRepository {
       return row ? mapUser(row) : null;
     },
 
-    async list() {
+    async listByTenant(tenantId) {
       const db = requireDatabase(clients);
+      const memberUserIds = db
+        .select({ userId: tenantMemberships.userId })
+        .from(tenantMemberships)
+        .where(eq(tenantMemberships.tenantId, tenantId));
       const rows = await db
         .select()
         .from(users)
-        .where(isNull(users.deletedAt));
+        .where(and(inArray(users.id, memberUserIds), isNull(users.deletedAt)));
       return rows.map(mapUser);
     },
   };

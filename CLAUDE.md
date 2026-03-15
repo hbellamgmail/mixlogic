@@ -20,6 +20,7 @@ Use only these project-local skills unless the user explicitly asks for others:
 - `dispatch-exception-management`
 - `api-design`
 - `backend-patterns`
+- `entity-crud-template`
 - `frontend-patterns`
 - `security-review`
 - `tdd-workflow`

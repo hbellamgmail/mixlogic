@@ -596,3 +596,206 @@ export async function GET(request: Request) {
 ```
 
 **Remember**: Backend patterns enable scalable, maintainable server-side applications. Choose patterns that fit your complexity level.
+
+---
+
+## dcop tRPC Patterns
+
+Project-specific conventions for the dcop ReadyMix Copilot backend. These take precedence over the generic patterns above when working in this codebase.
+
+### Architecture Overview
+
+```
+packages/types/src/<entity>-schemas.ts   → Zod schemas + inferred types
+packages/types/src/entities.ts           → Entity interfaces
+packages/db/src/schema/core.ts           → Drizzle pgTable definitions
+packages/db/src/repositories/<entity>.ts → Repository factory (plain objects, not classes)
+packages/db/src/repositories/mappers.ts  → Shared DB→entity mappers + ListOptions
+apps/api/src/lib/trpc.ts                 → tRPC init, procedure builders, auth middleware
+apps/api/src/lib/id.ts                   → generateId(prefix)
+apps/api/src/lib/errors.ts              → throwNotFound, handleUniqueConstraint, assertTenantOwnership
+apps/api/src/lib/pagination.ts           → paginationInput, paginate()
+apps/api/src/routers/<entity>.ts         → One file per domain router
+apps/api/src/routers/index.ts            → Merges all sub-routers, exports appRouter
+apps/api/src/context.ts                  → Creates repositories, injects into tRPC context
+apps/web/src/hooks/use-<entity>.ts       → Frontend hook per entity
+```
+
+### Repository Factory Pattern
+
+Repositories are plain-object factories, not classes. Every tenant-scoped method includes `tenantId` in the WHERE clause.
+
+```typescript
+// packages/db/src/repositories/<entity>.ts
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import type { Entity, EntityCreateInput, EntityUpdateInput } from "@dcop/types";
+import { requireDatabase, type DatabaseClients } from "../client";
+import { entities } from "../schema";
+import type { ListOptions } from "./mappers";
+
+function mapEntity(row: typeof entities.$inferSelect): Entity {
+  return { /* map all fields, cast enums with `as Entity["field"]` */ };
+}
+
+export interface EntityRepository {
+  getById(id: string, tenantId: string): Promise<Entity | null>;
+  listByTenant(tenantId: string, options?: ListOptions): Promise<Entity[]>;
+  create(id: string, tenantId: string, data: EntityCreateInput): Promise<Entity>;
+  update(id: string, tenantId: string, data: EntityUpdateInput): Promise<Entity | null>;
+  softDelete(id: string, tenantId: string): Promise<boolean>;
+}
+
+export function createEntityRepository(clients: DatabaseClients): EntityRepository {
+  return {
+    async getById(id, tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db.select().from(entities)
+        .where(and(eq(entities.id, id), eq(entities.tenantId, tenantId), isNull(entities.deletedAt)))
+        .limit(1);
+      return row ? mapEntity(row) : null;
+    },
+
+    async listByTenant(tenantId, options) {
+      const db = requireDatabase(clients);
+      const conditions = [eq(entities.tenantId, tenantId), isNull(entities.deletedAt)];
+      if (options?.cursor) conditions.push(gt(entities.id, options.cursor));
+      let query = db.select().from(entities)
+        .where(and(...conditions))
+        .orderBy(asc(entities.name));
+      if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
+      const rows = await query;
+      return rows.map(mapEntity);
+    },
+
+    async create(id, tenantId, data) {
+      const db = requireDatabase(clients);
+      const [row] = await db.insert(entities)
+        .values({ id, tenantId, ...data })
+        .returning();
+      return mapEntity(row);
+    },
+
+    async update(id, tenantId, data) {
+      const db = requireDatabase(clients);
+      const [row] = await db.update(entities)
+        .set({ ...data, updatedAt: new Date() })
+        .where(and(eq(entities.id, id), eq(entities.tenantId, tenantId), isNull(entities.deletedAt)))
+        .returning();
+      return row ? mapEntity(row) : null;
+    },
+
+    async softDelete(id, tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db.update(entities)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(entities.id, id), eq(entities.tenantId, tenantId), isNull(entities.deletedAt)))
+        .returning();
+      return !!row;
+    },
+  };
+}
+```
+
+### Router File Template
+
+One file per entity domain. Uses procedure builders from `lib/trpc.ts`.
+
+```typescript
+// apps/api/src/routers/<entity>.ts
+import { entityCreateSchema, entityUpdateSchema } from "@dcop/types";
+import { z } from "zod";
+import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { generateId } from "../lib/id";
+import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
+import { paginationInput, paginate } from "../lib/pagination";
+
+export const entityRouter = router({
+  list: authedProcedure.query(({ ctx }) =>
+    ctx.repositories.entity.listByTenant(ctx.tenantId)),
+
+  listPaginated: authedProcedure
+    .input(paginationInput)
+    .query(async ({ ctx, input }) => {
+      const rows = await ctx.repositories.entity.listByTenant(ctx.tenantId, input);
+      return paginate(rows, input.limit);
+    }),
+
+  getById: authedProcedure
+    .input(z.object({ entityId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const entity = await ctx.repositories.entity.getById(input.entityId, ctx.tenantId);
+      if (!entity) throwNotFound("Entity", input.entityId);
+      return entity;
+    }),
+
+  create: dispatcherProcedure
+    .input(entityCreateSchema)
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const id = generateId("ent");
+        return await ctx.repositories.entity.create(id, ctx.tenantId, input);
+      } catch (err) {
+        handleUniqueConstraint(err, "Entity with this identifier already exists.");
+      }
+    }),
+
+  update: dispatcherProcedure
+    .input(z.object({ entityId: z.string() }).merge(entityUpdateSchema))
+    .mutation(async ({ ctx, input }) => {
+      const { entityId, ...data } = input;
+      const updated = await ctx.repositories.entity.update(entityId, ctx.tenantId, data);
+      if (!updated) throwNotFound("Entity", entityId);
+      return updated;
+    }),
+});
+```
+
+### Authorization Procedure Builders
+
+```
+publicProcedure      — No auth (system.status, tracking)
+authedProcedure      — Requires ctx.user + ctx.membership (all reads)
+dispatcherProcedure  — Requires dispatcher+ role (config mutations)
+adminProcedure       — Requires admin+ role (tenant/user/membership mutations)
+```
+
+Role hierarchy: `owner > admin > dispatcher > plant_manager > driver > viewer`
+
+### ID Generation
+
+```typescript
+import { generateId } from "../lib/id";
+const id = generateId("area"); // → "area_a1b2c3d4e5f6g7h8"
+// Prefixes: "area", "plant", "truck", "wkr", "usr", "mem", "tkt"
+```
+
+### Error Helpers
+
+```typescript
+throwNotFound("Entity", id)              // → TRPCError NOT_FOUND
+handleUniqueConstraint(err, msg)         // unique violation → CONFLICT
+assertTenantOwnership(entity, tenantId, name, id) // exists + belongs to tenant
+```
+
+### Pagination
+
+```typescript
+// paginationInput = { cursor?: string, limit: number (1-100, default 50) }
+// paginate(rows, limit) → { items: T[], nextCursor: string | null }
+// Repository fetches limit+1 rows; paginate() slices and determines nextCursor
+```
+
+### Zod Schema Conventions
+
+- Create schemas: required fields explicit, optionals use `.nullable().optional()`
+- Update schemas: `.partial()` of create schema
+- String `.max()` limits: names(255), descriptions(1000), emails(320), phones(30), URLs(2048), externalIds(100)
+- Enum fields use separate `z.enum()` schemas
+- Export inferred types: `type EntityCreateInput = z.infer<typeof entityCreateSchema>`
+
+### Update Pattern
+
+Always use spread — safe because Zod schemas only allow config fields:
+```typescript
+.set({ ...data, updatedAt: new Date() })
+```

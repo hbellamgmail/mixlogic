@@ -22,7 +22,7 @@ export const tenantRoleSchema = z.enum([
 /* ------------------------------------------------------------------ */
 
 export const userCreateSchema = z.object({
-  email: z.string().email(),
+  email: z.string().email().max(320),
   name: z.string().min(1).max(255),
   avatarUrl: z.string().url().nullable().optional(),
 });

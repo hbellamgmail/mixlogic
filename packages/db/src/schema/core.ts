@@ -295,6 +295,63 @@ export const plants = pgTable(
   }),
 );
 
+export const workers = pgTable(
+  "workers",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    externalId: text("external_id").notNull(),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    initials: text("initials").notNull().default(""),
+    workerType: text("worker_type").notNull().default("driver"),
+    status: text("status").notNull().default("active"),
+
+    // Contact
+    phone: text("phone"),
+    email: text("email"),
+    emergencyContactName: text("emergency_contact_name"),
+    emergencyContactPhone: text("emergency_contact_phone"),
+
+    // License & Compliance (drivers only)
+    cdlNumber: text("cdl_number"),
+    cdlExpiry: timestamp("cdl_expiry", { withTimezone: true, mode: "date" }),
+    medicalCertExpiry: timestamp("medical_cert_expiry", { withTimezone: true, mode: "date" }),
+
+    // Assignment
+    homePlantId: text("home_plant_id").notNull(),
+    defaultStartTime: text("default_start_time").notNull().default("05:00"),
+
+    // HOS (drivers only)
+    hoursDailyLimit: doublePrecision("hours_daily_limit"),
+    hoursWeeklyLimit: doublePrecision("hours_weekly_limit"),
+    hoursUsedToday: doublePrecision("hours_used_today"),
+    hoursUsedThisWeek: doublePrecision("hours_used_this_week"),
+
+    // Pay & Payroll
+    payRateType: text("pay_rate_type").notNull().default("hourly"),
+    payRate: doublePrecision("pay_rate").notNull().default(0),
+    payrollId: text("payroll_id"),
+    payrollSystem: text("payroll_system"),
+
+    // Employment
+    hireDate: timestamp("hire_date", { withTimezone: true, mode: "date" }),
+    certifications: jsonb("certifications").$type<string[]>().notNull().default([]),
+
+    // Lifecycle
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("workers_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("workers_tenant_external_idx").on(table.tenantId, table.externalId),
+    homePlantIdx: index("workers_home_plant_idx").on(table.homePlantId),
+    typeIdx: index("workers_type_idx").on(table.tenantId, table.workerType),
+    statusIdx: index("workers_status_idx").on(table.tenantId, table.status),
+  }),
+);
+
 export const tickets = pgTable(
   "tickets",
   {

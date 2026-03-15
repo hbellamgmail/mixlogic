@@ -1,9 +1,10 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
 
 import type { Area, AreaCreateInput, AreaUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { areas } from "../schema";
+import type { ListOptions } from "./mappers";
 
 function mapArea(row: typeof areas.$inferSelect): Area {
   return {
@@ -21,32 +22,36 @@ function mapArea(row: typeof areas.$inferSelect): Area {
 }
 
 export interface AreaRepository {
-  getById(areaId: string): Promise<Area | null>;
-  listByTenant(tenantId: string): Promise<Area[]>;
+  getById(areaId: string, tenantId: string): Promise<Area | null>;
+  listByTenant(tenantId: string, options?: ListOptions): Promise<Area[]>;
   create(id: string, tenantId: string, data: AreaCreateInput): Promise<Area>;
-  update(areaId: string, data: AreaUpdateInput): Promise<Area | null>;
-  softDelete(areaId: string): Promise<boolean>;
+  update(areaId: string, tenantId: string, data: AreaUpdateInput): Promise<Area | null>;
+  softDelete(areaId: string, tenantId: string): Promise<boolean>;
 }
 
 export function createAreaRepository(clients: DatabaseClients): AreaRepository {
   return {
-    async getById(areaId) {
+    async getById(areaId, tenantId) {
       const db = requireDatabase(clients);
       const [row] = await db
         .select()
         .from(areas)
-        .where(and(eq(areas.id, areaId), isNull(areas.deletedAt)))
+        .where(and(eq(areas.id, areaId), eq(areas.tenantId, tenantId), isNull(areas.deletedAt)))
         .limit(1);
       return row ? mapArea(row) : null;
     },
 
-    async listByTenant(tenantId) {
+    async listByTenant(tenantId, options) {
       const db = requireDatabase(clients);
-      const rows = await db
+      const conditions = [eq(areas.tenantId, tenantId), isNull(areas.deletedAt)];
+      if (options?.cursor) conditions.push(gt(areas.id, options.cursor));
+      let query = db
         .select()
         .from(areas)
-        .where(and(eq(areas.tenantId, tenantId), isNull(areas.deletedAt)))
+        .where(and(...conditions))
         .orderBy(asc(areas.sortOrder), asc(areas.name));
+      if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
+      const rows = await query;
       return rows.map(mapArea);
     },
 
@@ -67,22 +72,22 @@ export function createAreaRepository(clients: DatabaseClients): AreaRepository {
       return mapArea(row);
     },
 
-    async update(areaId, data) {
+    async update(areaId, tenantId, data) {
       const db = requireDatabase(clients);
       const [row] = await db
         .update(areas)
         .set({ ...data, updatedAt: new Date() })
-        .where(and(eq(areas.id, areaId), isNull(areas.deletedAt)))
+        .where(and(eq(areas.id, areaId), eq(areas.tenantId, tenantId), isNull(areas.deletedAt)))
         .returning();
       return row ? mapArea(row) : null;
     },
 
-    async softDelete(areaId) {
+    async softDelete(areaId, tenantId) {
       const db = requireDatabase(clients);
       const [row] = await db
         .update(areas)
         .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(and(eq(areas.id, areaId), isNull(areas.deletedAt)))
+        .where(and(eq(areas.id, areaId), eq(areas.tenantId, tenantId), isNull(areas.deletedAt)))
         .returning();
       return !!row;
     },

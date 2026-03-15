@@ -551,6 +551,59 @@ export interface ScheduleDaySummaryViewModel {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Worker config view-model (workforce management)                    */
+/* ------------------------------------------------------------------ */
+
+export interface WorkerConfigViewModel {
+  id: string;
+  firstName: string;
+  lastName: string;
+  name: string;
+  initials: string;
+  externalId: string;
+  workerType: "driver" | "mechanic" | "helper" | "yard";
+  workerTypeLabel: string;
+  status: "active" | "inactive" | "on_leave";
+  statusTone: UiTone;
+
+  // Contact
+  phone: string | null;
+  email: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+
+  // License (drivers only)
+  cdlNumber: string | null;
+  cdlExpiry: Date | null;
+  cdlExpiryStatus: "current" | "expiring_soon" | "expired" | "none";
+  medicalCertExpiry: Date | null;
+  medicalCertStatus: "current" | "expiring_soon" | "expired" | "none";
+
+  // Assignment
+  homePlantId: string;
+  homePlantName: string;
+  defaultStartTime: string;
+
+  // HOS (drivers only)
+  hoursDailyLimit: number | null;
+  hoursWeeklyLimit: number | null;
+  hoursUsedToday: number | null;
+  hoursUsedThisWeek: number | null;
+  hosWarning: boolean;
+
+  // Pay & Payroll
+  payRateType: string;
+  payRate: number;
+  payrollId: string | null;
+  payrollSystem: string | null;
+
+  // Employment
+  hireDate: Date | null;
+  certifications: string[];
+  lastUpdateLabel: string;
+}
+
+/* ------------------------------------------------------------------ */
 /*  Settings / Tenant view-models                                      */
 /* ------------------------------------------------------------------ */
 

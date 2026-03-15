@@ -5,10 +5,10 @@ import { z } from "zod";
 /* ------------------------------------------------------------------ */
 
 export const addressSchema = z.object({
-  street: z.string().min(1),
-  city: z.string().min(1),
-  state: z.string().min(1),
-  zip: z.string().min(1),
+  street: z.string().min(1).max(255),
+  city: z.string().min(1).max(100),
+  state: z.string().min(1).max(100),
+  zip: z.string().min(1).max(20),
   country: z.string().length(2), // ISO 3166-1 alpha-2
 });
 

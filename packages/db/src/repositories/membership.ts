@@ -26,23 +26,23 @@ function mapMembership(row: typeof tenantMemberships.$inferSelect): TenantMember
 }
 
 export interface TenantMembershipRepository {
-  getById(membershipId: string): Promise<TenantMembership | null>;
+  getById(membershipId: string, tenantId: string): Promise<TenantMembership | null>;
   getByTenantAndUser(tenantId: string, userId: string): Promise<TenantMembership | null>;
   listByTenant(tenantId: string): Promise<TenantMembership[]>;
   listByUser(userId: string): Promise<TenantMembership[]>;
   create(id: string, tenantId: string, data: MembershipCreateInput, invitedBy: string | null): Promise<TenantMembership>;
-  updateStatus(membershipId: string, data: MembershipUpdateInput): Promise<TenantMembership | null>;
-  changeRole(membershipId: string, data: RoleChangeInput): Promise<TenantMembership | null>;
+  updateStatus(membershipId: string, tenantId: string, data: MembershipUpdateInput): Promise<TenantMembership | null>;
+  changeRole(membershipId: string, tenantId: string, data: RoleChangeInput): Promise<TenantMembership | null>;
 }
 
 export function createMembershipRepository(clients: DatabaseClients): TenantMembershipRepository {
   return {
-    async getById(membershipId) {
+    async getById(membershipId, tenantId) {
       const db = requireDatabase(clients);
       const [row] = await db
         .select()
         .from(tenantMemberships)
-        .where(eq(tenantMemberships.id, membershipId))
+        .where(and(eq(tenantMemberships.id, membershipId), eq(tenantMemberships.tenantId, tenantId)))
         .limit(1);
       return row ? mapMembership(row) : null;
     },
@@ -95,22 +95,22 @@ export function createMembershipRepository(clients: DatabaseClients): TenantMemb
       return mapMembership(row);
     },
 
-    async updateStatus(membershipId, data) {
+    async updateStatus(membershipId, tenantId, data) {
       const db = requireDatabase(clients);
       const [row] = await db
         .update(tenantMemberships)
         .set({ ...data, updatedAt: new Date() })
-        .where(eq(tenantMemberships.id, membershipId))
+        .where(and(eq(tenantMemberships.id, membershipId), eq(tenantMemberships.tenantId, tenantId)))
         .returning();
       return row ? mapMembership(row) : null;
     },
 
-    async changeRole(membershipId, data) {
+    async changeRole(membershipId, tenantId, data) {
       const db = requireDatabase(clients);
       const [row] = await db
         .update(tenantMemberships)
         .set({ role: data.role, updatedAt: new Date() })
-        .where(eq(tenantMemberships.id, membershipId))
+        .where(and(eq(tenantMemberships.id, membershipId), eq(tenantMemberships.tenantId, tenantId)))
         .returning();
       return row ? mapMembership(row) : null;
     },

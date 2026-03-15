@@ -1,0 +1,70 @@
+import { workerCreateSchema, workerUpdateSchema } from "@dcop/types";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+
+import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { generateId } from "../lib/id";
+import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
+import { paginationInput, paginate } from "../lib/pagination";
+
+export const workerRouter = router({
+  list: authedProcedure.query(({ ctx }) =>
+    ctx.repositories.worker.listByTenant(ctx.tenantId)),
+
+  listPaginated: authedProcedure
+    .input(paginationInput)
+    .query(async ({ ctx, input }) => {
+      const rows = await ctx.repositories.worker.listByTenant(ctx.tenantId, input);
+      return paginate(rows, input.limit);
+    }),
+
+  getById: authedProcedure
+    .input(z.object({ workerId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const worker = await ctx.repositories.worker.getById(input.workerId, ctx.tenantId);
+      if (!worker) throwNotFound("Worker", input.workerId);
+      return worker;
+    }),
+
+  create: dispatcherProcedure
+    .input(workerCreateSchema)
+    .mutation(async ({ ctx, input }) => {
+      const plant = await ctx.repositories.plant.getById(input.homePlantId, ctx.tenantId);
+      if (!plant) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.homePlantId} not found.` });
+      }
+      const id = generateId("wkr");
+      try {
+        return await ctx.repositories.worker.create(id, ctx.tenantId, input);
+      } catch (err) {
+        handleUniqueConstraint(err, "A worker with this external ID already exists.");
+      }
+    }),
+
+  update: dispatcherProcedure
+    .input(z.object({ workerId: z.string() }).merge(workerUpdateSchema))
+    .mutation(async ({ ctx, input }) => {
+      const { workerId, ...data } = input;
+      if (data.homePlantId) {
+        const plant = await ctx.repositories.plant.getById(data.homePlantId, ctx.tenantId);
+        if (!plant) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${data.homePlantId} not found.` });
+        }
+      }
+      try {
+        const updated = await ctx.repositories.worker.update(workerId, ctx.tenantId, data);
+        if (!updated) throwNotFound("Worker", workerId);
+        return updated;
+      } catch (err) {
+        handleUniqueConstraint(err, "A worker with this external ID already exists.");
+      }
+    }),
+
+  delete: dispatcherProcedure
+    .input(z.object({ workerId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const deleted = await ctx.repositories.worker.softDelete(input.workerId, ctx.tenantId);
+      if (!deleted) throwNotFound("Worker", input.workerId);
+      return { success: true };
+    }),
+});

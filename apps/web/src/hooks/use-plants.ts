@@ -83,17 +83,17 @@ function formatLastUpdate(updatedAt: Date): string {
 export function usePlants() {
   const utils = trpc.useUtils();
 
-  const plantsQuery = trpc.plantConfig.list.useQuery();
+  const plantsQuery = trpc.plant.list.useQuery();
   const areasQuery = trpc.area.list.useQuery();
 
-  const createPlant = trpc.plantConfig.create.useMutation({
+  const createPlant = trpc.plant.create.useMutation({
     onSuccess: () => {
-      utils.plantConfig.list.invalidate();
+      utils.plant.list.invalidate();
       utils.area.list.invalidate();
     },
   });
-  const updatePlantMut = trpc.plantConfig.update.useMutation({
-    onSuccess: () => utils.plantConfig.list.invalidate(),
+  const updatePlantMut = trpc.plant.update.useMutation({
+    onSuccess: () => utils.plant.list.invalidate(),
   });
   // Build area lookup
   const areaLookup = new Map<string, Area>();

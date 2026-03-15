@@ -1,0 +1,178 @@
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
+
+import type { Worker, WorkerCreateInput, WorkerUpdateInput } from "@dcop/types";
+
+import { requireDatabase, type DatabaseClients } from "../client";
+import { workers } from "../schema";
+import type { ListOptions } from "./mappers";
+
+export function deriveInitials(firstName: string, lastName: string): string {
+  const f = firstName.trim().charAt(0).toUpperCase();
+  const l = lastName.trim().charAt(0).toUpperCase();
+  return `${f}.${l}.`;
+}
+
+function mapWorker(row: typeof workers.$inferSelect): Worker {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    externalId: row.externalId,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    initials: row.initials,
+    workerType: row.workerType as Worker["workerType"],
+    status: row.status as Worker["status"],
+    phone: row.phone,
+    email: row.email,
+    emergencyContactName: row.emergencyContactName,
+    emergencyContactPhone: row.emergencyContactPhone,
+    cdlNumber: row.cdlNumber,
+    cdlExpiry: row.cdlExpiry,
+    medicalCertExpiry: row.medicalCertExpiry,
+    homePlantId: row.homePlantId,
+    defaultStartTime: row.defaultStartTime,
+    hoursDailyLimit: row.hoursDailyLimit,
+    hoursWeeklyLimit: row.hoursWeeklyLimit,
+    hoursUsedToday: row.hoursUsedToday,
+    hoursUsedThisWeek: row.hoursUsedThisWeek,
+    payRateType: row.payRateType as Worker["payRateType"],
+    payRate: row.payRate,
+    payrollId: row.payrollId,
+    payrollSystem: row.payrollSystem,
+    hireDate: row.hireDate,
+    certifications: row.certifications as string[],
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+export interface WorkerConfigRepository {
+  getById(workerId: string, tenantId: string): Promise<Worker | null>;
+  listByTenant(tenantId: string, options?: ListOptions): Promise<Worker[]>;
+  listByPlant(plantId: string): Promise<Worker[]>;
+  listByType(tenantId: string, workerType: string): Promise<Worker[]>;
+  create(id: string, tenantId: string, data: WorkerCreateInput): Promise<Worker>;
+  update(workerId: string, tenantId: string, data: WorkerUpdateInput): Promise<Worker | null>;
+  softDelete(workerId: string, tenantId: string): Promise<boolean>;
+}
+
+export function createWorkerConfigRepository(clients: DatabaseClients): WorkerConfigRepository {
+  return {
+    async getById(workerId, tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .select()
+        .from(workers)
+        .where(and(eq(workers.id, workerId), eq(workers.tenantId, tenantId), isNull(workers.deletedAt)))
+        .limit(1);
+      return row ? mapWorker(row) : null;
+    },
+
+    async listByTenant(tenantId, options) {
+      const db = requireDatabase(clients);
+      const conditions = [eq(workers.tenantId, tenantId), isNull(workers.deletedAt)];
+      if (options?.cursor) conditions.push(gt(workers.id, options.cursor));
+      let query = db
+        .select()
+        .from(workers)
+        .where(and(...conditions))
+        .orderBy(asc(workers.lastName), asc(workers.firstName));
+      if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
+      const rows = await query;
+      return rows.map(mapWorker);
+    },
+
+    async listByPlant(plantId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(workers)
+        .where(and(eq(workers.homePlantId, plantId), isNull(workers.deletedAt)))
+        .orderBy(asc(workers.lastName));
+      return rows.map(mapWorker);
+    },
+
+    async listByType(tenantId, workerType) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(workers)
+        .where(and(eq(workers.tenantId, tenantId), eq(workers.workerType, workerType), isNull(workers.deletedAt)))
+        .orderBy(asc(workers.lastName), asc(workers.firstName));
+      return rows.map(mapWorker);
+    },
+
+    async create(id, tenantId, data) {
+      const db = requireDatabase(clients);
+      const isDriver = data.workerType === "driver";
+      const [row] = await db
+        .insert(workers)
+        .values({
+          id,
+          tenantId,
+          // Identity
+          firstName: data.firstName,
+          lastName: data.lastName,
+          externalId: data.externalId,
+          initials: deriveInitials(data.firstName, data.lastName),
+          workerType: data.workerType,
+          status: data.status,
+          // Contact
+          phone: data.phone ?? null,
+          email: data.email ?? null,
+          emergencyContactName: data.emergencyContactName ?? null,
+          emergencyContactPhone: data.emergencyContactPhone ?? null,
+          // License & Compliance
+          cdlNumber: data.cdlNumber ?? null,
+          cdlExpiry: data.cdlExpiry ?? null,
+          medicalCertExpiry: data.medicalCertExpiry ?? null,
+          // Assignment
+          homePlantId: data.homePlantId,
+          defaultStartTime: data.defaultStartTime ?? "05:00",
+          // HOS — default for drivers, null for others
+          hoursDailyLimit: isDriver ? (data.hoursDailyLimit ?? 14) : (data.hoursDailyLimit ?? null),
+          hoursWeeklyLimit: isDriver ? (data.hoursWeeklyLimit ?? 70) : (data.hoursWeeklyLimit ?? null),
+          hoursUsedToday: data.hoursUsedToday ?? null,
+          hoursUsedThisWeek: data.hoursUsedThisWeek ?? null,
+          // Pay & Payroll
+          payRateType: data.payRateType ?? "hourly",
+          payRate: data.payRate ?? 0,
+          payrollId: data.payrollId ?? null,
+          payrollSystem: data.payrollSystem ?? null,
+          // Employment
+          hireDate: data.hireDate ?? null,
+          certifications: data.certifications ?? [],
+        })
+        .returning();
+      return mapWorker(row);
+    },
+
+    async update(workerId, tenantId, data) {
+      const db = requireDatabase(clients);
+      const updateData = { ...data, updatedAt: new Date() };
+      // Re-derive initials if name changed
+      if (data.firstName !== undefined || data.lastName !== undefined) {
+        const fn = data.firstName ?? "";
+        const ln = data.lastName ?? "";
+        if (fn && ln) (updateData as Record<string, unknown>).initials = deriveInitials(fn, ln);
+      }
+      const [row] = await db
+        .update(workers)
+        .set(updateData)
+        .where(and(eq(workers.id, workerId), eq(workers.tenantId, tenantId), isNull(workers.deletedAt)))
+        .returning();
+      return row ? mapWorker(row) : null;
+    },
+
+    async softDelete(workerId, tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .update(workers)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(workers.id, workerId), eq(workers.tenantId, tenantId), isNull(workers.deletedAt)))
+        .returning();
+      return !!row;
+    },
+  };
+}

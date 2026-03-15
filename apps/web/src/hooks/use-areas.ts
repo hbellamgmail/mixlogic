@@ -24,7 +24,7 @@ export function useAreas() {
   const utils = trpc.useUtils();
 
   const areasQuery = trpc.area.list.useQuery();
-  const plantsQuery = trpc.plantConfig.list.useQuery();
+  const plantsQuery = trpc.plant.list.useQuery();
 
   const createArea = trpc.area.create.useMutation({
     onSuccess: () => utils.area.list.invalidate(),
