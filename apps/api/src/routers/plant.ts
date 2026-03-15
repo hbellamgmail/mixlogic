@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
-import { throwNotFound } from "../lib/errors";
+import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
 export const plantRouter = router({
@@ -53,5 +53,13 @@ export const plantRouter = router({
       const updated = await ctx.repositories.plant.update(plantId, ctx.tenantId, data);
       if (!updated) throwNotFound("Plant", plantId);
       return updated;
+    }),
+
+  delete: dispatcherProcedure
+    .input(z.object({ plantId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const deleted = await ctx.repositories.plant.softDelete(input.plantId, ctx.tenantId);
+      if (!deleted) throwNotFound("Plant", input.plantId);
+      return { success: true };
     }),
 });

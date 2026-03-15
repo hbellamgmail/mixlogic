@@ -104,9 +104,13 @@ const drumTimeWarningRule: CopilotRule = (input) => {
     }
 
     const mix = getMixById(input.mixes, ticket.mixId);
+    const mixMaxDrumTime =
+      mix && mix.businessLine === "ready_mix"
+        ? (mix.specs as import("@dcop/types").ConcreteMixSpecs).maxDrumTimeMin
+        : undefined;
     const maximumDrumMinutes = Math.min(
       ticket.predictedDrumTime ?? Number.POSITIVE_INFINITY,
-      mix?.maxDrumTimeMin ?? Number.POSITIVE_INFINITY,
+      mixMaxDrumTime ?? Number.POSITIVE_INFINITY,
     );
 
     if (!Number.isFinite(maximumDrumMinutes)) {

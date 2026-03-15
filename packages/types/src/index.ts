@@ -8,3 +8,7 @@ export * from "./plant-schemas";
 export * from "./truck-schemas";
 export * from "./area-schemas";
 export * from "./worker-schemas";
+export * from "./material-schemas";
+export * from "./mix-schemas";
+export * from "./extra-schemas";
+export * from "./additive-schemas";

@@ -4,6 +4,7 @@ import { MoreHorizontal, Pencil, Plus, Search, Trash2, Truck } from "lucide-reac
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -177,31 +178,15 @@ export function FleetPage() {
         </div>
 
         {/* Summary metrics */}
-        <div className="grid gap-4 sm:grid-cols-5">
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total</p>
-            <p className="mt-1 text-2xl font-semibold">{totalTrucks}</p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Active</p>
-            <p className="mt-1 text-2xl font-semibold">{activeTrucks}</p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Down</p>
-            <p className="mt-1 text-2xl font-semibold">{downTrucks}</p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Compliance</p>
-            <p className="mt-1 text-2xl font-semibold">{dotWarnings + regWarnings + insWarnings}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {dotWarnings} DOT · {regWarnings} Reg · {insWarnings} Ins
-            </p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">PM Due</p>
-            <p className="mt-1 text-2xl font-semibold">{pmWarnings}</p>
-          </div>
-        </div>
+        <MetricCardGrid
+          items={[
+            { label: "Total", value: totalTrucks },
+            { label: "Active", value: activeTrucks },
+            { label: "Down", value: downTrucks },
+            { label: "Compliance", value: dotWarnings + regWarnings + insWarnings, detail: `${dotWarnings} DOT · ${regWarnings} Reg · ${insWarnings} Ins` },
+            { label: "PM Due", value: pmWarnings },
+          ]}
+        />
 
         {/* Search + Status filter */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -119,6 +119,7 @@ export interface Ticket {
   plantId: string;
   truckId: string;
   mixId: string;
+  plantMixId: string | null;
   quantityYd: number;
   status: TicketStatus;
   scheduledTime: Date;
@@ -270,17 +271,199 @@ export interface Customer {
   lastUpdate: Date;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Material types & entities                                          */
+/* ------------------------------------------------------------------ */
+
+export type MaterialType =
+  | "cement"
+  | "coarse_aggregate"
+  | "fine_aggregate"
+  | "water"
+  | "admixture"
+  | "scm"
+  | "fiber"
+  | "pigment";
+
+export type MaterialStatus = "active" | "inactive";
+
+export interface Material {
+  id: string;
+  tenantId: string;
+  externalId: string;
+  code: string;
+  name: string;
+  materialType: MaterialType;
+  unitOfMeasure: string;
+  status: MaterialStatus;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface PlantMaterial {
+  id: string;
+  tenantId: string;
+  plantId: string;
+  materialId: string;
+  supplier: string | null;
+  source: string | null;
+  costPerUnit: number;
+  storageLocation: string | null;
+  capacity: number | null;
+  currentLevel: number | null;
+  reorderPoint: number | null;
+  specificGravity: number | null;
+  absorptionPct: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Mix types & entities                                               */
+/* ------------------------------------------------------------------ */
+
+export type MixStatus = "active" | "inactive" | "discontinued";
+export type SpecType = "performance" | "dot" | "proprietary";
+
+export interface ConcreteMixSpecs {
+  psiRating: number;
+  slumpIn: number;
+  maxAggSizeIn: number;
+  airEntrained: boolean;
+  cementType: string | null;
+  maxDrumTimeMin: number;
+}
+
+export interface AsphaltMixSpecs {
+  binderGrade: string;
+  binderContentPct: number;
+  targetAirVoidPct: number;
+  vmaPct: number;
+  aggGradation: string;
+  minPlacementTempF: number;
+}
+
+export type MixSpecs = ConcreteMixSpecs | AsphaltMixSpecs;
+
 export interface Mix {
   id: string;
   tenantId: string;
   externalId: string;
-  description: string;
-  psiRating: number;
-  recipe: Record<string, number>;
-  materialCostPerYd: number;
-  addMixtures: string[];
-  maxDrumTimeMin: number;
+  code: string;
+  name: string;
+  businessLine: BusinessLine;
+  status: MixStatus;
+  specs: MixSpecs;
+  specType: SpecType;
+  dotSpec: string | null;
+  category: string | null;
+  tags: string[];
   specialInstructions: string | null;
+  listPricePerUnit: number | null;
+  unitOfMeasure: "yd" | "ton";
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface PlantMix {
+  id: string;
+  tenantId: string;
+  plantId: string;
+  mixId: string;
+  plantMixCode: string;
+  materialCostPerUnit: number | null;
+  plantPricePerUnit: number | null;
+  available: boolean;
+  seasonal: boolean;
+  seasonStart: string | null;
+  seasonEnd: string | null;
+  dotApproved: boolean;
+  dotJmfNumber: string | null;
+  dotApprovalExpiry: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PlantMixMaterial {
+  id: string;
+  plantMixId: string;
+  plantMaterialId: string;
+  quantityPerUnit: number;
+  quantityUom: string;
+  sortOrder: number;
+  notes: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Extra types & entity (surcharges, fees, services)                  */
+/* ------------------------------------------------------------------ */
+
+export type ExtraType = "surcharge" | "fee" | "service";
+
+export type ExtraCalcMethod =
+  | "flat"
+  | "per_yd"
+  | "per_yd_under"
+  | "per_minute"
+  | "per_mile"
+  | "multiplier"
+  | "percentage";
+
+export type ExtraTrigger =
+  | "manual"
+  | "auto_quantity"
+  | "auto_schedule"
+  | "auto_duration"
+  | "auto_distance";
+
+export interface Extra {
+  id: string;
+  tenantId: string;
+  externalId: string;
+  code: string;
+  name: string;
+  extraType: ExtraType;
+  status: "active" | "inactive";
+  calcMethod: ExtraCalcMethod;
+  calcRate: number;
+  calcThreshold: number | null;
+  trigger: ExtraTrigger;
+  appliesOnDays: number[] | null;
+  appliesAfterHour: number | null;
+  appliesBeforeHour: number | null;
+  waivable: boolean;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Additive types & entity (customer-facing mix modifiers)            */
+/* ------------------------------------------------------------------ */
+
+export interface Additive {
+  id: string;
+  tenantId: string;
+  externalId: string;
+  code: string;
+  name: string;
+  status: "active" | "inactive";
+  defaultMaterialId: string | null;
+  defaultDosage: string | null;
+  unitOfMeasure: string;
+  pricePerUnit: number;
+  compatibleMixIds: string[] | null;
+  affectsDrumTime: boolean;
+  drumTimeAdjustMin: number | null;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
 }
 
 export interface Order {
@@ -289,6 +472,7 @@ export interface Order {
   externalId: string;
   customerId: string;
   mixId: string;
+  additiveIds: string[];
   siteAddress: string;
   quantityYd: number;
   requestedTime: Date;

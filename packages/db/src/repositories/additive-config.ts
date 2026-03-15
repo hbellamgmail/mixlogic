@@ -1,0 +1,122 @@
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
+
+import type { Additive, AdditiveCreateInput, AdditiveUpdateInput } from "@dcop/types";
+
+import { requireDatabase, type DatabaseClients } from "../client";
+import { additives } from "../schema";
+import type { ListOptions } from "./mappers";
+
+function mapAdditive(row: typeof additives.$inferSelect): Additive {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    externalId: row.externalId,
+    code: row.code,
+    name: row.name,
+    status: row.status as Additive["status"],
+    defaultMaterialId: row.defaultMaterialId,
+    defaultDosage: row.defaultDosage,
+    unitOfMeasure: row.unitOfMeasure,
+    pricePerUnit: Number(row.pricePerUnit),
+    compatibleMixIds: row.compatibleMixIds,
+    affectsDrumTime: row.affectsDrumTime,
+    drumTimeAdjustMin: row.drumTimeAdjustMin,
+    sortOrder: row.sortOrder,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+export interface AdditiveConfigRepository {
+  getById(additiveId: string, tenantId: string): Promise<Additive | null>;
+  listByTenant(tenantId: string, options?: ListOptions): Promise<Additive[]>;
+  create(id: string, tenantId: string, data: AdditiveCreateInput): Promise<Additive>;
+  update(additiveId: string, tenantId: string, data: AdditiveUpdateInput): Promise<Additive | null>;
+  softDelete(additiveId: string, tenantId: string): Promise<boolean>;
+}
+
+export function createAdditiveConfigRepository(clients: DatabaseClients): AdditiveConfigRepository {
+  return {
+    async getById(additiveId, tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .select()
+        .from(additives)
+        .where(and(eq(additives.id, additiveId), eq(additives.tenantId, tenantId), isNull(additives.deletedAt)))
+        .limit(1);
+      return row ? mapAdditive(row) : null;
+    },
+
+    async listByTenant(tenantId, options) {
+      const db = requireDatabase(clients);
+      const conditions = [eq(additives.tenantId, tenantId), isNull(additives.deletedAt)];
+      if (options?.cursor) conditions.push(gt(additives.id, options.cursor));
+      let query = db
+        .select()
+        .from(additives)
+        .where(and(...conditions))
+        .orderBy(asc(additives.sortOrder), asc(additives.name));
+      if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
+      const rows = await query;
+      return rows.map(mapAdditive);
+    },
+
+    async create(id, tenantId, data) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .insert(additives)
+        .values({
+          id,
+          tenantId,
+          externalId: data.externalId,
+          code: data.code,
+          name: data.name,
+          status: data.status ?? "active",
+          defaultMaterialId: data.defaultMaterialId ?? null,
+          defaultDosage: data.defaultDosage ?? null,
+          unitOfMeasure: data.unitOfMeasure,
+          pricePerUnit: String(data.pricePerUnit),
+          compatibleMixIds: data.compatibleMixIds ?? null,
+          affectsDrumTime: data.affectsDrumTime ?? false,
+          drumTimeAdjustMin: data.drumTimeAdjustMin ?? null,
+          sortOrder: data.sortOrder ?? 0,
+        })
+        .returning();
+      return mapAdditive(row);
+    },
+
+    async update(additiveId, tenantId, data) {
+      const db = requireDatabase(clients);
+      const setData: Record<string, unknown> = { updatedAt: new Date() };
+      if (data.externalId !== undefined) setData.externalId = data.externalId;
+      if (data.code !== undefined) setData.code = data.code;
+      if (data.name !== undefined) setData.name = data.name;
+      if (data.status !== undefined) setData.status = data.status;
+      if (data.defaultMaterialId !== undefined) setData.defaultMaterialId = data.defaultMaterialId ?? null;
+      if (data.defaultDosage !== undefined) setData.defaultDosage = data.defaultDosage ?? null;
+      if (data.unitOfMeasure !== undefined) setData.unitOfMeasure = data.unitOfMeasure;
+      if (data.pricePerUnit !== undefined) setData.pricePerUnit = String(data.pricePerUnit);
+      if (data.compatibleMixIds !== undefined) setData.compatibleMixIds = data.compatibleMixIds ?? null;
+      if (data.affectsDrumTime !== undefined) setData.affectsDrumTime = data.affectsDrumTime;
+      if (data.drumTimeAdjustMin !== undefined) setData.drumTimeAdjustMin = data.drumTimeAdjustMin ?? null;
+      if (data.sortOrder !== undefined) setData.sortOrder = data.sortOrder;
+      const [row] = await db
+        .update(additives)
+        .set(setData)
+        .where(and(eq(additives.id, additiveId), eq(additives.tenantId, tenantId), isNull(additives.deletedAt)))
+        .returning();
+      return row ? mapAdditive(row) : null;
+    },
+
+    async softDelete(additiveId, tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .update(additives)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(additives.id, additiveId), eq(additives.tenantId, tenantId), isNull(additives.deletedAt)))
+        .returning();
+      return !!row;
+    },
+  };
+}

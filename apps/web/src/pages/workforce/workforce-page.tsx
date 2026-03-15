@@ -4,6 +4,7 @@ import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -155,27 +156,17 @@ export function WorkforcePage() {
         </div>
 
         {/* Summary metrics */}
-        <div className="grid gap-4 sm:grid-cols-4">
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total</p>
-            <p className="mt-1 text-2xl font-semibold">{totalWorkers}</p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Drivers</p>
-            <p className="mt-1 text-2xl font-semibold">{totalDrivers}</p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Other Workers</p>
-            <p className="mt-1 text-2xl font-semibold">{otherWorkers}</p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">HOS Warnings</p>
-            <p className="mt-1 text-2xl font-semibold">{hosWarnings}</p>
-          </div>
-        </div>
+        <MetricCardGrid
+          items={[
+            { label: "Total", value: totalWorkers },
+            { label: "Drivers", value: totalDrivers },
+            { label: "Other Workers", value: otherWorkers },
+            { label: "HOS Warnings", value: hosWarnings },
+          ]}
+        />
 
         {/* Type filter */}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {(["all", "driver", "maintenance", "support", "yard"] as const).map((t) => (
             <Button
               key={t}

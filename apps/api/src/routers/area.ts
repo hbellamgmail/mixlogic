@@ -44,4 +44,12 @@ export const areaRouter = router({
       if (!updated) throwNotFound("Area", areaId);
       return updated;
     }),
+
+  delete: dispatcherProcedure
+    .input(z.object({ areaId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const deleted = await ctx.repositories.area.softDelete(input.areaId, ctx.tenantId);
+      if (!deleted) throwNotFound("Area", input.areaId);
+      return { success: true };
+    }),
 });

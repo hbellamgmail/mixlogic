@@ -11,6 +11,10 @@ import { membershipRouter } from "./membership";
 import { ticketRouter } from "./ticket";
 import { copilotRouter } from "./copilot";
 import { trackingRouter } from "./tracking";
+import { materialRouter } from "./material";
+import { mixRouter } from "./mix";
+import { extraRouter } from "./extra";
+import { additiveRouter } from "./additive";
 
 export const appRouter = router({
   system: systemRouter,
@@ -24,6 +28,10 @@ export const appRouter = router({
   ticket: ticketRouter,
   copilot: copilotRouter,
   tracking: trackingRouter,
+  material: materialRouter,
+  mix: mixRouter,
+  extra: extraRouter,
+  additive: additiveRouter,
 });
 
 export type AppRouter = typeof appRouter;

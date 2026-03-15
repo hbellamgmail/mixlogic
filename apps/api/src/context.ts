@@ -7,6 +7,13 @@ import {
   createTenantRepository,
   createUserRepository,
   createWorkerConfigRepository,
+  createMaterialConfigRepository,
+  createPlantMaterialRepository,
+  createMixConfigRepository,
+  createPlantMixRepository,
+  createPlantMixMaterialRepository,
+  createExtraConfigRepository,
+  createAdditiveConfigRepository,
   type AreaRepository,
   type DatabaseClients,
   type DispatcherRepository,
@@ -16,6 +23,13 @@ import {
   type TenantRepository,
   type UserRepository,
   type WorkerConfigRepository,
+  type MaterialConfigRepository,
+  type PlantMaterialRepository,
+  type MixConfigRepository,
+  type PlantMixRepository,
+  type PlantMixMaterialRepository,
+  type ExtraConfigRepository,
+  type AdditiveConfigRepository,
 } from "@dcop/db";
 
 import type { TenantMembership, User } from "@dcop/types";
@@ -37,6 +51,13 @@ export interface Context {
     tenant: TenantRepository;
     user: UserRepository;
     worker: WorkerConfigRepository;
+    material: MaterialConfigRepository;
+    plantMaterial: PlantMaterialRepository;
+    mix: MixConfigRepository;
+    plantMix: PlantMixRepository;
+    plantMixMaterial: PlantMixMaterialRepository;
+    extra: ExtraConfigRepository;
+    additive: AdditiveConfigRepository;
   };
   state: ApiRuntimeState;
 }
@@ -58,6 +79,13 @@ export async function createContext(args: {
     tenant: createTenantRepository(args.clients),
     user: createUserRepository(args.clients),
     worker: createWorkerConfigRepository(args.clients),
+    material: createMaterialConfigRepository(args.clients),
+    plantMaterial: createPlantMaterialRepository(args.clients),
+    mix: createMixConfigRepository(args.clients),
+    plantMix: createPlantMixRepository(args.clients),
+    plantMixMaterial: createPlantMixMaterialRepository(args.clients),
+    extra: createExtraConfigRepository(args.clients),
+    additive: createAdditiveConfigRepository(args.clients),
   };
 
   // Dev-mode mock auth: resolve user from x-dev-user-email header

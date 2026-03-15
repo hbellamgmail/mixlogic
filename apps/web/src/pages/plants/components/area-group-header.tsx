@@ -1,8 +1,14 @@
 import type { AreaConfigViewModel } from "@dcop/types";
-import { ChevronRight, Pencil, Plus } from "lucide-react";
+import { ChevronRight, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 const statusBadgeVariant = {
@@ -18,10 +24,11 @@ interface AreaGroupHeaderProps {
   area: AreaConfigViewModel;
   isOpen: boolean;
   onEdit: () => void;
+  onDelete: () => void;
   onAddPlant: () => void;
 }
 
-export function AreaGroupHeader({ area, isOpen, onEdit, onAddPlant }: AreaGroupHeaderProps) {
+export function AreaGroupHeader({ area, isOpen, onEdit, onDelete, onAddPlant }: AreaGroupHeaderProps) {
   return (
     <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3">
       <CollapsibleTrigger asChild>
@@ -43,13 +50,27 @@ export function AreaGroupHeader({ area, isOpen, onEdit, onAddPlant }: AreaGroupH
       </CollapsibleTrigger>
 
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onEdit} title="Edit area">
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
         <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={onAddPlant}>
           <Plus className="h-3 w-3" />
           Plant
         </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-7 w-7">
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={onEdit}>
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit Area
+            </DropdownMenuItem>
+            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onDelete}>
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete Area
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );

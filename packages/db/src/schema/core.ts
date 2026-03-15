@@ -1,9 +1,11 @@
 import {
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   smallint,
   text,
@@ -15,6 +17,7 @@ import type {
   Address,
   DotPrequalification,
   FeatureFlags,
+  MixSpecs,
   OperationalDefaults,
   StateLicense,
   TenantCertification,
@@ -471,5 +474,220 @@ export const tenantMemberships = pgTable(
     userIdx: index("memberships_user_idx").on(table.userId),
     tenantUserIdx: uniqueIndex("memberships_tenant_user_idx").on(table.tenantId, table.userId),
     statusIdx: index("memberships_status_idx").on(table.status),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Materials                                                          */
+/* ------------------------------------------------------------------ */
+
+export const materials = pgTable(
+  "materials",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    externalId: text("external_id").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    materialType: text("material_type").notNull(),
+    unitOfMeasure: text("unit_of_measure").notNull(),
+    status: text("status").notNull().default("active"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("materials_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("materials_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantCodeIdx: uniqueIndex("materials_tenant_code_idx").on(table.tenantId, table.code),
+    typeIdx: index("materials_type_idx").on(table.tenantId, table.materialType),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Plant Materials (plant-specific source, cost, inventory)           */
+/* ------------------------------------------------------------------ */
+
+export const plantMaterials = pgTable(
+  "plant_materials",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    plantId: text("plant_id").notNull(),
+    materialId: text("material_id").notNull(),
+    supplier: text("supplier"),
+    source: text("source"),
+    costPerUnit: numeric("cost_per_unit", { precision: 10, scale: 4 }).notNull(),
+    storageLocation: text("storage_location"),
+    capacity: numeric("capacity", { precision: 10, scale: 2 }),
+    currentLevel: numeric("current_level", { precision: 10, scale: 2 }),
+    reorderPoint: numeric("reorder_point", { precision: 10, scale: 2 }),
+    specificGravity: numeric("specific_gravity", { precision: 6, scale: 4 }),
+    absorptionPct: numeric("absorption_pct", { precision: 5, scale: 3 }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => ({
+    tenantIdx: index("plant_materials_tenant_idx").on(table.tenantId),
+    plantIdx: index("plant_materials_plant_idx").on(table.plantId),
+    plantMaterialIdx: uniqueIndex("plant_materials_plant_material_idx").on(table.plantId, table.materialId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Mixes (customer-facing product catalog)                            */
+/* ------------------------------------------------------------------ */
+
+export const mixes = pgTable(
+  "mixes",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    externalId: text("external_id").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    businessLine: text("business_line").notNull().default("ready_mix"),
+    status: text("status").notNull().default("active"),
+    specs: jsonb("specs").$type<MixSpecs>().notNull(),
+    specType: text("spec_type").notNull().default("performance"),
+    dotSpec: text("dot_spec"),
+    category: text("category"),
+    tags: text("tags").array().notNull().default([]),
+    specialInstructions: text("special_instructions"),
+    listPricePerUnit: numeric("list_price_per_unit", { precision: 10, scale: 2 }),
+    unitOfMeasure: text("unit_of_measure").notNull().default("yd"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("mixes_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("mixes_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantCodeIdx: uniqueIndex("mixes_tenant_code_idx").on(table.tenantId, table.code),
+    businessLineIdx: index("mixes_business_line_idx").on(table.tenantId, table.businessLine),
+    statusIdx: index("mixes_status_idx").on(table.tenantId, table.status),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Plant Mixes (plant-specific recipe headers)                        */
+/* ------------------------------------------------------------------ */
+
+export const plantMixes = pgTable(
+  "plant_mixes",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    plantId: text("plant_id").notNull(),
+    mixId: text("mix_id").notNull(),
+    plantMixCode: text("plant_mix_code").notNull(),
+    materialCostPerUnit: numeric("material_cost_per_unit", { precision: 10, scale: 2 }),
+    plantPricePerUnit: numeric("plant_price_per_unit", { precision: 10, scale: 2 }),
+    available: boolean("available").notNull().default(true),
+    seasonal: boolean("seasonal").notNull().default(false),
+    seasonStart: text("season_start"),
+    seasonEnd: text("season_end"),
+    dotApproved: boolean("dot_approved").notNull().default(false),
+    dotJmfNumber: text("dot_jmf_number"),
+    dotApprovalExpiry: date("dot_approval_expiry", { mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => ({
+    tenantIdx: index("plant_mixes_tenant_idx").on(table.tenantId),
+    plantIdx: index("plant_mixes_plant_idx").on(table.plantId),
+    mixIdx: index("plant_mixes_mix_idx").on(table.mixId),
+    plantMixIdx: uniqueIndex("plant_mixes_plant_mix_idx").on(table.plantId, table.mixId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Plant Mix Materials (recipe line items)                            */
+/* ------------------------------------------------------------------ */
+
+export const plantMixMaterials = pgTable(
+  "plant_mix_materials",
+  {
+    id: text("id").primaryKey(),
+    plantMixId: text("plant_mix_id").notNull(),
+    plantMaterialId: text("plant_material_id").notNull(),
+    quantityPerUnit: numeric("quantity_per_unit", { precision: 10, scale: 4 }).notNull(),
+    quantityUom: text("quantity_uom").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    notes: text("notes"),
+  },
+  (table) => ({
+    plantMixIdx: index("plant_mix_materials_plant_mix_idx").on(table.plantMixId),
+    plantMaterialIdx: index("plant_mix_materials_plant_material_idx").on(table.plantMaterialId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Extras (surcharges, fees, services)                                */
+/* ------------------------------------------------------------------ */
+
+export const extras = pgTable(
+  "extras",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    externalId: text("external_id").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    extraType: text("extra_type").notNull(),
+    status: text("status").notNull().default("active"),
+    calcMethod: text("calc_method").notNull(),
+    calcRate: numeric("calc_rate", { precision: 10, scale: 4 }).notNull(),
+    calcThreshold: numeric("calc_threshold", { precision: 10, scale: 2 }),
+    trigger: text("trigger").notNull(),
+    appliesOnDays: integer("applies_on_days").array(),
+    appliesAfterHour: integer("applies_after_hour"),
+    appliesBeforeHour: integer("applies_before_hour"),
+    waivable: boolean("waivable").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("extras_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("extras_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantCodeIdx: uniqueIndex("extras_tenant_code_idx").on(table.tenantId, table.code),
+    typeIdx: index("extras_type_idx").on(table.tenantId, table.extraType),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Additives (customer-facing mix modifiers)                          */
+/* ------------------------------------------------------------------ */
+
+export const additives = pgTable(
+  "additives",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    externalId: text("external_id").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    status: text("status").notNull().default("active"),
+    defaultMaterialId: text("default_material_id"),
+    defaultDosage: text("default_dosage"),
+    unitOfMeasure: text("unit_of_measure").notNull(),
+    pricePerUnit: numeric("price_per_unit", { precision: 10, scale: 2 }).notNull(),
+    compatibleMixIds: text("compatible_mix_ids").array(),
+    affectsDrumTime: boolean("affects_drum_time").notNull().default(false),
+    drumTimeAdjustMin: integer("drum_time_adjust_min"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("additives_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("additives_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantCodeIdx: uniqueIndex("additives_tenant_code_idx").on(table.tenantId, table.code),
+    materialIdx: index("additives_material_idx").on(table.defaultMaterialId),
   }),
 );

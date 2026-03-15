@@ -9,4 +9,8 @@ export * from "./repositories/plant-config";
 export * from "./repositories/tenant";
 export * from "./repositories/user";
 export * from "./repositories/worker-config";
+export * from "./repositories/material-config";
+export * from "./repositories/mix-config";
+export * from "./repositories/extra-config";
+export * from "./repositories/additive-config";
 export * from "./schema";

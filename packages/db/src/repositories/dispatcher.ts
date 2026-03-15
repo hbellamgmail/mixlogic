@@ -38,6 +38,7 @@ function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     plantId: row.plantId,
     truckId: row.truckId,
     mixId: row.mixId,
+    plantMixId: (row as Record<string, unknown>).plantMixId as string | null ?? null,
     quantityYd: row.quantityYd,
     status: row.status as Ticket["status"],
     scheduledTime: row.scheduledTime,
