@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull } from "drizzle-orm";
 
 import type {
   Material,
@@ -25,7 +25,13 @@ function mapMaterial(row: typeof materials.$inferSelect): Material {
     code: row.code,
     name: row.name,
     materialType: row.materialType as Material["materialType"],
-    unitOfMeasure: row.unitOfMeasure,
+    subType: row.subType,
+    batchUom: row.batchUom,
+    inventoryUom: row.inventoryUom,
+    dosageUom: row.dosageUom,
+    purchaseUom: row.purchaseUom,
+    batchToInventoryFactor: row.batchToInventoryFactor ? Number(row.batchToInventoryFactor) : null,
+    properties: row.properties as Material["properties"],
     status: row.status as Material["status"],
     sortOrder: row.sortOrder,
     createdAt: row.createdAt,
@@ -49,6 +55,7 @@ function mapPlantMaterial(row: typeof plantMaterials.$inferSelect): PlantMateria
     reorderPoint: row.reorderPoint ? Number(row.reorderPoint) : null,
     specificGravity: row.specificGravity ? Number(row.specificGravity) : null,
     absorptionPct: row.absorptionPct ? Number(row.absorptionPct) : null,
+    currentMoisturePct: row.currentMoisturePct ? Number(row.currentMoisturePct) : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -58,11 +65,15 @@ function mapPlantMaterial(row: typeof plantMaterials.$inferSelect): PlantMateria
 /*  Material Repository                                                */
 /* ------------------------------------------------------------------ */
 
+/** Extends the user-facing schema with server-computed fields. */
+type MaterialCreateData = MaterialCreateInput & { batchToInventoryFactor?: number | null };
+type MaterialUpdateData = MaterialUpdateInput & { batchToInventoryFactor?: number | null };
+
 export interface MaterialConfigRepository {
   getById(materialId: string, tenantId: string): Promise<Material | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Material[]>;
-  create(id: string, tenantId: string, data: MaterialCreateInput): Promise<Material>;
-  update(materialId: string, tenantId: string, data: MaterialUpdateInput): Promise<Material | null>;
+  create(id: string, tenantId: string, data: MaterialCreateData): Promise<Material>;
+  update(materialId: string, tenantId: string, data: MaterialUpdateData): Promise<Material | null>;
   softDelete(materialId: string, tenantId: string): Promise<boolean>;
 }
 
@@ -103,7 +114,13 @@ export function createMaterialConfigRepository(clients: DatabaseClients): Materi
           code: data.code,
           name: data.name,
           materialType: data.materialType,
-          unitOfMeasure: data.unitOfMeasure,
+          subType: data.subType ?? null,
+          batchUom: data.batchUom,
+          inventoryUom: data.inventoryUom,
+          dosageUom: data.dosageUom,
+          purchaseUom: data.purchaseUom,
+          batchToInventoryFactor: data.batchToInventoryFactor != null ? String(data.batchToInventoryFactor) : null,
+          properties: data.properties ?? null,
           status: data.status ?? "active",
           sortOrder: data.sortOrder ?? 0,
         })
@@ -113,9 +130,23 @@ export function createMaterialConfigRepository(clients: DatabaseClients): Materi
 
     async update(materialId, tenantId, data) {
       const db = requireDatabase(clients);
+      const setData: Record<string, unknown> = { updatedAt: new Date() };
+      if (data.externalId !== undefined) setData.externalId = data.externalId;
+      if (data.code !== undefined) setData.code = data.code;
+      if (data.name !== undefined) setData.name = data.name;
+      if (data.materialType !== undefined) setData.materialType = data.materialType;
+      if (data.subType !== undefined) setData.subType = data.subType ?? null;
+      if (data.batchUom !== undefined) setData.batchUom = data.batchUom;
+      if (data.inventoryUom !== undefined) setData.inventoryUom = data.inventoryUom;
+      if (data.dosageUom !== undefined) setData.dosageUom = data.dosageUom;
+      if (data.purchaseUom !== undefined) setData.purchaseUom = data.purchaseUom;
+      if (data.batchToInventoryFactor !== undefined) setData.batchToInventoryFactor = data.batchToInventoryFactor != null ? String(data.batchToInventoryFactor) : null;
+      if (data.properties !== undefined) setData.properties = data.properties ?? null;
+      if (data.status !== undefined) setData.status = data.status;
+      if (data.sortOrder !== undefined) setData.sortOrder = data.sortOrder;
       const [row] = await db
         .update(materials)
-        .set({ ...data, updatedAt: new Date() })
+        .set(setData)
         .where(and(eq(materials.id, materialId), eq(materials.tenantId, tenantId), isNull(materials.deletedAt)))
         .returning();
       return row ? mapMaterial(row) : null;
@@ -140,7 +171,12 @@ export function createMaterialConfigRepository(clients: DatabaseClients): Materi
 export interface PlantMaterialRepository {
   getById(plantMaterialId: string, tenantId: string): Promise<PlantMaterial | null>;
   listByPlant(plantId: string, tenantId: string): Promise<PlantMaterial[]>;
+  listByMaterial(materialId: string, tenantId: string): Promise<PlantMaterial[]>;
+  /** Returns map of materialId → plant assignment count for the tenant. */
+  countByTenant(tenantId: string): Promise<Record<string, number>>;
   create(id: string, tenantId: string, data: PlantMaterialCreateInput): Promise<PlantMaterial>;
+  /** Bulk-create plant material assignments. Returns array of created records. */
+  bulkCreate(entries: { id: string; tenantId: string; data: PlantMaterialCreateInput }[]): Promise<PlantMaterial[]>;
   update(plantMaterialId: string, tenantId: string, data: PlantMaterialUpdateInput): Promise<PlantMaterial | null>;
   delete(plantMaterialId: string, tenantId: string): Promise<boolean>;
 }
@@ -166,6 +202,32 @@ export function createPlantMaterialRepository(clients: DatabaseClients): PlantMa
       return rows.map(mapPlantMaterial);
     },
 
+    async listByMaterial(materialId, tenantId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(plantMaterials)
+        .where(and(eq(plantMaterials.materialId, materialId), eq(plantMaterials.tenantId, tenantId)));
+      return rows.map(mapPlantMaterial);
+    },
+
+    async countByTenant(tenantId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select({
+          materialId: plantMaterials.materialId,
+          cnt: count(),
+        })
+        .from(plantMaterials)
+        .where(eq(plantMaterials.tenantId, tenantId))
+        .groupBy(plantMaterials.materialId);
+      const result: Record<string, number> = {};
+      for (const row of rows) {
+        result[row.materialId] = Number(row.cnt);
+      }
+      return result;
+    },
+
     async create(id, tenantId, data) {
       const db = requireDatabase(clients);
       const [row] = await db
@@ -184,9 +246,37 @@ export function createPlantMaterialRepository(clients: DatabaseClients): PlantMa
           reorderPoint: data.reorderPoint != null ? String(data.reorderPoint) : null,
           specificGravity: data.specificGravity != null ? String(data.specificGravity) : null,
           absorptionPct: data.absorptionPct != null ? String(data.absorptionPct) : null,
+          currentMoisturePct: data.currentMoisturePct != null ? String(data.currentMoisturePct) : null,
         })
         .returning();
       return mapPlantMaterial(row);
+    },
+
+    async bulkCreate(entries) {
+      if (entries.length === 0) return [];
+      const db = requireDatabase(clients);
+      const rows = await db
+        .insert(plantMaterials)
+        .values(
+          entries.map((e) => ({
+            id: e.id,
+            tenantId: e.tenantId,
+            plantId: e.data.plantId,
+            materialId: e.data.materialId,
+            supplier: e.data.supplier ?? null,
+            source: e.data.source ?? null,
+            costPerUnit: String(e.data.costPerUnit),
+            storageLocation: e.data.storageLocation ?? null,
+            capacity: e.data.capacity != null ? String(e.data.capacity) : null,
+            currentLevel: e.data.currentLevel != null ? String(e.data.currentLevel) : null,
+            reorderPoint: e.data.reorderPoint != null ? String(e.data.reorderPoint) : null,
+            specificGravity: e.data.specificGravity != null ? String(e.data.specificGravity) : null,
+            absorptionPct: e.data.absorptionPct != null ? String(e.data.absorptionPct) : null,
+            currentMoisturePct: e.data.currentMoisturePct != null ? String(e.data.currentMoisturePct) : null,
+          })),
+        )
+        .returning();
+      return rows.map(mapPlantMaterial);
     },
 
     async update(plantMaterialId, tenantId, data) {
@@ -203,6 +293,7 @@ export function createPlantMaterialRepository(clients: DatabaseClients): PlantMa
       if (data.reorderPoint !== undefined) setData.reorderPoint = data.reorderPoint != null ? String(data.reorderPoint) : null;
       if (data.specificGravity !== undefined) setData.specificGravity = data.specificGravity != null ? String(data.specificGravity) : null;
       if (data.absorptionPct !== undefined) setData.absorptionPct = data.absorptionPct != null ? String(data.absorptionPct) : null;
+      if (data.currentMoisturePct !== undefined) setData.currentMoisturePct = data.currentMoisturePct != null ? String(data.currentMoisturePct) : null;
       const [row] = await db
         .update(plantMaterials)
         .set(setData)

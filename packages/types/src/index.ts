@@ -12,3 +12,4 @@ export * from "./material-schemas";
 export * from "./mix-schemas";
 export * from "./extra-schemas";
 export * from "./additive-schemas";
+export * from "./uom";

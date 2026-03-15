@@ -23,8 +23,11 @@ import { PlantsPage } from "@/pages/plants/plants-page";
 import { FleetPage } from "@/pages/fleet/fleet-page";
 import { WorkforcePage } from "@/pages/workforce/workforce-page";
 import { MixDesignsPage } from "@/pages/mix-designs/mix-designs-page";
+import { MaterialsPage } from "@/pages/materials/materials-page";
+import { MaterialDetailPage } from "@/pages/materials/material-detail-page";
 import { ProductsPage } from "@/pages/products/products-page";
 import { ExtrasPage } from "@/pages/extras/extras-page";
+import { AdditivesPage } from "@/pages/additives/additives-page";
 
 /* Connectors & Data Flow */
 import { ConnectorsPage } from "@/pages/connectors/connectors-page";
@@ -53,8 +56,11 @@ export function App() {
       <Route path="/fleet" element={<FleetPage />} />
       <Route path="/workforce" element={<WorkforcePage />} />
       <Route path="/mix-designs" element={<MixDesignsPage />} />
-      <Route path="/products" element={<ProductsPage />} />
+      <Route path="/materials" element={<MaterialsPage />} />
+      <Route path="/materials/:id" element={<MaterialDetailPage />} />
+      <Route path="/products" element={<Navigate replace to="/materials" />} />
       <Route path="/extras" element={<ExtrasPage />} />
+      <Route path="/additives" element={<AdditivesPage />} />
 
       {/* Connectors & Data Flow */}
       <Route path="/connectors" element={<ConnectorsPage />} />

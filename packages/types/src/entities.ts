@@ -287,6 +287,30 @@ export type MaterialType =
 
 export type MaterialStatus = "active" | "inactive";
 
+/** Type-specific properties for aggregate materials. */
+export interface AggregateProperties {
+  astmSizeNumber?: string;
+  finenesModulus?: number;
+}
+
+/** Type-specific properties for chemical admixtures. */
+export interface AdmixtureProperties {
+  astmType?: string;
+  dosageMin?: number;
+  dosageMax?: number;
+  density?: number;
+  shelfLifeDays?: number;
+  freezePointF?: number;
+}
+
+/** Type-specific properties for cement and SCMs. */
+export interface CementitiousProperties {
+  specificGravity?: number;
+  astmSpec?: string;
+}
+
+export type MaterialProperties = AggregateProperties | AdmixtureProperties | CementitiousProperties | Record<string, unknown>;
+
 export interface Material {
   id: string;
   tenantId: string;
@@ -294,7 +318,13 @@ export interface Material {
   code: string;
   name: string;
   materialType: MaterialType;
-  unitOfMeasure: string;
+  subType: string | null;
+  batchUom: string;
+  inventoryUom: string;
+  dosageUom: string;
+  purchaseUom: string;
+  batchToInventoryFactor: number | null;
+  properties: MaterialProperties | null;
   status: MaterialStatus;
   sortOrder: number;
   createdAt: Date;
@@ -316,6 +346,7 @@ export interface PlantMaterial {
   reorderPoint: number | null;
   specificGravity: number | null;
   absorptionPct: number | null;
+  currentMoisturePct: number | null;
   createdAt: Date;
   updatedAt: Date;
 }

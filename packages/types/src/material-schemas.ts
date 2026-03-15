@@ -13,12 +13,51 @@ export const materialTypeSchema = z.enum([
 
 export const materialStatusSchema = z.enum(["active", "inactive"]);
 
+/* ------------------------------------------------------------------ */
+/*  Type-specific properties schemas                                   */
+/* ------------------------------------------------------------------ */
+
+export const aggregatePropertiesSchema = z.object({
+  astmSizeNumber: z.string().max(20).optional(),
+  finenesModulus: z.number().min(0).max(10).optional(),
+});
+
+export const admixturePropertiesSchema = z.object({
+  astmType: z.string().max(20).optional(),
+  dosageMin: z.number().min(0).optional(),
+  dosageMax: z.number().min(0).optional(),
+  density: z.number().min(0).optional(),
+  shelfLifeDays: z.number().int().min(0).optional(),
+  freezePointF: z.number().optional(),
+});
+
+export const cementitiousPropertiesSchema = z.object({
+  specificGravity: z.number().min(0).optional(),
+  astmSpec: z.string().max(20).optional(),
+});
+
+export const materialPropertiesSchema = z.union([
+  aggregatePropertiesSchema,
+  admixturePropertiesSchema,
+  cementitiousPropertiesSchema,
+  z.record(z.unknown()),
+]).nullable().optional();
+
+/* ------------------------------------------------------------------ */
+/*  Material create / update schemas                                   */
+/* ------------------------------------------------------------------ */
+
 export const materialCreateSchema = z.object({
   externalId: z.string().min(1).max(100),
   code: z.string().min(1).max(50),
   name: z.string().min(1).max(255),
   materialType: materialTypeSchema,
-  unitOfMeasure: z.string().min(1).max(20),
+  subType: z.string().max(100).nullable().optional(),
+  batchUom: z.string().min(1).max(20),
+  inventoryUom: z.string().min(1).max(20),
+  dosageUom: z.string().min(1).max(20),
+  purchaseUom: z.string().min(1).max(20),
+  properties: materialPropertiesSchema,
   status: materialStatusSchema.default("active"),
   sortOrder: z.number().int().min(0).default(0),
 });
@@ -44,6 +83,7 @@ export const plantMaterialCreateSchema = z.object({
   reorderPoint: z.number().min(0).nullable().optional(),
   specificGravity: z.number().min(0).nullable().optional(),
   absorptionPct: z.number().min(0).max(100).nullable().optional(),
+  currentMoisturePct: z.number().min(0).max(100).nullable().optional(),
 });
 
 export const plantMaterialUpdateSchema = plantMaterialCreateSchema.partial();

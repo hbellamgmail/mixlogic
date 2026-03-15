@@ -1,4 +1,4 @@
-import { materialCreateSchema, materialUpdateSchema, plantMaterialCreateSchema, plantMaterialUpdateSchema } from "@dcop/types";
+import { materialCreateSchema, materialUpdateSchema, plantMaterialCreateSchema, plantMaterialUpdateSchema, getUomConversionFactor } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -32,8 +32,13 @@ export const materialRouter = router({
     .input(materialCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const id = generateId("mat");
+      // Auto-compute batch → inventory conversion factor from UOM pair
+      const batchToInventoryFactor = getUomConversionFactor(input.batchUom, input.inventoryUom);
       try {
-        return await ctx.repositories.material.create(id, ctx.tenantId, input);
+        return await ctx.repositories.material.create(id, ctx.tenantId, {
+          ...input,
+          batchToInventoryFactor,
+        });
       } catch (err) {
         handleUniqueConstraint(err, "A material with this code or external ID already exists.");
       }
@@ -43,6 +48,15 @@ export const materialRouter = router({
     .input(z.object({ materialId: z.string() }).merge(materialUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { materialId, ...data } = input;
+      // Re-compute conversion factor if either UOM changed
+      if (data.batchUom !== undefined || data.inventoryUom !== undefined) {
+        // Need current material to fill in whichever UOM wasn't provided
+        const current = await ctx.repositories.material.getById(materialId, ctx.tenantId);
+        if (!current) throwNotFound("Material", materialId);
+        const batchUom = data.batchUom ?? current.batchUom;
+        const inventoryUom = data.inventoryUom ?? current.inventoryUom;
+        (data as Record<string, unknown>).batchToInventoryFactor = getUomConversionFactor(batchUom, inventoryUom);
+      }
       try {
         const updated = await ctx.repositories.material.update(materialId, ctx.tenantId, data);
         if (!updated) throwNotFound("Material", materialId);
@@ -68,6 +82,16 @@ export const materialRouter = router({
       .query(({ ctx, input }) =>
         ctx.repositories.plantMaterial.listByPlant(input.plantId, ctx.tenantId)),
 
+    listByMaterial: authedProcedure
+      .input(z.object({ materialId: z.string() }))
+      .query(({ ctx, input }) =>
+        ctx.repositories.plantMaterial.listByMaterial(input.materialId, ctx.tenantId)),
+
+    /** Returns { materialId: count } map of plant assignments per material. */
+    plantCounts: authedProcedure
+      .query(({ ctx }) =>
+        ctx.repositories.plantMaterial.countByTenant(ctx.tenantId)),
+
     create: dispatcherProcedure
       .input(plantMaterialCreateSchema)
       .mutation(async ({ ctx, input }) => {
@@ -82,6 +106,34 @@ export const materialRouter = router({
           return await ctx.repositories.plantMaterial.create(id, ctx.tenantId, input);
         } catch (err) {
           handleUniqueConstraint(err, "This material is already assigned to this plant.");
+        }
+      }),
+
+    /** Bulk-assign a material to multiple plants at once (default cost=0). */
+    bulkAssign: dispatcherProcedure
+      .input(z.object({
+        materialId: z.string(),
+        plantIds: z.array(z.string()).min(1),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const material = await ctx.repositories.material.getById(input.materialId, ctx.tenantId);
+        if (!material) throw new TRPCError({ code: "BAD_REQUEST", message: `Material ${input.materialId} not found.` });
+        const plants = await ctx.repositories.plant.listByTenant(ctx.tenantId);
+        const plantIdSet = new Set(plants.map((p) => p.id));
+        for (const plantId of input.plantIds) {
+          if (!plantIdSet.has(plantId)) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${plantId} not found.` });
+          }
+        }
+        const entries = input.plantIds.map((plantId) => ({
+          id: generateId("pm"),
+          tenantId: ctx.tenantId,
+          data: { plantId, materialId: input.materialId, costPerUnit: 0 },
+        }));
+        try {
+          return await ctx.repositories.plantMaterial.bulkCreate(entries);
+        } catch (err) {
+          handleUniqueConstraint(err, "One or more plants already have this material assigned.");
         }
       }),
 

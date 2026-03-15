@@ -1,6 +1,8 @@
 import type { CopilotSuggestion } from "./copilot";
 import type {
-  Address, AreaStatus, FeatureFlags, FuelType, OperationalDefaults, Plant, Ticket,
+  Address, AreaStatus, ExtraCalcMethod, ExtraTrigger, ExtraType,
+  FeatureFlags, FuelType, MaterialStatus, MaterialType,
+  OperationalDefaults, Plant, Ticket,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
 
@@ -190,6 +192,46 @@ export interface PlantConfigViewModel {
   batchPanelLabel: string | null;
 
   lastUpdateLabel: string;
+}
+
+/** Material catalog row for the /materials configuration page. */
+export interface MaterialConfigViewModel {
+  id: string;
+  code: string;
+  name: string;
+  externalId: string;
+  materialType: MaterialType;
+  materialTypeLabel: string;
+  subType: string | null;
+  batchUom: string;
+  inventoryUom: string;
+  dosageUom: string;
+  purchaseUom: string;
+  status: MaterialStatus;
+  statusTone: UiTone;
+  sortOrder: number;
+  plantCount: number;
+  lastUpdateLabel: string;
+}
+
+/** Plant assignment row on the /materials/:id detail page. */
+export interface PlantMaterialConfigViewModel {
+  id: string;
+  plantId: string;
+  plantName: string;
+  materialId: string;
+  supplier: string | null;
+  source: string | null;
+  costPerUnit: number;
+  costLabel: string;
+  storageLocation: string | null;
+  capacity: number | null;
+  currentLevel: number | null;
+  levelPct: number | null;
+  reorderPoint: number | null;
+  specificGravity: number | null;
+  absorptionPct: number | null;
+  currentMoisturePct: number | null;
 }
 
 export type DotComplianceStatus = "current" | "expiring_soon" | "expired" | "unknown";
@@ -671,4 +713,62 @@ export interface TenantSettingsViewModel {
 
   // Status
   status: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Extra config view-model (surcharges, fees, services)               */
+/* ------------------------------------------------------------------ */
+
+/** Extra catalog row for the /extras configuration page. */
+export interface ExtraConfigViewModel {
+  id: string;
+  code: string;
+  name: string;
+  externalId: string;
+  extraType: ExtraType;
+  extraTypeLabel: string;
+  status: "active" | "inactive";
+  statusTone: UiTone;
+  calcMethod: ExtraCalcMethod;
+  calcMethodLabel: string;
+  calcRate: number;
+  calcRateLabel: string;
+  calcThreshold: number | null;
+  calcThresholdLabel: string | null;
+  trigger: ExtraTrigger;
+  triggerLabel: string;
+  appliesOnDays: number[] | null;
+  appliesScheduleLabel: string | null;
+  appliesAfterHour: number | null;
+  appliesBeforeHour: number | null;
+  waivable: boolean;
+  sortOrder: number;
+  lastUpdateLabel: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Additive config view-model (mix modifiers)                         */
+/* ------------------------------------------------------------------ */
+
+/** Additive catalog row for the /additives configuration page. */
+export interface AdditiveConfigViewModel {
+  id: string;
+  code: string;
+  name: string;
+  externalId: string;
+  status: "active" | "inactive";
+  statusTone: UiTone;
+  defaultMaterialId: string | null;
+  defaultMaterialName: string | null;
+  defaultDosage: string | null;
+  unitOfMeasure: string;
+  pricePerUnit: number;
+  priceLabel: string;
+  compatibleMixIds: string[] | null;
+  compatibleMixCount: number;
+  affectsDrumTime: boolean;
+  drumTimeAdjustMin: number | null;
+  drumTimeLabel: string | null;
+  sortOrder: number;
+  lastUpdateLabel: string;
 }
