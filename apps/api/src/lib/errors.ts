@@ -8,10 +8,15 @@ export function throwNotFound(entity: string, id: string): never {
 }
 
 export function handleUniqueConstraint(err: unknown, message: string): never {
-  if (err instanceof Error && err.message.includes("unique")) {
-    throw new TRPCError({ code: "CONFLICT", message });
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    const code = (err as unknown as Record<string, unknown>).code;
+    if (msg.includes("unique") || msg.includes("duplicate") || code === "23505") {
+      throw new TRPCError({ code: "CONFLICT", message });
+    }
   }
-  throw err;
+  // Never leak raw DB errors to the client
+  throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred." });
 }
 
 export function assertTenantOwnership<T extends { tenantId: string }>(

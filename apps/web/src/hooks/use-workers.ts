@@ -4,8 +4,8 @@ import { trpc } from "@/lib/trpc";
 
 const workerTypeLabels: Record<string, string> = {
   driver: "Driver",
-  mechanic: "Mechanic",
-  helper: "Helper",
+  maintenance: "Maintenance",
+  support: "Support",
   yard: "Yard",
 };
 

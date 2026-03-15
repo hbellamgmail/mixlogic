@@ -148,7 +148,7 @@ export interface Ticket {
 /*  Worker types & entity                                              */
 /* ------------------------------------------------------------------ */
 
-export type WorkerType = "driver" | "mechanic" | "helper" | "yard";
+export type WorkerType = "driver" | "maintenance" | "support" | "yard";
 export type WorkerStatus = "active" | "inactive" | "on_leave";
 export type PayRateType = "hourly" | "per_load" | "salary";
 

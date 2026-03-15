@@ -62,4 +62,12 @@ export const truckRouter = router({
         handleUniqueConstraint(err, "A truck with this number or external ID already exists.");
       }
     }),
+
+  delete: dispatcherProcedure
+    .input(z.object({ truckId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const deleted = await ctx.repositories.truck.softDelete(input.truckId, ctx.tenantId);
+      if (!deleted) throwNotFound("Truck", input.truckId);
+      return { success: true };
+    }),
 });

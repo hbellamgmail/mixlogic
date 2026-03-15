@@ -192,7 +192,7 @@ export interface PlantConfigViewModel {
   lastUpdateLabel: string;
 }
 
-export type DotComplianceStatus = "current" | "expiring_soon" | "expired";
+export type DotComplianceStatus = "current" | "expiring_soon" | "expired" | "unknown";
 
 /** Truck registry row for the /fleet configuration page. */
 export interface FleetConfigViewModel {
@@ -237,7 +237,9 @@ export interface FleetConfigViewModel {
   // Compliance
   dotInspectionExpiry: Date | null;
   dotComplianceStatus: DotComplianceStatus;
+  registrationComplianceStatus: DotComplianceStatus;
   insuranceExpiry: Date | null;
+  insuranceComplianceStatus: DotComplianceStatus;
   insuranceCarrier: string | null;
 
   // Telematics
@@ -250,6 +252,8 @@ export interface FleetConfigViewModel {
   engineHours: number | null;
   lastPreventiveMaintenanceDate: Date | null;
   nextPreventiveMaintenanceMiles: number | null;
+  pmStatus: "ok" | "due_soon" | "overdue" | "unknown";
+  pmRemainingMiles: number | null;
 
   // Financial
   hourlyOperatingCost: number | null;
@@ -561,7 +565,7 @@ export interface WorkerConfigViewModel {
   name: string;
   initials: string;
   externalId: string;
-  workerType: "driver" | "mechanic" | "helper" | "yard";
+  workerType: "driver" | "maintenance" | "support" | "yard";
   workerTypeLabel: string;
   status: "active" | "inactive" | "on_leave";
   statusTone: UiTone;

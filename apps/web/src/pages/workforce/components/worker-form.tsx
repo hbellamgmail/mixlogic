@@ -8,8 +8,8 @@ import { DialogFooter } from "@/components/ui/dialog";
 
 const workerTypeOptions = [
   { value: "driver", label: "Driver" },
-  { value: "mechanic", label: "Mechanic" },
-  { value: "helper", label: "Helper" },
+  { value: "maintenance", label: "Maintenance" },
+  { value: "support", label: "Support" },
   { value: "yard", label: "Yard" },
 ];
 
@@ -117,7 +117,8 @@ export function WorkerForm({ worker, plants, onSubmit, onCancel }: WorkerFormPro
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
+      <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
       {/* Identity */}
       <div className="space-y-3">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>
@@ -329,6 +330,7 @@ export function WorkerForm({ worker, plants, onSubmit, onCancel }: WorkerFormPro
           <Label htmlFor="worker-certs">Certifications (comma-separated)</Label>
           <Input id="worker-certs" placeholder="e.g. CDL-A, hazmat, ACI, welding" {...register("certificationsText")} />
         </div>
+      </div>
       </div>
 
       <DialogFooter>

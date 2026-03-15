@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const workerTypeSchema = z.enum(["driver", "mechanic", "helper", "yard"]);
+export const workerTypeSchema = z.enum(["driver", "maintenance", "support", "yard"]);
 
 export const workerStatusSchema = z.enum(["active", "inactive", "on_leave"]);
 

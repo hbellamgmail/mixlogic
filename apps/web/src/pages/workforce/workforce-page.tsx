@@ -1,12 +1,18 @@
 import type { WorkerConfigViewModel, WorkerCreateInput } from "@dcop/types";
 import { useState } from "react";
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -26,7 +32,7 @@ import {
 import { useWorkers } from "@/hooks/use-workers";
 import { WorkerForm } from "./components/worker-form";
 
-type WorkerTypeFilter = "all" | "driver" | "mechanic" | "helper" | "yard";
+type WorkerTypeFilter = "all" | "driver" | "maintenance" | "support" | "yard";
 
 const statusBadgeVariant = {
   active: "success",
@@ -36,8 +42,8 @@ const statusBadgeVariant = {
 
 const typeBadgeVariant = {
   driver: "info",
-  mechanic: "secondary",
-  helper: "secondary",
+  maintenance: "secondary",
+  support: "secondary",
   yard: "secondary",
 } as const;
 
@@ -139,7 +145,7 @@ export function WorkforcePage() {
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Workforce</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Manage drivers, mechanics, helpers, and yard workers.
+              Manage drivers, maintenance, support, and yard workers.
             </p>
           </div>
           <Button onClick={() => setAddOpen(true)}>
@@ -170,7 +176,7 @@ export function WorkforcePage() {
 
         {/* Type filter */}
         <div className="flex gap-2">
-          {(["all", "driver", "mechanic", "helper", "yard"] as const).map((t) => (
+          {(["all", "driver", "maintenance", "support", "yard"] as const).map((t) => (
             <Button
               key={t}
               variant={typeFilter === t ? "default" : "outline"}
@@ -239,6 +245,8 @@ export function WorkforcePage() {
                         <span className={w.hosWarning ? "font-medium text-destructive" : "text-muted-foreground"}>
                           {w.hoursUsedToday.toFixed(1)} / {w.hoursDailyLimit}
                         </span>
+                      ) : w.workerType === "driver" && w.hoursDailyLimit != null ? (
+                        <span className="text-muted-foreground">— / {w.hoursDailyLimit}</span>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
@@ -247,14 +255,23 @@ export function WorkforcePage() {
                       <Badge variant={statusBadgeVariant[w.status]}>{capitalize(w.status)}</Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex gap-1">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingWorker(w)}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => setDeletingWorker(w)}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => setEditingWorker(w)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingWorker(w)}>
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -269,7 +286,7 @@ export function WorkforcePage() {
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Add Worker</DialogTitle>
-            <DialogDescription>Add a new driver, mechanic, helper, or yard worker.</DialogDescription>
+            <DialogDescription>Add a new driver, maintenance, support, or yard worker.</DialogDescription>
           </DialogHeader>
           <WorkerForm
             plants={plants}

@@ -151,11 +151,18 @@ export function createWorkerConfigRepository(clients: DatabaseClients): WorkerCo
     async update(workerId, tenantId, data) {
       const db = requireDatabase(clients);
       const updateData = { ...data, updatedAt: new Date() };
-      // Re-derive initials if name changed
+      // Re-derive initials if either name changed — fetch existing to get the other name
       if (data.firstName !== undefined || data.lastName !== undefined) {
-        const fn = data.firstName ?? "";
-        const ln = data.lastName ?? "";
-        if (fn && ln) (updateData as Record<string, unknown>).initials = deriveInitials(fn, ln);
+        const [existing] = await db
+          .select({ firstName: workers.firstName, lastName: workers.lastName })
+          .from(workers)
+          .where(and(eq(workers.id, workerId), eq(workers.tenantId, tenantId), isNull(workers.deletedAt)))
+          .limit(1);
+        if (existing) {
+          const fn = data.firstName ?? existing.firstName;
+          const ln = data.lastName ?? existing.lastName;
+          (updateData as Record<string, unknown>).initials = deriveInitials(fn, ln);
+        }
       }
       const [row] = await db
         .update(workers)

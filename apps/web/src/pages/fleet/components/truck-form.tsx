@@ -1,10 +1,11 @@
-import type { FleetConfigViewModel, PlantConfigViewModel, TruckCreateInput } from "@dcop/types";
+import type { FleetConfigViewModel, TruckCreateInput } from "@dcop/types";
 import { useForm, Controller } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DialogFooter } from "@/components/ui/dialog";
+import { emptyToNull, nanToNull } from "@/lib/form-utils";
 
 const statusOptions = [
   { value: "at_plant", label: "At Plant" },
@@ -61,6 +62,7 @@ type TruckFormValues = Omit<
   TruckCreateInput,
   "registrationExpiry" | "dotInspectionExpiry" | "insuranceExpiry" | "lastPreventiveMaintenanceDate"
 > & {
+  driverId?: string | null;
   registrationExpiry?: string;
   dotInspectionExpiry?: string;
   insuranceExpiry?: string;
@@ -75,12 +77,13 @@ function toDateOrUndefined(value: string | undefined): Date | undefined {
 
 interface TruckFormProps {
   truck?: FleetConfigViewModel;
-  plants: PlantConfigViewModel[];
+  plants: { id: string; name: string }[];
+  drivers?: { id: string; name: string }[];
   onSubmit: (values: TruckCreateInput) => Promise<void> | void;
   onCancel: () => void;
 }
 
-export function TruckForm({ truck, plants, onSubmit, onCancel }: TruckFormProps) {
+export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: TruckFormProps) {
   const {
     register,
     handleSubmit,
@@ -103,6 +106,7 @@ export function TruckForm({ truck, plants, onSubmit, onCancel }: TruckFormProps)
       transmissionType: truck?.transmissionType ?? undefined,
       fuelType: truck?.fuelType ?? undefined,
       homePlantId: truck?.homePlantId ?? plants[0]?.id ?? "",
+      driverId: truck?.driverId ?? null,
       assignmentType: truck?.assignmentType ?? "dedicated",
       currentPlantId: truck?.currentPlantId ?? undefined,
       ownershipType: truck?.ownershipType ?? "owned",
@@ -128,6 +132,23 @@ export function TruckForm({ truck, plants, onSubmit, onCancel }: TruckFormProps)
     const { registrationExpiry, dotInspectionExpiry, insuranceExpiry, lastPreventiveMaintenanceDate, ...rest } = values;
     await onSubmit({
       ...rest,
+      vin: emptyToNull(rest.vin),
+      licensePlate: emptyToNull(rest.licensePlate),
+      licensePlateState: emptyToNull(rest.licensePlateState),
+      chassisMake: emptyToNull(rest.chassisMake),
+      chassisModel: emptyToNull(rest.chassisModel),
+      gpsDeviceId: emptyToNull(rest.gpsDeviceId),
+      gpsProvider: emptyToNull(rest.gpsProvider),
+      eldDeviceId: emptyToNull(rest.eldDeviceId),
+      insuranceCarrier: emptyToNull(rest.insuranceCarrier),
+      chassisYear: nanToNull(rest.chassisYear),
+      axleCount: nanToNull(rest.axleCount),
+      gvwrLbs: nanToNull(rest.gvwrLbs),
+      tareLbs: nanToNull(rest.tareLbs),
+      odometer: nanToNull(rest.odometer),
+      engineHours: nanToNull(rest.engineHours),
+      nextPreventiveMaintenanceMiles: nanToNull(rest.nextPreventiveMaintenanceMiles),
+      hourlyOperatingCost: nanToNull(rest.hourlyOperatingCost),
       registrationExpiry: toDateOrUndefined(registrationExpiry),
       dotInspectionExpiry: toDateOrUndefined(dotInspectionExpiry),
       insuranceExpiry: toDateOrUndefined(insuranceExpiry),
@@ -136,7 +157,8 @@ export function TruckForm({ truck, plants, onSubmit, onCancel }: TruckFormProps)
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
+      <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
       {/* Identity */}
       <div className="space-y-3">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>
@@ -282,7 +304,7 @@ export function TruckForm({ truck, plants, onSubmit, onCancel }: TruckFormProps)
       {/* Assignment */}
       <div className="space-y-3">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Assignment</h3>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="truck-home-plant">Home Plant *</Label>
             <Controller
@@ -304,6 +326,28 @@ export function TruckForm({ truck, plants, onSubmit, onCancel }: TruckFormProps)
             />
             {errors.homePlantId && <p className="text-sm text-destructive">{errors.homePlantId.message}</p>}
           </div>
+          <div className="space-y-2">
+            <Label htmlFor="truck-driver">Driver</Label>
+            <Controller
+              name="driverId"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value ?? "__none"} onValueChange={(v) => field.onChange(v === "__none" ? null : v)}>
+                  <SelectTrigger id="truck-driver">
+                    <SelectValue placeholder="Unassigned" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none">Unassigned</SelectItem>
+                    {drivers.map((d) => (
+                      <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="truck-assignment">Assignment</Label>
             <Controller
@@ -433,6 +477,7 @@ export function TruckForm({ truck, plants, onSubmit, onCancel }: TruckFormProps)
           <Label htmlFor="truck-hourly-cost">Hourly Operating Cost ($)</Label>
           <Input id="truck-hourly-cost" type="number" min={0} step="any" {...register("hourlyOperatingCost", { valueAsNumber: true })} />
         </div>
+      </div>
       </div>
 
       <DialogFooter>

@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { DialogFooter } from "@/components/ui/dialog";
+import { emptyToNull, nanToNull } from "@/lib/form-utils";
 
 const statusOptions = [
   { value: "online", label: "Online" },
@@ -86,8 +87,6 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
   const batchPanelEnabled = watch("batchPanelEnabled");
 
   function handleFormSubmit(values: PlantCreateInput) {
-    const emptyToNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
-    const nanToNull = (v: number | null | undefined) => (v != null && !Number.isNaN(v) ? v : null);
     const addr = values.address;
     const hasAddress = addr && (addr.street || addr.city || addr.state || addr.zip);
     onSubmit({
@@ -105,7 +104,8 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
+      <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
       {/* Identity */}
       <div className="space-y-3">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>
@@ -320,6 +320,7 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
 
       {/* Hidden areaId */}
       <input type="hidden" {...register("areaId")} />
+      </div>
 
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>Cancel</Button>
