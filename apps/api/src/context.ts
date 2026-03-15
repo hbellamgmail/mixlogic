@@ -1,10 +1,16 @@
 import {
+  createAreaRepository,
   createDispatcherRepository,
+  createFleetConfigRepository,
   createMembershipRepository,
+  createPlantConfigRepository,
   createTenantRepository,
   createUserRepository,
+  type AreaRepository,
   type DatabaseClients,
   type DispatcherRepository,
+  type FleetConfigRepository,
+  type PlantConfigRepository,
   type TenantMembershipRepository,
   type TenantRepository,
   type UserRepository,
@@ -21,10 +27,13 @@ export interface Context {
   membership: TenantMembership | null;
   clients: DatabaseClients;
   repositories: {
+    area: AreaRepository;
     dispatcher: DispatcherRepository;
+    fleetConfig: FleetConfigRepository;
+    membership: TenantMembershipRepository;
+    plantConfig: PlantConfigRepository;
     tenant: TenantRepository;
     user: UserRepository;
-    membership: TenantMembershipRepository;
   };
   state: ApiRuntimeState;
 }
@@ -38,10 +47,13 @@ export async function createContext(args: {
   const tenantId = args.request.headers.get("x-tenant-id") ?? args.state.defaultTenantId;
 
   const repositories = {
+    area: createAreaRepository(args.clients),
     dispatcher: createDispatcherRepository(args.clients),
+    fleetConfig: createFleetConfigRepository(args.clients),
+    membership: createMembershipRepository(args.clients),
+    plantConfig: createPlantConfigRepository(args.clients),
     tenant: createTenantRepository(args.clients),
     user: createUserRepository(args.clients),
-    membership: createMembershipRepository(args.clients),
   };
 
   // Dev-mode mock auth: resolve user from x-dev-user-email header

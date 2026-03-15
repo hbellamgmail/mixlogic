@@ -16,7 +16,6 @@ import type {
   LaneViewModel,
   MetricCardViewModel,
   PlantCapacityViewModel,
-  PlantConfigViewModel,
   PlantCoverageViewModel,
   PlantDashboardViewModel,
   PlantMiniViewModel,
@@ -130,42 +129,6 @@ export const mockPlants: PlantViewModel[] = [
   { id: "plant-1", name: "North Yard", status: "online", tone: "warning", throughputLabel: "92 yd/hr", queueLabel: "6 trucks", note: "One batch lane is offline. Avoid sending low-priority work here." },
   { id: "plant-2", name: "River Batch", status: "online", tone: "success", throughputLabel: "126 yd/hr", queueLabel: "3 trucks", note: "Best overflow option for standard-set jobs." },
   { id: "plant-3", name: "South Gate", status: "online", tone: "info", throughputLabel: "104 yd/hr", queueLabel: "2 trucks", note: "Stable for specialty work as long as queue time stays contained." },
-];
-
-export const mockPlantsConfig: PlantConfigViewModel[] = [
-  {
-    id: "plant-1",
-    name: "North Yard",
-    externalId: "NY-001",
-    status: "online",
-    statusTone: "success",
-    lat: 41.8827,
-    lng: -87.6412,
-    locationLabel: "41.8827, -87.6412",
-    lastUpdateLabel: "2 min ago",
-  },
-  {
-    id: "plant-2",
-    name: "River Batch",
-    externalId: "RB-002",
-    status: "online",
-    statusTone: "success",
-    lat: 41.8654,
-    lng: -87.6531,
-    locationLabel: "41.8654, -87.6531",
-    lastUpdateLabel: "5 min ago",
-  },
-  {
-    id: "plant-3",
-    name: "South Gate",
-    externalId: "SG-003",
-    status: "maintenance",
-    statusTone: "warning",
-    lat: 41.8312,
-    lng: -87.6287,
-    locationLabel: "41.8312, -87.6287",
-    lastUpdateLabel: "12 min ago",
-  },
 ];
 
 export const mockFleet: TruckViewModel[] = [

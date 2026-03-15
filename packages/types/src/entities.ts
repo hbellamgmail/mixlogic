@@ -7,6 +7,22 @@ export type TruckStatus =
   | "idle"
   | "down";
 
+export type TruckType =
+  | "rear_discharge"
+  | "front_discharge"
+  | "volumetric"
+  | "mini_batch"
+  | "pump"
+  | "dump";
+
+export type TransmissionType = "manual" | "automatic" | "amt";
+
+export type FuelType = "diesel" | "natural_gas" | "electric" | "hybrid";
+
+export type TruckAssignmentType = "dedicated" | "float" | "leased";
+
+export type TruckOwnershipType = "owned" | "leased" | "rented" | "owner_operator";
+
 export type TicketStatus =
   | "scheduled"
   | "batching"
@@ -26,10 +42,14 @@ export type DecisionSource =
   | "imported";
 
 export interface Truck {
+  // A. Identity
   id: string;
   tenantId: string;
   externalId: string;
   name: string;
+  truckNumber: string;
+
+  // B. Real-time operational (updated by dispatcher/worker, not config)
   lat: number;
   lng: number;
   speed: number;
@@ -38,11 +58,56 @@ export interface Truck {
   currentTicketId: string | null;
   drumLoadedYd: number;
   drumTimeMin: number;
-  driverId: string;
+  driverId: string | null;
   driverHoursRemaining: number;
-  homePlantId: string;
   lastGpsUpdate: Date;
   lastDispatchUpdate: Date;
+
+  // C. Vehicle Identity & Registration (config)
+  vin: string | null;
+  licensePlate: string | null;
+  licensePlateState: string | null;
+  registrationExpiry: Date | null;
+
+  // D. Chassis & Drum Specs (config)
+  truckType: TruckType;
+  chassisMake: string | null;
+  chassisModel: string | null;
+  chassisYear: number | null;
+  drumCapacityYd: number;
+  axleCount: number | null;
+  gvwrLbs: number | null;
+  tareLbs: number | null;
+  transmissionType: TransmissionType | null;
+  fuelType: FuelType | null;
+
+  // E. Assignment (config)
+  homePlantId: string;
+  assignmentType: TruckAssignmentType;
+  currentPlantId: string | null;
+  ownershipType: TruckOwnershipType;
+
+  // F. Telematics (config)
+  gpsDeviceId: string | null;
+  gpsProvider: string | null;
+  eldDeviceId: string | null;
+
+  // G. Maintenance & Compliance (config)
+  dotInspectionExpiry: Date | null;
+  insuranceExpiry: Date | null;
+  insuranceCarrier: string | null;
+  lastPreventiveMaintenanceDate: Date | null;
+  nextPreventiveMaintenanceMiles: number | null;
+  odometer: number | null;
+  engineHours: number | null;
+
+  // H. Financial (config)
+  hourlyOperatingCost: number | null;
+
+  // I. Lifecycle
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
 }
 
 export interface Ticket {
@@ -79,6 +144,21 @@ export interface Ticket {
   predictedRoundTrip: number | null;
 }
 
+export type AreaStatus = "active" | "inactive";
+
+export interface Area {
+  id: string;
+  tenantId: string;
+  name: string;
+  externalId: string;
+  status: AreaStatus;
+  description: string | null;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
 export interface Plant {
   id: string;
   tenantId: string;
@@ -94,6 +174,28 @@ export interface Plant {
   avgBatchCycleMin: number;
   trucksOnYard: number;
   lastUpdate: Date;
+
+  // Configuration fields
+  areaId: string;
+  address: Address | null;
+  phone: string | null;
+  operatingHoursStart: string | null;
+  operatingHoursEnd: string | null;
+  batchLaneCount: number;
+  maxDailyCapacityYd: number | null;
+  timezone: string | null;
+  plantManagerUserId: string | null;
+
+  // Batch panel connectivity
+  batchPanelIp: string | null;
+  batchPanelPort: number | null;
+  batchPanelProtocol: "tcp" | "modbus" | "api" | null;
+  batchPanelVendor: string | null;
+  batchPanelEnabled: boolean;
+
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
 }
 
 export interface Customer {

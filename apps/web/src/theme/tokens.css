@@ -26,6 +26,8 @@
   --danger-foreground: 0 0% 100%;
   --info: 214 60% 50%;
   --info-foreground: 0 0% 100%;
+  --destructive: 0 68% 50%;
+  --destructive-foreground: 0 0% 100%;
 
   --border: 240 5.9% 90%;
   --input: 240 5.9% 90%;
@@ -69,6 +71,8 @@
   --danger-foreground: 0 0% 100%;
   --info: 214 65% 58%;
   --info-foreground: 0 0% 100%;
+  --destructive: 0 72% 58%;
+  --destructive-foreground: 0 0% 100%;
 
   --border: 240 3.7% 15.9%;
   --input: 240 3.7% 15.9%;

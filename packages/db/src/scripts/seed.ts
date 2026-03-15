@@ -3,7 +3,7 @@ import "dotenv/config";
 import { createDemoDispatchScenario, defaultRulesEngine } from "@dcop/copilot";
 
 import { closeDatabaseClients, createDatabaseClients, requireDatabase, type DatabaseClients } from "../client";
-import { copilotSuggestions, plants, tenantMemberships, tenants, tickets, trucks, users } from "../schema";
+import { areas, copilotSuggestions, plants, tenantMemberships, tenants, tickets, trucks, users } from "../schema";
 
 const DEMO_TENANT_TIMEZONE = "America/Chicago";
 
@@ -16,6 +16,7 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
   await db.delete(tickets);
   await db.delete(trucks);
   await db.delete(plants);
+  await db.delete(areas);
   await db.delete(tenantMemberships);
   await db.delete(users);
   await db.delete(tenants);
@@ -119,12 +120,23 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
   ];
   await db.insert(tenantMemberships).values(demoMemberships);
 
+  await db.insert(areas).values({
+    id: "area-demo",
+    tenantId: scenario.tenantId,
+    name: "Chicago Metro",
+    externalId: "AREA-CHI",
+    status: "active",
+    description: "Greater Chicago metropolitan dispatch area",
+    sortOrder: 0,
+  });
+
   await db.insert(plants).values(
     scenario.plants.map((plant) => ({
       id: plant.id,
       tenantId: plant.tenantId,
       externalId: plant.externalId,
       name: plant.name,
+      areaId: plant.areaId,
       lat: plant.lat,
       lng: plant.lng,
       status: plant.status,
@@ -135,6 +147,19 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
       avgBatchCycleMin: plant.avgBatchCycleMin,
       trucksOnYard: plant.trucksOnYard,
       lastUpdate: plant.lastUpdate,
+      address: plant.address,
+      phone: plant.phone,
+      operatingHoursStart: plant.operatingHoursStart,
+      operatingHoursEnd: plant.operatingHoursEnd,
+      batchLaneCount: plant.batchLaneCount,
+      maxDailyCapacityYd: plant.maxDailyCapacityYd,
+      timezone: plant.timezone,
+      plantManagerUserId: plant.plantManagerUserId,
+      batchPanelIp: plant.batchPanelIp,
+      batchPanelPort: plant.batchPanelPort,
+      batchPanelProtocol: plant.batchPanelProtocol,
+      batchPanelVendor: plant.batchPanelVendor,
+      batchPanelEnabled: plant.batchPanelEnabled,
     })),
   );
 

@@ -5,3 +5,5 @@ export * from "./view-models";
 export * from "./tenant-schemas";
 export * from "./user-schemas";
 export * from "./plant-schemas";
+export * from "./truck-schemas";
+export * from "./area-schemas";

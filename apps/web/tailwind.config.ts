@@ -63,6 +63,10 @@ export default {
           DEFAULT: semanticColor("--info"),
           foreground: semanticColor("--info-foreground"),
         },
+        destructive: {
+          DEFAULT: semanticColor("--destructive"),
+          foreground: semanticColor("--destructive-foreground"),
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

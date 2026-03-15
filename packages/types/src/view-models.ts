@@ -1,5 +1,8 @@
 import type { CopilotSuggestion } from "./copilot";
-import type { Address, FeatureFlags, OperationalDefaults, Plant, Ticket, TruckStatus } from "./entities";
+import type {
+  Address, AreaStatus, FeatureFlags, FuelType, OperationalDefaults, Plant, Ticket,
+  TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
+} from "./entities";
 
 export type UiTone = "neutral" | "info" | "success" | "warning" | "danger";
 
@@ -142,16 +145,121 @@ export interface PlantMiniViewModel {
   cementPct: number;
 }
 
+/** Area group header for the /plants configuration page. */
+export interface AreaConfigViewModel {
+  id: string;
+  name: string;
+  externalId: string;
+  status: AreaStatus;
+  statusTone: UiTone;
+  description: string | null;
+  sortOrder: number;
+  plantCount: number;
+}
+
 /** Plant registry row for the /plants configuration page. */
 export interface PlantConfigViewModel {
   id: string;
   name: string;
   externalId: string;
+  areaId: string;
+  areaName: string;
   status: Plant["status"];
   statusTone: UiTone;
   lat: number;
   lng: number;
   locationLabel: string;
+  addressLabel: string | null;
+  address: Address | null;
+  phone: string | null;
+  operatingHoursStart: string | null;
+  operatingHoursEnd: string | null;
+  operatingHoursLabel: string | null;
+  batchLaneCount: number;
+  maxDailyCapacityYd: number | null;
+  timezone: string | null;
+  plantManagerName: string | null;
+  plantManagerUserId: string | null;
+
+  // Batch panel
+  batchPanelIp: string | null;
+  batchPanelPort: number | null;
+  batchPanelProtocol: "tcp" | "modbus" | "api" | null;
+  batchPanelVendor: string | null;
+  batchPanelEnabled: boolean;
+  batchPanelLabel: string | null;
+
+  lastUpdateLabel: string;
+}
+
+export type DotComplianceStatus = "current" | "expiring_soon" | "expired";
+
+/** Truck registry row for the /fleet configuration page. */
+export interface FleetConfigViewModel {
+  id: string;
+  truckNumber: string;
+  name: string;
+  externalId: string;
+
+  // Type & specs
+  truckType: TruckType;
+  truckTypeLabel: string;
+  drumCapacityYd: number;
+  chassisLabel: string | null;
+  axleCount: number | null;
+  gvwrLbs: number | null;
+  tareLbs: number | null;
+  transmissionType: TransmissionType | null;
+  fuelType: FuelType | null;
+
+  // Status
+  status: TruckStatus;
+  statusTone: UiTone;
+
+  // Assignment
+  homePlantId: string;
+  homePlantName: string;
+  currentPlantId: string | null;
+  currentPlantName: string | null;
+  assignmentType: TruckAssignmentType;
+  ownershipType: TruckOwnershipType;
+
+  // Driver (current assignment — managed by dispatcher)
+  driverId: string | null;
+  driverName: string | null;
+
+  // Registration
+  vin: string | null;
+  licensePlate: string | null;
+  licensePlateState: string | null;
+  registrationExpiry: Date | null;
+
+  // Compliance
+  dotInspectionExpiry: Date | null;
+  dotComplianceStatus: DotComplianceStatus;
+  insuranceExpiry: Date | null;
+  insuranceCarrier: string | null;
+
+  // Telematics
+  gpsDeviceId: string | null;
+  gpsProvider: string | null;
+  eldDeviceId: string | null;
+
+  // Maintenance
+  odometer: number | null;
+  engineHours: number | null;
+  lastPreventiveMaintenanceDate: Date | null;
+  nextPreventiveMaintenanceMiles: number | null;
+
+  // Financial
+  hourlyOperatingCost: number | null;
+
+  // Chassis detail (for edit form)
+  chassisMake: string | null;
+  chassisModel: string | null;
+  chassisYear: number | null;
+
+  // Meta
   lastUpdateLabel: string;
 }
 

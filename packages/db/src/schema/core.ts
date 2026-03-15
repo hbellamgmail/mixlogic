@@ -139,13 +139,46 @@ export const tenants = pgTable(
   }),
 );
 
+/* ------------------------------------------------------------------ */
+/*  Areas                                                              */
+/* ------------------------------------------------------------------ */
+
+export const areas = pgTable(
+  "areas",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    name: text("name").notNull(),
+    externalId: text("external_id").notNull(),
+    status: text("status").notNull().default("active"),
+    description: text("description"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("areas_tenant_idx").on(table.tenantId),
+    tenantSortIdx: index("areas_tenant_sort_idx").on(table.tenantId, table.sortOrder),
+    tenantExternalIdx: uniqueIndex("areas_tenant_external_idx").on(table.tenantId, table.externalId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Trucks                                                             */
+/* ------------------------------------------------------------------ */
+
 export const trucks = pgTable(
   "trucks",
   {
+    // A. Identity
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
     externalId: text("external_id").notNull(),
     name: text("name").notNull(),
+    truckNumber: text("truck_number").notNull().default(""),
+
+    // B. Real-time operational (updated by dispatcher/worker)
     lat: doublePrecision("lat").notNull(),
     lng: doublePrecision("lng").notNull(),
     speed: doublePrecision("speed").notNull(),
@@ -154,14 +187,63 @@ export const trucks = pgTable(
     currentTicketId: text("current_ticket_id"),
     drumLoadedYd: doublePrecision("drum_loaded_yd").notNull(),
     drumTimeMin: doublePrecision("drum_time_min").notNull(),
-    driverId: text("driver_id").notNull(),
+    driverId: text("driver_id"),
     driverHoursRemaining: doublePrecision("driver_hours_remaining").notNull(),
-    homePlantId: text("home_plant_id").notNull(),
     lastGpsUpdate: timestamp("last_gps_update", { withTimezone: true, mode: "date" }).notNull(),
     lastDispatchUpdate: timestamp("last_dispatch_update", { withTimezone: true, mode: "date" }).notNull(),
+
+    // C. Vehicle Identity & Registration (config)
+    vin: text("vin"),
+    licensePlate: text("license_plate"),
+    licensePlateState: text("license_plate_state"),
+    registrationExpiry: timestamp("registration_expiry", { withTimezone: true, mode: "date" }),
+
+    // D. Chassis & Drum Specs (config)
+    truckType: text("truck_type").notNull().default("rear_discharge"),
+    chassisMake: text("chassis_make"),
+    chassisModel: text("chassis_model"),
+    chassisYear: integer("chassis_year"),
+    drumCapacityYd: doublePrecision("drum_capacity_yd").notNull().default(10),
+    axleCount: integer("axle_count"),
+    gvwrLbs: integer("gvwr_lbs"),
+    tareLbs: integer("tare_lbs"),
+    transmissionType: text("transmission_type"),
+    fuelType: text("fuel_type"),
+
+    // E. Assignment (config)
+    homePlantId: text("home_plant_id").notNull(),
+    assignmentType: text("assignment_type").notNull().default("dedicated"),
+    currentPlantId: text("current_plant_id"),
+    ownershipType: text("ownership_type").notNull().default("owned"),
+
+    // F. Telematics (config)
+    gpsDeviceId: text("gps_device_id"),
+    gpsProvider: text("gps_provider"),
+    eldDeviceId: text("eld_device_id"),
+
+    // G. Maintenance & Compliance (config)
+    dotInspectionExpiry: timestamp("dot_inspection_expiry", { withTimezone: true, mode: "date" }),
+    insuranceExpiry: timestamp("insurance_expiry", { withTimezone: true, mode: "date" }),
+    insuranceCarrier: text("insurance_carrier"),
+    lastPreventiveMaintenanceDate: timestamp("last_preventive_maintenance_date", { withTimezone: true, mode: "date" }),
+    nextPreventiveMaintenanceMiles: integer("next_preventive_maintenance_miles"),
+    odometer: integer("odometer"),
+    engineHours: doublePrecision("engine_hours"),
+
+    // H. Financial (config)
+    hourlyOperatingCost: doublePrecision("hourly_operating_cost"),
+
+    // I. Lifecycle
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
   },
   (table) => ({
     tenantIdx: index("trucks_tenant_idx").on(table.tenantId),
+    truckNumberIdx: uniqueIndex("trucks_tenant_truck_number_idx").on(table.tenantId, table.truckNumber),
+    tenantExternalIdx: uniqueIndex("trucks_tenant_external_idx").on(table.tenantId, table.externalId),
+    homePlantIdx: index("trucks_home_plant_idx").on(table.homePlantId),
+    statusIdx: index("trucks_status_idx").on(table.tenantId, table.status),
   }),
 );
 
@@ -182,9 +264,34 @@ export const plants = pgTable(
     avgBatchCycleMin: doublePrecision("avg_batch_cycle_min").notNull(),
     trucksOnYard: integer("trucks_on_yard").notNull(),
     lastUpdate: timestamp("last_update", { withTimezone: true, mode: "date" }).notNull(),
+
+    // Configuration fields
+    areaId: text("area_id").notNull(),
+    address: jsonb("address").$type<Address | null>(),
+    phone: text("phone"),
+    operatingHoursStart: text("operating_hours_start"),
+    operatingHoursEnd: text("operating_hours_end"),
+    batchLaneCount: integer("batch_lane_count").notNull().default(1),
+    maxDailyCapacityYd: doublePrecision("max_daily_capacity_yd"),
+    timezone: text("timezone"),
+    plantManagerUserId: text("plant_manager_user_id"),
+
+    // Batch panel connectivity
+    batchPanelIp: text("batch_panel_ip"),
+    batchPanelPort: integer("batch_panel_port"),
+    batchPanelProtocol: text("batch_panel_protocol"),
+    batchPanelVendor: text("batch_panel_vendor"),
+    batchPanelEnabled: boolean("batch_panel_enabled").notNull().default(false),
+
+    // Lifecycle
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
   },
   (table) => ({
     tenantIdx: index("plants_tenant_idx").on(table.tenantId),
+    areaIdx: index("plants_area_idx").on(table.areaId),
+    tenantAreaIdx: index("plants_tenant_area_idx").on(table.tenantId, table.areaId),
   }),
 );
 
