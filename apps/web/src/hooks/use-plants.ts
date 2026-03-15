@@ -95,13 +95,6 @@ export function usePlants() {
   const updatePlantMut = trpc.plantConfig.update.useMutation({
     onSuccess: () => utils.plantConfig.list.invalidate(),
   });
-  const deletePlantMut = trpc.plantConfig.delete.useMutation({
-    onSuccess: () => {
-      utils.plantConfig.list.invalidate();
-      utils.area.list.invalidate();
-    },
-  });
-
   // Build area lookup
   const areaLookup = new Map<string, Area>();
   for (const area of areasQuery.data ?? []) {
@@ -119,6 +112,5 @@ export function usePlants() {
     addPlant: (input: PlantCreateInput) => createPlant.mutateAsync(input),
     updatePlant: (plantId: string, input: PlantUpdateInput) =>
       updatePlantMut.mutateAsync({ plantId, ...input }),
-    deletePlant: (plantId: string) => deletePlantMut.mutateAsync({ plantId }),
   };
 }

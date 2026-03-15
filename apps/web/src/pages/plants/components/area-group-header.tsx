@@ -1,5 +1,5 @@
 import type { AreaConfigViewModel } from "@dcop/types";
-import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Pencil, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -18,11 +18,10 @@ interface AreaGroupHeaderProps {
   area: AreaConfigViewModel;
   isOpen: boolean;
   onEdit: () => void;
-  onDelete: () => void;
   onAddPlant: () => void;
 }
 
-export function AreaGroupHeader({ area, isOpen, onEdit, onDelete, onAddPlant }: AreaGroupHeaderProps) {
+export function AreaGroupHeader({ area, isOpen, onEdit, onAddPlant }: AreaGroupHeaderProps) {
   return (
     <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3">
       <CollapsibleTrigger asChild>
@@ -46,9 +45,6 @@ export function AreaGroupHeader({ area, isOpen, onEdit, onDelete, onAddPlant }: 
       <div className="flex items-center gap-1">
         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onEdit} title="Edit area">
           <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={onDelete} title="Delete area">
-          <Trash2 className="h-3.5 w-3.5" />
         </Button>
         <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={onAddPlant}>
           <Plus className="h-3 w-3" />

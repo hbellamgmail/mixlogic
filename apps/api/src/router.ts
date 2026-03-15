@@ -246,22 +246,7 @@ export const appRouter = t.router({
         return updated;
       }),
 
-    delete: t.procedure
-      .input(z.object({ areaId: z.string() }))
-      .mutation(async ({ ctx, input }) => {
-        const plants = await ctx.repositories.plantConfig.listByArea(input.areaId);
-        if (plants.length > 0) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: `Cannot delete area: ${plants.length} plant(s) still assigned. Reassign or remove them first.`,
-          });
-        }
-        const deleted = await ctx.repositories.area.softDelete(input.areaId);
-        if (!deleted) {
-          throw new TRPCError({ code: "NOT_FOUND", message: `Area ${input.areaId} not found.` });
-        }
-        return { success: true };
-      }),
+    // No delete — areas are referenced by plants and transitively by tickets/orders. Use status → "inactive" to decommission.
   }),
 
   plantConfig: t.router({
@@ -296,22 +281,8 @@ export const appRouter = t.router({
         return updated;
       }),
 
-    delete: t.procedure
-      .input(z.object({ plantId: z.string() }))
-      .mutation(async ({ ctx, input }) => {
-        const trucks = await ctx.repositories.fleetConfig.listByPlant(input.plantId);
-        if (trucks.length > 0) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: `Cannot delete plant: ${trucks.length} truck(s) still assigned as home plant. Reassign them first.`,
-          });
-        }
-        const deleted = await ctx.repositories.plantConfig.softDelete(input.plantId);
-        if (!deleted) {
-          throw new TRPCError({ code: "NOT_FOUND", message: `Plant ${input.plantId} not found.` });
-        }
-        return { success: true };
-      }),
+    // No delete — plants are critical reference entities (orders, tickets, history).
+    // Use status → "offline" or "archived" to decommission a plant.
   }),
 
   fleetConfig: t.router({
@@ -376,15 +347,7 @@ export const appRouter = t.router({
         }
       }),
 
-    delete: t.procedure
-      .input(z.object({ truckId: z.string() }))
-      .mutation(async ({ ctx, input }) => {
-        const deleted = await ctx.repositories.fleetConfig.softDelete(input.truckId);
-        if (!deleted) {
-          throw new TRPCError({ code: "NOT_FOUND", message: `Truck ${input.truckId} not found.` });
-        }
-        return { success: true };
-      }),
+    // No delete — trucks are referenced by tickets, GPS traces, and dispatch history. Use status to decommission.
   }),
 
   tracking: t.router({

@@ -32,10 +32,6 @@ export function useAreas() {
   const updateAreaMut = trpc.area.update.useMutation({
     onSuccess: () => utils.area.list.invalidate(),
   });
-  const deleteAreaMut = trpc.area.delete.useMutation({
-    onSuccess: () => utils.area.list.invalidate(),
-  });
-
   // Build plant count lookup from plants query
   const plantCountByArea = new Map<string, number>();
   for (const plant of plantsQuery.data ?? []) {
@@ -53,6 +49,5 @@ export function useAreas() {
     addArea: (input: AreaCreateInput) => createArea.mutateAsync(input),
     updateArea: (areaId: string, input: AreaUpdateInput) =>
       updateAreaMut.mutateAsync({ areaId, ...input }),
-    deleteArea: (areaId: string) => deleteAreaMut.mutateAsync({ areaId }),
   };
 }

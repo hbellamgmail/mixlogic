@@ -1,6 +1,6 @@
 import type { AreaConfigViewModel, AreaCreateInput, PlantConfigViewModel, PlantCreateInput } from "@dcop/types";
 import { useState } from "react";
-import { Factory, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { Factory, MapPin, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
@@ -12,7 +12,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -41,8 +40,8 @@ function capitalize(s: string) {
 }
 
 export function PlantsPage() {
-  const { areas, isLoading: areasLoading, error: areasError, addArea, updateArea, deleteArea } = useAreas();
-  const { plants, isLoading: plantsLoading, error: plantsError, addPlant, updatePlant, deletePlant } = usePlants();
+  const { areas, isLoading: areasLoading, error: areasError, addArea, updateArea } = useAreas();
+  const { plants, isLoading: plantsLoading, error: plantsError, addPlant, updatePlant } = usePlants();
 
   const isLoading = areasLoading || plantsLoading;
   const error = areasError || plantsError;
@@ -57,10 +56,6 @@ export function PlantsPage() {
   // Plant dialogs
   const [addPlantAreaId, setAddPlantAreaId] = useState<string | null>(null);
   const [editingPlant, setEditingPlant] = useState<PlantConfigViewModel | null>(null);
-
-  // Delete confirmations
-  const [deletingArea, setDeletingArea] = useState<AreaConfigViewModel | null>(null);
-  const [deletingPlant, setDeletingPlant] = useState<PlantConfigViewModel | null>(null);
 
   // Submission guard
   const [isSaving, setIsSaving] = useState(false);
@@ -97,20 +92,6 @@ export function PlantsPage() {
     }
   }
 
-  async function handleConfirmDeleteArea() {
-    if (!deletingArea) return;
-    setIsSaving(true);
-    try {
-      await deleteArea(deletingArea.id);
-      setDeletingArea(null);
-      toast.success("Area deleted.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete area.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
   /* ---- Plant handlers ---- */
   async function handleAddPlant(values: PlantCreateInput) {
     setIsSaving(true);
@@ -134,20 +115,6 @@ export function PlantsPage() {
       toast.success("Plant updated.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update plant.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function handleConfirmDeletePlant() {
-    if (!deletingPlant) return;
-    setIsSaving(true);
-    try {
-      await deletePlant(deletingPlant.id);
-      setDeletingPlant(null);
-      toast.success("Plant deleted.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete plant.");
     } finally {
       setIsSaving(false);
     }
@@ -210,8 +177,7 @@ export function PlantsPage() {
                 area={{ ...area, plantCount: areaPlants.length }}
                 isOpen={isOpen}
                 onEdit={() => setEditingArea(area)}
-                onDelete={() => setDeletingArea(area)}
-                onAddPlant={() => setAddPlantAreaId(area.id)}
+onAddPlant={() => setAddPlantAreaId(area.id)}
               />
 
               <CollapsibleContent>
@@ -259,14 +225,9 @@ export function PlantsPage() {
                               />
                             </TableCell>
                             <TableCell>
-                              <div className="flex items-center gap-1">
-                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingPlant(plant)}>
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => setDeletingPlant(plant)}>
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </div>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingPlant(plant)}>
+                                <Pencil className="h-4 w-4" />
+                              </Button>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -349,44 +310,6 @@ export function PlantsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Area confirmation */}
-      <Dialog open={!!deletingArea} onOpenChange={(open) => { if (!open) setDeletingArea(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Area</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{deletingArea?.name}</strong>?
-              {(deletingArea?.plantCount ?? 0) > 0 && (
-                <> This area has {deletingArea?.plantCount} plant(s) assigned. You must reassign or remove them first.</>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setDeletingArea(null)} disabled={isSaving}>Cancel</Button>
-            <Button type="button" variant="destructive" onClick={handleConfirmDeleteArea} disabled={isSaving}>
-              {isSaving ? "Deleting..." : "Delete Area"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Plant confirmation */}
-      <Dialog open={!!deletingPlant} onOpenChange={(open) => { if (!open) setDeletingPlant(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Plant</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{deletingPlant?.name}</strong>? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setDeletingPlant(null)} disabled={isSaving}>Cancel</Button>
-            <Button type="button" variant="destructive" onClick={handleConfirmDeletePlant} disabled={isSaving}>
-              {isSaving ? "Deleting..." : "Delete Plant"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </AppShell>
   );
 }

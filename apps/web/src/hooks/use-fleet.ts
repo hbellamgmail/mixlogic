@@ -111,10 +111,6 @@ export function useFleet() {
   const updateTruckMut = trpc.fleetConfig.update.useMutation({
     onSuccess: () => utils.fleetConfig.list.invalidate(),
   });
-  const deleteTruckMut = trpc.fleetConfig.delete.useMutation({
-    onSuccess: () => utils.fleetConfig.list.invalidate(),
-  });
-
   // Build plant lookup for homePlantName / currentPlantName
   const plantLookup = new Map<string, Plant>();
   for (const plant of plantsQuery.data ?? []) {
@@ -132,6 +128,5 @@ export function useFleet() {
     addTruck: (input: TruckCreateInput) => createTruck.mutateAsync(input),
     updateTruck: (truckId: string, input: TruckUpdateInput) =>
       updateTruckMut.mutateAsync({ truckId, ...input }),
-    deleteTruck: (truckId: string) => deleteTruckMut.mutateAsync({ truckId }),
   };
 }

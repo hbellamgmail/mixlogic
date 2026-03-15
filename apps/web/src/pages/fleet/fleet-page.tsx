@@ -1,6 +1,6 @@
 import type { FleetConfigViewModel, TruckCreateInput } from "@dcop/types";
 import { useState } from "react";
-import { Pencil, Plus, Trash2, Truck } from "lucide-react";
+import { Pencil, Plus, Truck } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
@@ -11,7 +11,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -54,7 +53,7 @@ function capitalize(s: string) {
 }
 
 export function FleetPage() {
-  const { trucks, isLoading: fleetLoading, error: fleetError, addTruck, updateTruck, deleteTruck } = useFleet();
+  const { trucks, isLoading: fleetLoading, error: fleetError, addTruck, updateTruck } = useFleet();
   const { plants, isLoading: plantsLoading, error: plantsError } = usePlants();
 
   const isLoading = fleetLoading || plantsLoading;
@@ -62,9 +61,6 @@ export function FleetPage() {
 
   const [addOpen, setAddOpen] = useState(false);
   const [editingTruck, setEditingTruck] = useState<FleetConfigViewModel | null>(null);
-  const [deletingTruck, setDeletingTruck] = useState<FleetConfigViewModel | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-
   /* ---- Summary metrics ---- */
   const totalTrucks = trucks.length;
   const activeTrucks = trucks.filter((t) => ["en_route", "loading", "at_site", "at_plant", "returning"].includes(t.status)).length;
@@ -90,20 +86,6 @@ export function FleetPage() {
       toast.success("Truck updated.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update truck.");
-    }
-  }
-
-  async function handleConfirmDelete() {
-    if (!deletingTruck) return;
-    setIsDeleting(true);
-    try {
-      await deleteTruck(deletingTruck.id);
-      setDeletingTruck(null);
-      toast.success("Truck deleted.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete truck.");
-    } finally {
-      setIsDeleting(false);
     }
   }
 
@@ -210,14 +192,9 @@ export function FleetPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingTruck(truck)}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => setDeletingTruck(truck)}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingTruck(truck)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -261,23 +238,6 @@ export function FleetPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Truck confirmation */}
-      <Dialog open={!!deletingTruck} onOpenChange={(open) => { if (!open) setDeletingTruck(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Truck</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{deletingTruck?.name}</strong> ({deletingTruck?.truckNumber})? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setDeletingTruck(null)} disabled={isDeleting}>Cancel</Button>
-            <Button type="button" variant="destructive" onClick={handleConfirmDelete} disabled={isDeleting}>
-              {isDeleting ? "Deleting..." : "Delete Truck"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </AppShell>
   );
 }

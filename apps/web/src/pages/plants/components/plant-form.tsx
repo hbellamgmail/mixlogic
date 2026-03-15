@@ -19,6 +19,30 @@ const protocolOptions = [
   { value: "api", label: "API" },
 ];
 
+const usStates = [
+  "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA",
+  "HI","ID","IL","IN","IA","KS","KY","LA","ME","MD",
+  "MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
+  "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC",
+  "SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
+] as const;
+
+const countryOptions = [
+  { value: "US", label: "United States" },
+  { value: "CA", label: "Canada" },
+  { value: "MX", label: "Mexico" },
+];
+
+const timezoneOptions = [
+  { value: "America/New_York", label: "Eastern (America/New_York)" },
+  { value: "America/Chicago", label: "Central (America/Chicago)" },
+  { value: "America/Denver", label: "Mountain (America/Denver)" },
+  { value: "America/Los_Angeles", label: "Pacific (America/Los_Angeles)" },
+  { value: "America/Phoenix", label: "Arizona (America/Phoenix)" },
+  { value: "America/Anchorage", label: "Alaska (America/Anchorage)" },
+  { value: "Pacific/Honolulu", label: "Hawaii (Pacific/Honolulu)" },
+];
+
 interface PlantFormProps {
   /** Pass an existing plant to pre-fill the form (edit mode). Omit for add mode. */
   plant?: PlantConfigViewModel;
@@ -63,6 +87,7 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
 
   function handleFormSubmit(values: PlantCreateInput) {
     const emptyToNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+    const nanToNull = (v: number | null | undefined) => (v != null && !Number.isNaN(v) ? v : null);
     const addr = values.address;
     const hasAddress = addr && (addr.street || addr.city || addr.state || addr.zip);
     onSubmit({
@@ -74,6 +99,8 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
       timezone: emptyToNull(values.timezone),
       batchPanelIp: emptyToNull(values.batchPanelIp),
       batchPanelVendor: emptyToNull(values.batchPanelVendor),
+      maxDailyCapacityYd: nanToNull(values.maxDailyCapacityYd),
+      batchPanelPort: nanToNull(values.batchPanelPort),
     });
   }
 
@@ -143,7 +170,22 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
           </div>
           <div className="space-y-2">
             <Label htmlFor="plant-state">State</Label>
-            <Input id="plant-state" placeholder="e.g. IL" {...register("address.state")} />
+            <Controller
+              name="address.state"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value ?? ""} onValueChange={field.onChange}>
+                  <SelectTrigger id="plant-state">
+                    <SelectValue placeholder="Select state" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {usStates.map((st) => (
+                      <SelectItem key={st} value={st}>{st}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -153,13 +195,43 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
           </div>
           <div className="space-y-2">
             <Label htmlFor="plant-country">Country</Label>
-            <Input id="plant-country" placeholder="e.g. US" {...register("address.country")} />
+            <Controller
+              name="address.country"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value ?? ""} onValueChange={field.onChange}>
+                  <SelectTrigger id="plant-country">
+                    <SelectValue placeholder="Select country" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {countryOptions.map((c) => (
+                      <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </div>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="plant-timezone">Timezone</Label>
-          <Input id="plant-timezone" placeholder="e.g. America/Chicago" {...register("timezone")} />
+          <Controller
+            name="timezone"
+            control={control}
+            render={({ field }) => (
+              <Select value={field.value ?? ""} onValueChange={field.onChange}>
+                <SelectTrigger id="plant-timezone">
+                  <SelectValue placeholder="Select timezone" />
+                </SelectTrigger>
+                <SelectContent>
+                  {timezoneOptions.map((tz) => (
+                    <SelectItem key={tz.value} value={tz.value}>{tz.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
         </div>
       </div>
 
@@ -173,11 +245,11 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="plant-hours-start">Operating Hours Start</Label>
-            <Input id="plant-hours-start" placeholder="05:00" {...register("operatingHoursStart")} />
+            <Input id="plant-hours-start" type="time" {...register("operatingHoursStart")} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="plant-hours-end">Operating Hours End</Label>
-            <Input id="plant-hours-end" placeholder="17:00" {...register("operatingHoursEnd")} />
+            <Input id="plant-hours-end" type="time" {...register("operatingHoursEnd")} />
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
