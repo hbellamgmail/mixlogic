@@ -1,4 +1,20 @@
-import "dotenv/config";
+import { config as dotenvConfig } from "dotenv";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+// Walk up from CWD to find the root .env (handles pnpm --filter starting in apps/api)
+function findEnvFile(): string | undefined {
+  let dir = process.cwd();
+  for (;;) {
+    const candidate = resolve(dir, ".env");
+    if (existsSync(candidate)) return candidate;
+    const parent = resolve(dir, "..");
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
+dotenvConfig({ path: findEnvFile() });
 
 import { serve } from "@hono/node-server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";

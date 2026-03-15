@@ -1,5 +1,5 @@
 import type { CopilotSuggestion } from "./copilot";
-import type { Address, OperationalDefaults, Plant, Ticket, TruckStatus } from "./entities";
+import type { Address, FeatureFlags, OperationalDefaults, Plant, Ticket, TruckStatus } from "./entities";
 
 export type UiTone = "neutral" | "info" | "success" | "warning" | "danger";
 
@@ -465,6 +465,7 @@ export interface TenantSettingsViewModel {
   mcNumber: string | null;
   nrmcaMemberId: string | null;
   taxId: string | null;
+  naicsCode: string | null;
 
   // Operations tab
   timezone: string;
@@ -475,6 +476,9 @@ export interface TenantSettingsViewModel {
   dispatchMode: string;
   copilotConfidenceThreshold: number;
   operationalDefaults: OperationalDefaults;
+  serviceRadiusMiles: number | null;
+  operatesOwnFleet: boolean;
+  hasCentralDispatch: boolean;
 
   // Billing tab (read-only)
   planTier: string;
@@ -490,9 +494,15 @@ export interface TenantSettingsViewModel {
 
   // Security tab
   ssoEnabled: boolean;
+  ssoProvider: string | null;
+  ssoConnectionId: string | null;
+  ssoDomain: string | null;
   mfaRequired: boolean;
   dataRetentionDays: number;
   dataResidencyRegion: string | null;
+
+  // Features
+  features: FeatureFlags;
 
   // Status
   status: string;

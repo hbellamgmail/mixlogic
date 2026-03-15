@@ -1,4 +1,4 @@
-import type { OperationalDefaultsInput, TenantUpdateInput } from "@dcop/types";
+import type { FeatureFlagsInput, OperationalDefaultsInput, TenantUpdateInput } from "@dcop/types";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -7,6 +7,7 @@ import { OrganizationTab } from "./components/organization-tab";
 import { OperationsTab } from "./components/operations-tab";
 import { BillingTab } from "./components/billing-tab";
 import { SecurityTab } from "./components/security-tab";
+import { FeaturesTab } from "./components/features-tab";
 
 export function SettingsPage() {
   const {
@@ -15,6 +16,7 @@ export function SettingsPage() {
     error,
     updateTenant,
     updateOperationalDefaults,
+    updateFeatures,
   } = useTenantSettings();
 
   async function handleOrganizationSave(values: TenantUpdateInput) {
@@ -53,12 +55,23 @@ export function SettingsPage() {
     }
   }
 
+  async function handleFeaturesSave(values: FeatureFlagsInput) {
+    try {
+      await updateFeatures.mutateAsync(values);
+      toast.success("Feature settings saved.");
+    } catch (err) {
+      toast.error("Failed to save feature settings.", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    }
+  }
+
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-4xl space-y-6">
+      <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             Manage your organization, operations, billing, and security settings.
           </p>
         </div>
@@ -80,6 +93,7 @@ export function SettingsPage() {
               <TabsTrigger value="operations">Operations</TabsTrigger>
               <TabsTrigger value="billing">Billing</TabsTrigger>
               <TabsTrigger value="security">Security</TabsTrigger>
+              <TabsTrigger value="features">Features</TabsTrigger>
             </TabsList>
 
             <TabsContent value="organization">
@@ -104,6 +118,13 @@ export function SettingsPage() {
                 data={tenantSettings}
                 onSave={handleSecuritySave}
                 isSaving={updateTenant.isPending}
+              />
+            </TabsContent>
+            <TabsContent value="features">
+              <FeaturesTab
+                data={tenantSettings}
+                onSave={handleFeaturesSave}
+                isSaving={updateFeatures.isPending}
               />
             </TabsContent>
           </Tabs>

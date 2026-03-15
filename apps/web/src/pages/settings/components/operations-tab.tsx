@@ -1,9 +1,9 @@
 import type { TenantSettingsViewModel, TenantUpdateInput, OperationalDefaultsInput } from "@dcop/types";
 import { useForm, Controller } from "react-hook-form";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 
 interface OperationsTabProps {
@@ -20,6 +20,9 @@ interface OperationsFormValues {
   fiscalYearStartMonth: number;
   dispatchMode: string;
   copilotConfidenceThreshold: number;
+  serviceRadiusMiles: number | null;
+  operatesOwnFleet: boolean;
+  hasCentralDispatch: boolean;
   operationalDefaults: OperationalDefaultsInput;
 }
 
@@ -59,6 +62,9 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
       fiscalYearStartMonth: data.fiscalYearStartMonth,
       dispatchMode: data.dispatchMode,
       copilotConfidenceThreshold: data.copilotConfidenceThreshold,
+      serviceRadiusMiles: data.serviceRadiusMiles,
+      operatesOwnFleet: data.operatesOwnFleet,
+      hasCentralDispatch: data.hasCentralDispatch,
       operationalDefaults: data.operationalDefaults,
     },
   });
@@ -74,6 +80,9 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
         fiscalYearStartMonth: regional.fiscalYearStartMonth,
         dispatchMode: regional.dispatchMode as TenantUpdateInput["dispatchMode"],
         copilotConfidenceThreshold: regional.copilotConfidenceThreshold,
+        serviceRadiusMiles: Number.isNaN(regional.serviceRadiusMiles) ? null : regional.serviceRadiusMiles,
+        operatesOwnFleet: regional.operatesOwnFleet,
+        hasCentralDispatch: regional.hasCentralDispatch,
       },
       operationalDefaults,
     );
@@ -82,169 +91,216 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {/* Regional */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Regional Settings</CardTitle>
-          <CardDescription>Timezone, units, locale, and fiscal year.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="timezone">Timezone</Label>
-              <Controller
-                name="timezone"
-                control={control}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="timezone">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {timezones.map((tz) => (
-                        <SelectItem key={tz} value={tz}>{tz.replace("_", " ")}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="unitSystem">Unit System</Label>
-              <Controller
-                name="unitSystem"
-                control={control}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="unitSystem">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {unitSystems.map((u) => (
-                        <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
+      <div className="rounded-lg border bg-card p-4 space-y-4">
+        <div>
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Regional Settings
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Timezone, units, locale, and fiscal year.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="timezone">Timezone</Label>
+            <Controller
+              name="timezone"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id="timezone">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {timezones.map((tz) => (
+                      <SelectItem key={tz} value={tz}>{tz.replace("_", " ")}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="locale">Locale</Label>
-              <Input id="locale" {...register("locale")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="currency">Currency</Label>
-              <Input id="currency" {...register("currency")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="fiscalMonth">Fiscal Year Start</Label>
-              <Controller
-                name="fiscalYearStartMonth"
-                control={control}
-                render={({ field }) => (
-                  <Select value={String(field.value)} onValueChange={(v) => field.onChange(Number(v))}>
-                    <SelectTrigger id="fiscalMonth">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {months.map((m, i) => (
-                        <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="unitSystem">Unit System</Label>
+            <Controller
+              name="unitSystem"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id="unitSystem">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {unitSystems.map((u) => (
+                      <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="space-y-2">
+            <Label htmlFor="locale">Locale</Label>
+            <Input id="locale" {...register("locale")} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="currency">Currency</Label>
+            <Input id="currency" {...register("currency")} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="fiscalMonth">Fiscal Year Start</Label>
+            <Controller
+              name="fiscalYearStartMonth"
+              control={control}
+              render={({ field }) => (
+                <Select value={String(field.value)} onValueChange={(v) => field.onChange(Number(v))}>
+                  <SelectTrigger id="fiscalMonth">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {months.map((m, i) => (
+                      <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </div>
+        </div>
+      </div>
 
       {/* Dispatch */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Dispatch Configuration</CardTitle>
-          <CardDescription>AI copilot mode and confidence settings.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="dispatchMode">Dispatch Mode</Label>
-              <Controller
-                name="dispatchMode"
-                control={control}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="dispatchMode">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {dispatchModes.map((m) => (
-                        <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="confidence">Copilot Confidence Threshold</Label>
-              <Input
-                id="confidence"
-                type="number"
-                min={0}
-                max={1}
-                step={0.05}
-                {...register("copilotConfidenceThreshold", { valueAsNumber: true })}
-              />
-            </div>
+      <div className="rounded-lg border bg-card p-4 space-y-4">
+        <div>
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Dispatch Configuration
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">AI copilot mode and confidence settings.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="dispatchMode">Dispatch Mode</Label>
+            <Controller
+              name="dispatchMode"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id="dispatchMode">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dispatchModes.map((m) => (
+                      <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </div>
-        </CardContent>
-      </Card>
+          <div className="space-y-2">
+            <Label htmlFor="confidence">Copilot Confidence Threshold</Label>
+            <Input
+              id="confidence"
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              {...register("copilotConfidenceThreshold", { valueAsNumber: true })}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Operational Scale */}
+      <div className="rounded-lg border bg-card p-4 space-y-4">
+        <div>
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Operational Scale
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Fleet ownership and service coverage.</p>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="serviceRadius">Service Radius (miles)</Label>
+          <Input
+            id="serviceRadius"
+            type="number"
+            min={1}
+            max={200}
+            {...register("serviceRadiusMiles", { valueAsNumber: true })}
+          />
+          <p className="text-xs text-muted-foreground">Maximum delivery distance (1–200 miles).</p>
+        </div>
+        <div className="flex items-center justify-between">
+          <div className="space-y-0.5">
+            <Label htmlFor="operatesOwnFleet">Operates Own Fleet</Label>
+            <p className="text-sm text-muted-foreground">Company owns and operates its delivery trucks.</p>
+          </div>
+          <Controller
+            name="operatesOwnFleet"
+            control={control}
+            render={({ field }) => (
+              <Switch id="operatesOwnFleet" checked={field.value} onCheckedChange={field.onChange} />
+            )}
+          />
+        </div>
+        <div className="flex items-center justify-between">
+          <div className="space-y-0.5">
+            <Label htmlFor="hasCentralDispatch">Central Dispatch</Label>
+            <p className="text-sm text-muted-foreground">Dispatching is managed from a central office.</p>
+          </div>
+          <Controller
+            name="hasCentralDispatch"
+            control={control}
+            render={({ field }) => (
+              <Switch id="hasCentralDispatch" checked={field.value} onCheckedChange={field.onChange} />
+            )}
+          />
+        </div>
+      </div>
 
       {/* Operational Defaults */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Operational Defaults</CardTitle>
-          <CardDescription>Standard values for load scheduling and driver constraints.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-2">
-              <Label htmlFor="drumLimit">Drum Time Limit (min)</Label>
-              <Input id="drumLimit" type="number" {...register("operationalDefaults.defaultDrumTimeLimitMin", { valueAsNumber: true })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="shortLoad">Short Load Threshold (yd³)</Label>
-              <Input id="shortLoad" type="number" {...register("operationalDefaults.shortLoadThresholdYd", { valueAsNumber: true })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="overtime">Overtime Start Hour</Label>
-              <Input id="overtime" type="number" {...register("operationalDefaults.overtimeStartHour", { valueAsNumber: true })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="satRate">Saturday Rate Multiplier</Label>
-              <Input id="satRate" type="number" step={0.1} {...register("operationalDefaults.saturdayRateMultiplier", { valueAsNumber: true })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pourWindow">Pour Window (min)</Label>
-              <Input id="pourWindow" type="number" {...register("operationalDefaults.defaultPourWindowMin", { valueAsNumber: true })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="minLoad">Min Load Size (yd³)</Label>
-              <Input id="minLoad" type="number" {...register("operationalDefaults.minLoadSizeYd", { valueAsNumber: true })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="maxLoads">Max Loads/Truck</Label>
-              <Input id="maxLoads" type="number" {...register("operationalDefaults.maxLoadsPerTruck", { valueAsNumber: true })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="washout">Washout Time (sec)</Label>
-              <Input id="washout" type="number" {...register("operationalDefaults.washoutTimeSec", { valueAsNumber: true })} />
-            </div>
+      <div className="rounded-lg border bg-card p-4 space-y-4">
+        <div>
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Operational Defaults
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Standard values for load scheduling and driver constraints.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-2">
+            <Label htmlFor="drumLimit">Drum Time Limit (min)</Label>
+            <Input id="drumLimit" type="number" {...register("operationalDefaults.defaultDrumTimeLimitMin", { valueAsNumber: true })} />
           </div>
-        </CardContent>
-      </Card>
+          <div className="space-y-2">
+            <Label htmlFor="shortLoad">Short Load Threshold (yd³)</Label>
+            <Input id="shortLoad" type="number" {...register("operationalDefaults.shortLoadThresholdYd", { valueAsNumber: true })} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="overtime">Overtime Start Hour</Label>
+            <Input id="overtime" type="number" {...register("operationalDefaults.overtimeStartHour", { valueAsNumber: true })} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="satRate">Saturday Rate Multiplier</Label>
+            <Input id="satRate" type="number" step={0.1} {...register("operationalDefaults.saturdayRateMultiplier", { valueAsNumber: true })} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="pourWindow">Pour Window (min)</Label>
+            <Input id="pourWindow" type="number" {...register("operationalDefaults.defaultPourWindowMin", { valueAsNumber: true })} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="minLoad">Min Load Size (yd³)</Label>
+            <Input id="minLoad" type="number" {...register("operationalDefaults.minLoadSizeYd", { valueAsNumber: true })} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="maxLoads">Max Loads/Truck</Label>
+            <Input id="maxLoads" type="number" {...register("operationalDefaults.maxLoadsPerTruck", { valueAsNumber: true })} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="washout">Washout Time (sec)</Label>
+            <Input id="washout" type="number" {...register("operationalDefaults.washoutTimeSec", { valueAsNumber: true })} />
+          </div>
+        </div>
+      </div>
 
       <div className="flex justify-end">
         <Button type="submit" disabled={isSaving}>

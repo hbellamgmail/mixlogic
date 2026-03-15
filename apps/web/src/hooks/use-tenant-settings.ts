@@ -21,6 +21,7 @@ function mapTenantToSettings(tenant: Tenant): TenantSettingsViewModel {
     mcNumber: tenant.mcNumber,
     nrmcaMemberId: tenant.nrmcaMemberId,
     taxId: tenant.taxId,
+    naicsCode: tenant.naicsCode,
 
     timezone: tenant.timezone,
     unitSystem: tenant.unitSystem,
@@ -30,6 +31,9 @@ function mapTenantToSettings(tenant: Tenant): TenantSettingsViewModel {
     dispatchMode: tenant.dispatchMode,
     copilotConfidenceThreshold: tenant.copilotConfidenceThreshold,
     operationalDefaults: tenant.operationalDefaults,
+    serviceRadiusMiles: tenant.serviceRadiusMiles,
+    operatesOwnFleet: tenant.operatesOwnFleet,
+    hasCentralDispatch: tenant.hasCentralDispatch,
 
     planTier: tenant.planTier,
     planSeats: tenant.planSeats,
@@ -43,9 +47,14 @@ function mapTenantToSettings(tenant: Tenant): TenantSettingsViewModel {
     driverCount: tenant.driverCount,
 
     ssoEnabled: tenant.ssoEnabled,
+    ssoProvider: tenant.ssoProvider,
+    ssoConnectionId: tenant.ssoConnectionId,
+    ssoDomain: tenant.ssoDomain,
     mfaRequired: tenant.mfaRequired,
     dataRetentionDays: tenant.dataRetentionDays,
     dataResidencyRegion: tenant.dataResidencyRegion,
+
+    features: tenant.features,
 
     status: tenant.status,
   };

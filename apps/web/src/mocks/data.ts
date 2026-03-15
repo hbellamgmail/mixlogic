@@ -994,6 +994,7 @@ export const mockTenantSettings: TenantSettingsViewModel = {
   mcNumber: "MC-987654",
   nrmcaMemberId: "NRMCA-2024-1138",
   taxId: "36-1234567",
+  naicsCode: "327320",
 
   // Operations
   timezone: "America/Chicago",
@@ -1013,6 +1014,9 @@ export const mockTenantSettings: TenantSettingsViewModel = {
     maxLoadsPerTruck: 12,
     washoutTimeSec: 300,
   },
+  serviceRadiusMiles: 45,
+  operatesOwnFleet: true,
+  hasCentralDispatch: true,
 
   // Billing
   planTier: "professional",
@@ -1028,9 +1032,24 @@ export const mockTenantSettings: TenantSettingsViewModel = {
 
   // Security
   ssoEnabled: false,
+  ssoProvider: null,
+  ssoConnectionId: null,
+  ssoDomain: null,
   mfaRequired: false,
   dataRetentionDays: 2555,
   dataResidencyRegion: "us-east-1",
+
+  // Features
+  features: {
+    qcModule: true,
+    gpsTracking: true,
+    creditCheck: true,
+    driverHos: true,
+    asphaltModule: false,
+    pumpScheduling: false,
+    customerPortal: false,
+    advancedAnalytics: false,
+  },
 
   // Status
   status: "active",

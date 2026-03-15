@@ -55,12 +55,12 @@ export function PlantsPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto w-full max-w-4xl space-y-6">
+      <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Plants</h1>
-            <p className="text-sm text-muted-foreground">
+            <h1 className="text-xl font-semibold tracking-tight">Plants</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
               Manage your batch plant registry.
             </p>
           </div>
