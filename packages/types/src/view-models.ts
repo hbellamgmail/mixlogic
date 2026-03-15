@@ -1,8 +1,8 @@
 import type { CopilotSuggestion } from "./copilot";
 import type {
-  Address, AreaStatus, ExtraCalcMethod, ExtraTrigger, ExtraType,
-  FeatureFlags, FuelType, MaterialStatus, MaterialType,
-  OperationalDefaults, Plant, Ticket,
+  Address, AreaStatus, BusinessLine, ExtraCalcMethod, ExtraTrigger, ExtraType,
+  FeatureFlags, FuelType, MaterialStatus, MaterialType, MixSpecs, MixStatus,
+  OperationalDefaults, Plant, SpecType, Ticket,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
 
@@ -749,6 +749,71 @@ export interface ExtraConfigViewModel {
 /* ------------------------------------------------------------------ */
 /*  Additive config view-model (mix modifiers)                         */
 /* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/*  Mix config view-models (mix designs, plant recipes, BOM)           */
+/* ------------------------------------------------------------------ */
+
+/** Mix catalog row for the /mix-designs configuration page. */
+export interface MixConfigViewModel {
+  id: string;
+  code: string;
+  name: string;
+  externalId: string;
+  businessLine: BusinessLine;
+  businessLineLabel: string;
+  status: MixStatus;
+  statusTone: UiTone;
+  specs: MixSpecs;
+  specType: SpecType;
+  specTypeLabel: string;
+  specsLabel: string;
+  dotSpec: string | null;
+  category: string | null;
+  tags: string[];
+  listPricePerUnit: number | null;
+  priceLabel: string | null;
+  unitOfMeasure: "yd" | "ton";
+  sortOrder: number;
+  lastUpdateLabel: string;
+}
+
+/** Plant recipe row on the /mix-designs/:id detail page. */
+export interface PlantMixConfigViewModel {
+  id: string;
+  plantId: string;
+  plantName: string;
+  mixId: string;
+  plantMixCode: string;
+  materialCostPerUnit: number | null;
+  materialCostLabel: string;
+  plantPricePerUnit: number | null;
+  plantPriceLabel: string;
+  marginLabel: string | null;
+  available: boolean;
+  seasonal: boolean;
+  seasonLabel: string | null;
+  dotApproved: boolean;
+  dotJmfNumber: string | null;
+  dotApprovalExpiry: Date | null;
+  dotStatusLabel: string;
+  materialCount: number;
+}
+
+/** Recipe BOM line item for the recipe editor. */
+export interface PlantMixMaterialViewModel {
+  id: string;
+  plantMixId: string;
+  plantMaterialId: string;
+  materialName: string;
+  materialCode: string;
+  materialType: string;
+  quantityPerUnit: number;
+  quantityUom: string;
+  quantityLabel: string;
+  sortOrder: number;
+  notes: string | null;
+}
 
 /** Additive catalog row for the /additives configuration page. */
 export interface AdditiveConfigViewModel {
