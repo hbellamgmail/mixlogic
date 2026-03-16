@@ -13,7 +13,7 @@ export interface OrderConfigRepository {
   listByJob(jobId: string, tenantId: string): Promise<Order[]>;
   listByDate(tenantId: string, deliveryDate: string): Promise<Order[]>;
   listByStatus(tenantId: string, status: string): Promise<Order[]>;
-  create(id: string, tenantId: string, data: OrderCreateInput): Promise<Order>;
+  create(id: string, tenantId: string, orderNumber: string, data: OrderCreateInput): Promise<Order>;
   update(orderId: string, tenantId: string, data: OrderUpdateInput): Promise<Order | null>;
   softDelete(orderId: string, tenantId: string): Promise<boolean>;
 }
@@ -84,15 +84,15 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
       return rows.map(mapOrder);
     },
 
-    async create(id, tenantId, data) {
+    async create(id, tenantId, orderNumber, data) {
       const db = requireDatabase(clients);
       const [row] = await db
         .insert(orders)
         .values({
           id,
           tenantId,
-          externalId: data.externalId,
-          orderNumber: data.orderNumber,
+          externalId: data.externalId ?? id,
+          orderNumber,
           businessLine: data.businessLine ?? "ready_mix",
           orderType: data.orderType ?? "standard",
           status: data.status ?? "draft",
@@ -131,7 +131,6 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
       const db = requireDatabase(clients);
       const setData: Record<string, unknown> = { updatedAt: new Date() };
       if (data.externalId !== undefined) setData.externalId = data.externalId;
-      if (data.orderNumber !== undefined) setData.orderNumber = data.orderNumber;
       if (data.businessLine !== undefined) setData.businessLine = data.businessLine;
       if (data.orderType !== undefined) setData.orderType = data.orderType;
       if (data.status !== undefined) setData.status = data.status;
@@ -161,6 +160,9 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
       if (data.copilotConfidence !== undefined) setData.copilotConfidence = data.copilotConfidence ?? null;
       if (data.notes !== undefined) setData.notes = data.notes ?? null;
       if (data.metadata !== undefined) setData.metadata = data.metadata ?? null;
+      if (data.cancelledAt !== undefined) setData.cancelledAt = data.cancelledAt ?? null;
+      if (data.cancelReason !== undefined) setData.cancelReason = data.cancelReason ?? null;
+      if (data.holdReason !== undefined) setData.holdReason = data.holdReason ?? null;
       const [row] = await db
         .update(orders)
         .set(setData)

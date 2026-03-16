@@ -256,7 +256,7 @@ export function AdditivesPage() {
                         {additive.affectsDrumTime ? (
                           <Badge variant={drumBadgeVariant}>{additive.drumTimeLabel ?? "Yes"}</Badge>
                         ) : (
-                          <span className="text-muted-foreground">\u2014</span>
+                          <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
                       <TableCell>

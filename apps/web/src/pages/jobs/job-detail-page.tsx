@@ -122,7 +122,7 @@ export function JobDetailPage() {
                 {job.segmentLabel && <Badge variant="secondary">{job.segmentLabel}</Badge>}
                 {job.isDotJob && <Badge variant="warning">DOT</Badge>}
                 {job.isPrevailingWage && <Badge variant="info">Prevailing Wage</Badge>}
-                <span>\u00B7</span>
+                <span>·</span>
                 <Link to={`/customers/${job.customerId}`} className="hover:underline">
                   {job.customerName}
                 </Link>

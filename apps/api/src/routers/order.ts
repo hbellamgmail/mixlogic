@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
-import { generateId } from "../lib/id";
+import { generateId, generateNumber } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
@@ -66,9 +66,19 @@ export const orderRouter = router({
       if (!mix) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${input.mixId} not found.` });
       }
+      // Validate additiveIds FK
+      if (input.additiveIds && input.additiveIds.length > 0) {
+        for (const additiveId of input.additiveIds) {
+          const additive = await ctx.repositories.additive.getById(additiveId, ctx.tenantId);
+          if (!additive) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Additive ${additiveId} not found.` });
+          }
+        }
+      }
       const id = generateId("ord");
+      const orderNumber = generateNumber("ORD");
       try {
-        return await ctx.repositories.order.create(id, ctx.tenantId, input);
+        return await ctx.repositories.order.create(id, ctx.tenantId, orderNumber, input);
       } catch (err) {
         handleUniqueConstraint(err, "An order with this order number or external ID already exists.");
       }
@@ -96,6 +106,14 @@ export const orderRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${data.mixId} not found.` });
         }
       }
+      if (data.additiveIds && data.additiveIds.length > 0) {
+        for (const additiveId of data.additiveIds) {
+          const additive = await ctx.repositories.additive.getById(additiveId, ctx.tenantId);
+          if (!additive) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Additive ${additiveId} not found.` });
+          }
+        }
+      }
       try {
         const updated = await ctx.repositories.order.update(orderId, ctx.tenantId, data);
         if (!updated) throwNotFound("Order", orderId);
@@ -110,9 +128,8 @@ export const orderRouter = router({
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
         status: "cancelled",
-        cancelledAt: new Date() as unknown as Date,
         cancelReason: input.reason,
-      } as Record<string, unknown>);
+      });
       if (!updated) throwNotFound("Order", input.orderId);
       return updated;
     }),
@@ -122,8 +139,7 @@ export const orderRouter = router({
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
         status: "on_hold",
-        holdReason: input.reason,
-      } as Record<string, unknown>);
+      });
       if (!updated) throwNotFound("Order", input.orderId);
       return updated;
     }),
@@ -138,8 +154,7 @@ export const orderRouter = router({
       }
       const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
         status: "confirmed",
-        holdReason: null,
-      } as Record<string, unknown>);
+      });
       return updated;
     }),
 

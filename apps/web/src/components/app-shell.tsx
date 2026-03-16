@@ -66,10 +66,10 @@ const navGroups: NavGroup[] = [
   {
     title: "Management",
     items: [
-      { label: "Orders", to: "/orders", icon: Package },
-      { label: "Jobs", to: "/jobs", icon: ClipboardList },
-      { label: "Tickets", to: "/tickets", icon: Receipt },
       { label: "Customers", to: "/customers", icon: Building2 },
+      { label: "Jobs", to: "/jobs", icon: ClipboardList },
+      { label: "Orders", to: "/orders", icon: Package },
+      { label: "Tickets", to: "/tickets", icon: Receipt },
     ],
   },
   {
@@ -225,10 +225,26 @@ export function AppShell({ children, flush }: AppShellProps) {
 
   // Build breadcrumb: for child routes like /plant-ops/:id, show parent as link
   const isPlantDashboard = location.pathname.startsWith("/plant-ops/") && location.pathname !== "/plant-ops";
-  const pageLabel = routeLabels[location.pathname]
-    ?? (isPlantDashboard ? "Plant Dashboard" : "Page");
-  const parentLabel = isPlantDashboard ? "Plant Ops" : null;
-  const parentTo = isPlantDashboard ? "/plant-ops" : null;
+  const isCustomerDetail = location.pathname.startsWith("/customers/") && location.pathname !== "/customers";
+  const isJobDetail = location.pathname.startsWith("/jobs/") && location.pathname !== "/jobs";
+
+  let pageLabel = routeLabels[location.pathname] ?? "Page";
+  let parentLabel: string | null = null;
+  let parentTo: string | null = null;
+
+  if (isPlantDashboard) {
+    pageLabel = "Plant Dashboard";
+    parentLabel = "Plant Ops";
+    parentTo = "/plant-ops";
+  } else if (isCustomerDetail) {
+    pageLabel = "Customer";
+    parentLabel = "Customers";
+    parentTo = "/customers";
+  } else if (isJobDetail) {
+    pageLabel = "Job";
+    parentLabel = "Jobs";
+    parentTo = "/jobs";
+  }
   const notificationCount = 3; // placeholder
 
   return (

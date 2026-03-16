@@ -247,7 +247,7 @@ export function JobsPage() {
                       {j.volumeProgressLabel}
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
-                      {j.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">\u2014</span>}
+                      {j.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">—</span>}
                     </TableCell>
                     <TableCell className="hidden xl:table-cell text-muted-foreground">
                       {j.defaultPlantName ?? "\u2014"}

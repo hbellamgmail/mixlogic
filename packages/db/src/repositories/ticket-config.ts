@@ -20,7 +20,7 @@ export interface TicketConfigRepository {
   listByOrder(orderId: string, tenantId: string): Promise<Ticket[]>;
   listByDriver(driverId: string, tenantId: string): Promise<Ticket[]>;
   listByStatus(tenantId: string, status: string): Promise<Ticket[]>;
-  create(id: string, tenantId: string, data: TicketCreateInput): Promise<Ticket>;
+  create(id: string, tenantId: string, ticketNumber: string, data: TicketCreateInput): Promise<Ticket>;
   update(ticketId: string, tenantId: string, data: TicketUpdateInput): Promise<Ticket | null>;
   softDelete(ticketId: string, tenantId: string): Promise<boolean>;
 
@@ -89,15 +89,15 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
       return rows.map(mapTicket);
     },
 
-    async create(id, tenantId, data) {
+    async create(id, tenantId, ticketNumber, data) {
       const db = requireDatabase(clients);
       const [row] = await db
         .insert(tickets)
         .values({
           id,
           tenantId,
-          externalId: data.externalId,
-          ticketNumber: data.ticketNumber,
+          externalId: data.externalId ?? id,
+          ticketNumber,
           orderId: data.orderId,
           customerId: data.customerId,
           jobId: data.jobId ?? null,

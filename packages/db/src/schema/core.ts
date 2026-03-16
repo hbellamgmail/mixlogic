@@ -487,7 +487,7 @@ export const jobs = pgTable(
     tenantIdx: index("jobs_tenant_idx").on(table.tenantId),
     tenantExternalIdx: uniqueIndex("jobs_tenant_external_idx").on(table.tenantId, table.externalId),
     tenantCodeIdx: uniqueIndex("jobs_tenant_code_idx").on(table.tenantId, table.code),
-    customerIdx: index("jobs_customer_idx").on(table.customerId),
+    customerIdx: index("jobs_customer_idx").on(table.tenantId, table.customerId),
     statusIdx: index("jobs_status_idx").on(table.tenantId, table.status),
     segmentIdx: index("jobs_segment_idx").on(table.tenantId, table.segment),
   }),
@@ -569,8 +569,8 @@ export const orders = pgTable(
     tenantOrderNumberIdx: uniqueIndex("orders_tenant_order_number_idx").on(table.tenantId, table.orderNumber),
     statusIdx: index("orders_status_idx").on(table.tenantId, table.status),
     deliveryDateIdx: index("orders_delivery_date_idx").on(table.tenantId, table.deliveryDate),
-    customerIdx: index("orders_customer_idx").on(table.customerId),
-    jobIdx: index("orders_job_idx").on(table.jobId),
+    customerIdx: index("orders_customer_idx").on(table.tenantId, table.customerId),
+    jobIdx: index("orders_job_idx").on(table.tenantId, table.jobId),
   }),
 );
 
@@ -679,7 +679,7 @@ export const tickets = pgTable(
     signedAt: timestamp("signed_at", { withTimezone: true, mode: "date" }),
 
     // O. Wait & fees
-    waitTimeMin: doublePrecision("wait_time_min"),
+    waitTimeMin: integer("wait_time_min"),
     isShortLoad: boolean("is_short_load").notNull().default(false),
     isOvertime: boolean("is_overtime").notNull().default(false),
     shortLoadFee: numeric("short_load_fee", { precision: 10, scale: 2 }),
@@ -710,11 +710,11 @@ export const tickets = pgTable(
     tenantExternalIdx: uniqueIndex("tickets_tenant_external_idx").on(table.tenantId, table.externalId),
     tenantTicketNumberIdx: uniqueIndex("tickets_tenant_ticket_number_idx").on(table.tenantId, table.ticketNumber),
     tenantScheduleIdx: index("tickets_tenant_schedule_idx").on(table.tenantId, table.scheduledTime),
-    orderIdx: index("tickets_order_idx").on(table.orderId),
+    orderIdx: index("tickets_order_idx").on(table.tenantId, table.orderId),
     statusIdx: index("tickets_status_idx").on(table.tenantId, table.status),
     billingStatusIdx: index("tickets_billing_status_idx").on(table.tenantId, table.billingStatus),
-    driverIdx: index("tickets_driver_idx").on(table.driverId),
-    customerIdx: index("tickets_customer_idx").on(table.customerId),
+    driverIdx: index("tickets_driver_idx").on(table.tenantId, table.driverId),
+    customerIdx: index("tickets_customer_idx").on(table.tenantId, table.customerId),
   }),
 );
 

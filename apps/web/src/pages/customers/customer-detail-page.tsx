@@ -281,7 +281,7 @@ export function CustomerDetailPage() {
                             {j.volumeProgressLabel}
                           </TableCell>
                           <TableCell className="hidden md:table-cell">
-                            {j.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">\u2014</span>}
+                            {j.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">—</span>}
                           </TableCell>
                         </TableRow>
                       ))}

@@ -20,8 +20,7 @@ const placementMethodSchema = z.enum([
 
 export const orderCreateSchema = z.object({
   // Identity (required)
-  externalId: z.string().min(1).max(100),
-  orderNumber: z.string().min(1).max(50),
+  externalId: z.string().min(1).max(100).optional(),
   businessLine: z.enum(["ready_mix", "asphalt"]).default("ready_mix"),
   orderType: orderTypeSchema.default("standard"),
   status: orderStatusSchema.default("draft"),
@@ -71,7 +70,12 @@ export const orderCreateSchema = z.object({
   metadata: z.record(z.unknown()).nullable().optional(),
 });
 
-export const orderUpdateSchema = orderCreateSchema.partial();
+export const orderUpdateSchema = orderCreateSchema.partial().extend({
+  // Lifecycle fields settable by cancel/hold/resume mutations
+  cancelledAt: z.coerce.date().nullable().optional(),
+  cancelReason: z.string().max(2000).nullable().optional(),
+  holdReason: z.string().max(2000).nullable().optional(),
+});
 
 export type OrderCreateInput = z.infer<typeof orderCreateSchema>;
 export type OrderUpdateInput = z.infer<typeof orderUpdateSchema>;

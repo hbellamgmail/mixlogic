@@ -8,7 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
-import { generateId } from "../lib/id";
+import { generateId, generateNumber } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 
 export const ticketRouter = router({
@@ -57,14 +57,33 @@ export const ticketRouter = router({
       if (!plant) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.plantId} not found.` });
       }
+      // Validate truckId FK
+      const truck = await ctx.repositories.truck.getById(input.truckId, ctx.tenantId);
+      if (!truck) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Truck ${input.truckId} not found.` });
+      }
       // Validate mixId FK
       const mix = await ctx.repositories.mix.getById(input.mixId, ctx.tenantId);
       if (!mix) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${input.mixId} not found.` });
       }
+      // Validate optional FKs
+      if (input.driverId) {
+        const driver = await ctx.repositories.worker.getById(input.driverId, ctx.tenantId);
+        if (!driver) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Driver ${input.driverId} not found.` });
+        }
+      }
+      if (input.jobId) {
+        const job = await ctx.repositories.job.getById(input.jobId, ctx.tenantId);
+        if (!job) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${input.jobId} not found.` });
+        }
+      }
       const id = generateId("tkt");
+      const ticketNumber = generateNumber("TKT");
       try {
-        return await ctx.repositories.ticket.create(id, ctx.tenantId, input);
+        return await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, input);
       } catch (err) {
         handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
       }
@@ -74,6 +93,31 @@ export const ticketRouter = router({
     .input(z.object({ ticketId: z.string() }).merge(ticketUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { ticketId, ...data } = input;
+      // Validate FKs if being updated
+      if (data.truckId) {
+        const truck = await ctx.repositories.truck.getById(data.truckId, ctx.tenantId);
+        if (!truck) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Truck ${data.truckId} not found.` });
+        }
+      }
+      if (data.driverId) {
+        const driver = await ctx.repositories.worker.getById(data.driverId, ctx.tenantId);
+        if (!driver) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Driver ${data.driverId} not found.` });
+        }
+      }
+      if (data.mixId) {
+        const mix = await ctx.repositories.mix.getById(data.mixId, ctx.tenantId);
+        if (!mix) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${data.mixId} not found.` });
+        }
+      }
+      if (data.plantId) {
+        const plant = await ctx.repositories.plant.getById(data.plantId, ctx.tenantId);
+        if (!plant) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${data.plantId} not found.` });
+        }
+      }
       try {
         const updated = await ctx.repositories.ticket.update(ticketId, ctx.tenantId, data);
         if (!updated) throwNotFound("Ticket", ticketId);
@@ -134,12 +178,26 @@ export const ticketRouter = router({
 
   listExtras: authedProcedure
     .input(z.object({ ticketId: z.string() }))
-    .query(({ ctx, input }) =>
-      ctx.repositories.ticket.listExtras(input.ticketId)),
+    .query(async ({ ctx, input }) => {
+      // Verify ticket belongs to tenant
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+      return ctx.repositories.ticket.listExtras(input.ticketId);
+    }),
 
   addExtra: dispatcherProcedure
     .input(ticketExtraCreateSchema)
     .mutation(async ({ ctx, input }) => {
+      // Validate ticketId belongs to tenant
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Ticket ${input.ticketId} not found.` });
+      }
+      // Validate extraId FK
+      const extra = await ctx.repositories.extra.getById(input.extraId, ctx.tenantId);
+      if (!extra) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Extra ${input.extraId} not found.` });
+      }
       const id = generateId("txe");
       return ctx.repositories.ticket.addExtra(id, input);
     }),
@@ -156,12 +214,26 @@ export const ticketRouter = router({
 
   listAdditives: authedProcedure
     .input(z.object({ ticketId: z.string() }))
-    .query(({ ctx, input }) =>
-      ctx.repositories.ticket.listAdditives(input.ticketId)),
+    .query(async ({ ctx, input }) => {
+      // Verify ticket belongs to tenant
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+      return ctx.repositories.ticket.listAdditives(input.ticketId);
+    }),
 
   addAdditive: dispatcherProcedure
     .input(ticketAdditiveCreateSchema)
     .mutation(async ({ ctx, input }) => {
+      // Validate ticketId belongs to tenant
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Ticket ${input.ticketId} not found.` });
+      }
+      // Validate additiveId FK
+      const additive = await ctx.repositories.additive.getById(input.additiveId, ctx.tenantId);
+      if (!additive) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Additive ${input.additiveId} not found.` });
+      }
       const id = generateId("txa");
       return ctx.repositories.ticket.addAdditive(id, input);
     }),

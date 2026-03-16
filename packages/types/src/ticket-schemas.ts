@@ -43,8 +43,7 @@ import { quantityUnitSchema } from "./order-schemas";
 
 export const ticketCreateSchema = z.object({
   // Identity
-  externalId: z.string().min(1).max(100),
-  ticketNumber: z.string().min(1).max(50),
+  externalId: z.string().min(1).max(100).optional(),
 
   // Relationships
   orderId: z.string().min(1),
