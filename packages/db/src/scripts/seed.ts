@@ -207,7 +207,7 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
       departSiteTime: ticket.departSiteTime,
       returnPlantTime: ticket.returnPlantTime,
       actualWeights: ticket.actualWeights,
-      waterAdded: ticket.waterAdded,
+      waterTotal: ticket.waterTotal,
       slump: ticket.slump,
       createdBy: ticket.createdBy,
       copilotReasoning: ticket.copilotReasoning,

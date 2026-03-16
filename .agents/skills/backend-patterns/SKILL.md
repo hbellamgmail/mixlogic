@@ -777,6 +777,28 @@ handleUniqueConstraint(err, msg)         // unique violation → CONFLICT
 assertTenantOwnership(entity, tenantId, name, id) // exists + belongs to tenant
 ```
 
+### Foreign Key & Cross-Entity Validation
+
+When a Zod schema includes a reference to another entity, the **router** MUST validate that reference exists before create/update. Validate in the router, not the repository (keeps repos as pure data access).
+
+```typescript
+// Single FK reference
+if (input.relatedEntityId) {
+  const ref = await ctx.repositories.relatedEntity.getById(input.relatedEntityId, ctx.tenantId);
+  if (!ref) throw new TRPCError({ code: "BAD_REQUEST", message: `RelatedEntity ${input.relatedEntityId} not found.` });
+}
+
+// Array of FK references
+if (input.relatedIds?.length) {
+  for (const refId of input.relatedIds) {
+    const ref = await ctx.repositories.related.getById(refId, ctx.tenantId);
+    if (!ref) throw new TRPCError({ code: "BAD_REQUEST", message: `Related ${refId} not found.` });
+  }
+}
+```
+
+Apply to **both** create and update mutations. See `entity-crud-template` skill for the full template.
+
 ### Pagination
 
 ```typescript

@@ -253,7 +253,30 @@ export const appRouter = router({
 });
 ```
 
-### 11. View model (optional) — `packages/types/src/view-models.ts`
+### 11. Page with Metric Cards — `apps/web/src/pages/<entity>/<entity>-page.tsx`
+
+Every entity page MUST include a `MetricCardGrid` at the top for summary KPIs. Use the shared component — never build custom card layouts.
+
+```tsx
+import { MetricCardGrid } from "@/components/metric-card";
+
+// Inside the page component, after the header:
+<MetricCardGrid items={[
+  { label: "TOTAL", value: entities.length },
+  { label: "ACTIVE", value: entities.filter(e => e.status === "active").length },
+  // 3–6 items, short labels, numeric values
+]} />
+```
+
+Rules:
+- 3–6 cards per page (fewer wastes space, more is too dense on mobile)
+- Short labels (1–2 words) — they truncate on mobile
+- `detail` is hidden on mobile — don't put critical info there
+- Total count always first, breakdowns next, rates/percentages last
+
+See `frontend-patterns` skill → "Metric Cards" for full responsive behavior reference.
+
+### 12. View model (optional) — `packages/types/src/view-models.ts`
 
 ```typescript
 export interface MyEntityVM {
@@ -264,7 +287,7 @@ export interface MyEntityVM {
 }
 ```
 
-### 12. Frontend hook — `apps/web/src/hooks/use-my-entity.ts`
+### 13. Frontend hook — `apps/web/src/hooks/use-my-entity.ts`
 
 ```typescript
 import { trpc } from "../lib/trpc";
@@ -293,7 +316,7 @@ export function useMyEntities() {
 }
 ```
 
-### 13. Verify
+### 14. Verify
 
 ```bash
 pnpm typecheck
@@ -309,3 +332,72 @@ All 8 packages must pass.
 - **ID prefixes**: Choose a short, unique prefix per entity type
 - **Authorization**: Reads use `authedProcedure`, config writes use `dispatcherProcedure`, admin writes use `adminProcedure`
 - **Error handling**: Wrap creates in try/catch with `handleUniqueConstraint`
+
+## Foreign Key Validation (Router)
+
+When a create/update schema includes a reference to another entity (e.g., `defaultMaterialId`, `compatibleMixIds`), the **router mutation** MUST validate those references exist before inserting. Do NOT rely on DB foreign keys alone — validate at the application layer for clear error messages.
+
+```typescript
+// Single reference (nullable optional field)
+if (input.relatedEntityId) {
+  const ref = await ctx.repositories.relatedEntity.getById(input.relatedEntityId, ctx.tenantId);
+  if (!ref) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: `RelatedEntity ${input.relatedEntityId} not found.` });
+  }
+}
+
+// Array of references (nullable optional field)
+if (input.relatedIds?.length) {
+  for (const refId of input.relatedIds) {
+    const ref = await ctx.repositories.related.getById(refId, ctx.tenantId);
+    if (!ref) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Related ${refId} not found.` });
+    }
+  }
+}
+```
+
+Apply this in **both** `create` and `update` mutations. Validate in the router, not the repository (keeps repos as pure data access).
+
+## Conditional Field Cleanup (Frontend Forms)
+
+When a form has conditional fields (shown/hidden by a toggle or select), the form component **MUST** clear child values when the parent condition changes. Without this, stale data gets submitted silently.
+
+```typescript
+const watchedToggle = useWatch({ control, name: "parentField" });
+
+// Clear child fields when parent condition is no longer active
+useEffect(() => {
+  if (!watchedToggle) {
+    setValue("childField", null);
+  }
+}, [watchedToggle, setValue]);
+```
+
+For select fields that map to nullable values, **always** include a sentinel reset option so users can unset a selection:
+
+```typescript
+const NONE_VALUE = "__none__";
+
+<Select
+  value={field.value ?? NONE_VALUE}
+  onValueChange={(v) => field.onChange(v === NONE_VALUE ? null : v)}
+>
+  <SelectItem value={NONE_VALUE}>None</SelectItem>
+  {/* ... other options */}
+</Select>
+```
+
+## Shared Frontend Utilities
+
+Common formatting functions **MUST** live in `apps/web/src/lib/format.ts`. Never duplicate formatters in individual hooks.
+
+Canonical utilities:
+- `formatLastUpdate(date: Date): string` — relative time label ("5 min ago", "2d ago")
+- `formatCurrency(amount: number): string` — "$X.XX"
+- `formatPricePerUnit(amount: number, uom: string): string` — "$X.XX/uom"
+
+Import pattern in hooks:
+```typescript
+import { formatLastUpdate } from "@/lib/format";
+```

@@ -1,6 +1,7 @@
 import type { Extra, ExtraCreateInput, ExtraConfigViewModel, ExtraUpdateInput, UiTone } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
+import { formatLastUpdate } from "@/lib/format";
 
 const extraTypeLabels: Record<string, string> = {
   surcharge: "Surcharge",
@@ -70,18 +71,6 @@ function formatScheduleLabel(
     parts.push(`before ${formatHour(beforeHour)}`);
   }
   return parts.length > 0 ? parts.join(", ") : null;
-}
-
-function formatLastUpdate(updatedAt: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - new Date(updatedAt).getTime();
-  const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1) return "Just now";
-  if (diffMin < 60) return `${diffMin} min ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr} hr ago`;
-  const diffDays = Math.floor(diffHr / 24);
-  return `${diffDays}d ago`;
 }
 
 function mapExtraToViewModel(extra: Extra): ExtraConfigViewModel {

@@ -355,31 +355,338 @@ export const workers = pgTable(
   }),
 );
 
-export const tickets = pgTable(
-  "tickets",
+/* ------------------------------------------------------------------ */
+/*  Customers                                                          */
+/* ------------------------------------------------------------------ */
+
+export const customers = pgTable(
+  "customers",
   {
+    // A. Identity
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
     externalId: text("external_id").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    dba: text("dba"),
+    status: text("status").notNull().default("active"),
+    customerType: text("customer_type").notNull(),
+    parentCustomerId: text("parent_customer_id"),
+
+    // B. Credit & Billing
+    creditStatus: text("credit_status").notNull().default("cod_only"),
+    creditLimit: numeric("credit_limit", { precision: 12, scale: 2 }).notNull().default("0"),
+    creditUsed: numeric("credit_used", { precision: 12, scale: 2 }).notNull().default("0"),
+    paymentTerms: text("payment_terms").notNull().default("cod"),
+    overdueAmount: numeric("overdue_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+    taxExempt: boolean("tax_exempt").notNull().default(false),
+    taxExemptCertNo: text("tax_exempt_cert_no"),
+    taxExemptExpiry: timestamp("tax_exempt_expiry", { withTimezone: true, mode: "date" }),
+    poRequired: boolean("po_required").notNull().default(false),
+
+    // C. Contact & Address
+    billingAddress: jsonb("billing_address").$type<Address | null>(),
+    mailingAddress: jsonb("mailing_address").$type<Address | null>(),
+    phone: text("phone"),
+    email: text("email"),
+    website: text("website"),
+
+    // D. Operational
+    priorityTier: text("priority_tier").notNull().default("standard"),
+    defaultPlantId: text("default_plant_id"),
+    salesRepId: text("sales_rep_id"),
+
+    // E. Metrics
+    ytdVolumeYd: numeric("ytd_volume_yd", { precision: 12, scale: 2 }).notNull().default("0"),
+    lifetimeVolumeYd: numeric("lifetime_volume_yd", { precision: 12, scale: 2 }).notNull().default("0"),
+    avgMarginPct: numeric("avg_margin_pct", { precision: 5, scale: 2 }),
+    avgSiteWaitMin: numeric("avg_site_wait_min", { precision: 6, scale: 1 }),
+
+    // F. Notes & Metadata
+    notes: text("notes"),
+    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+
+    // G. Lifecycle
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("customers_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("customers_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantCodeIdx: uniqueIndex("customers_tenant_code_idx").on(table.tenantId, table.code),
+    statusIdx: index("customers_status_idx").on(table.tenantId, table.status),
+    parentIdx: index("customers_parent_idx").on(table.parentCustomerId),
+    customerTypeIdx: index("customers_type_idx").on(table.tenantId, table.customerType),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Jobs (construction projects / sites)                               */
+/* ------------------------------------------------------------------ */
+
+export const jobs = pgTable(
+  "jobs",
+  {
+    // A. Identity
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    externalId: text("external_id").notNull(),
+    customerId: text("customer_id").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    status: text("status").notNull().default("active"),
+
+    // B. Location
+    siteAddress: jsonb("site_address").$type<Address>().notNull(),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    county: text("county"),
+    accessNotes: text("access_notes"),
+    maxTruckSize: text("max_truck_size"),
+
+    // C. Pour Info
+    pourType: text("pour_type"),
+    placementMethod: text("placement_method"),
+    segment: text("segment"),
+    defaultMixId: text("default_mix_id"),
+    estimatedVolumeYd: numeric("estimated_volume_yd", { precision: 10, scale: 2 }),
+    deliveredVolumeYd: numeric("delivered_volume_yd", { precision: 10, scale: 2 }).notNull().default("0"),
+
+    // D. Scheduling
+    startDate: date("start_date", { mode: "string" }),
+    estimatedEndDate: date("estimated_end_date", { mode: "string" }),
+    preferredDeliveryWindow: text("preferred_delivery_window"),
+    loadSpacingMin: integer("load_spacing_min"),
+
+    // E. Commercial
+    poNumber: text("po_number"),
+    contractId: text("contract_id"),
+
+    // F. Compliance
+    isDotJob: boolean("is_dot_job").notNull().default(false),
+    isPrevailingWage: boolean("is_prevailing_wage").notNull().default(false),
+
+    // G. Operations
+    defaultPlantId: text("default_plant_id"),
+    travelTimeMin: integer("travel_time_min"),
+    siteContactName: text("site_contact_name"),
+    siteContactPhone: text("site_contact_phone"),
+    salesRepId: text("sales_rep_id"),
+
+    // H. Notes & Metadata
+    notes: text("notes"),
+    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+
+    // I. Lifecycle
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("jobs_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("jobs_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantCodeIdx: uniqueIndex("jobs_tenant_code_idx").on(table.tenantId, table.code),
+    customerIdx: index("jobs_customer_idx").on(table.customerId),
+    statusIdx: index("jobs_status_idx").on(table.tenantId, table.status),
+    segmentIdx: index("jobs_segment_idx").on(table.tenantId, table.segment),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Orders                                                             */
+/* ------------------------------------------------------------------ */
+
+export const orders = pgTable(
+  "orders",
+  {
+    // A. Identity
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    externalId: text("external_id").notNull(),
+    orderNumber: text("order_number").notNull(),
+    businessLine: text("business_line").notNull().default("ready_mix"),
+    orderType: text("order_type").notNull().default("standard"),
+    status: text("status").notNull().default("draft"),
+
+    // B. Customer & Job
+    customerId: text("customer_id").notNull(),
+    jobId: text("job_id"),
+    mixId: text("mix_id").notNull(),
+    additiveIds: text("additive_ids").array().notNull().default([]),
+
+    // C. Quantity
+    quantityOrdered: doublePrecision("quantity_ordered").notNull(),
+    quantityDelivered: doublePrecision("quantity_delivered").notNull().default(0),
+    quantityUnit: text("quantity_unit").notNull().default("yd"),
+    loadSize: doublePrecision("load_size"),
+    loadSpacingMin: integer("load_spacing_min"),
+
+    // D. Pour (overrides Job defaults)
+    pourType: text("pour_type"),
+    placementMethod: text("placement_method"),
+
+    // E. Scheduling
+    deliveryDate: date("delivery_date", { mode: "string" }).notNull(),
+    requestedTime: timestamp("requested_time", { withTimezone: true, mode: "date" }).notNull(),
+    priority: text("priority").notNull().default("normal"),
+
+    // F. Site Contact
+    siteContactName: text("site_contact_name"),
+    siteContactPhone: text("site_contact_phone"),
+
+    // G. Commercial
+    poNumber: text("po_number"),
+    quoteId: text("quote_id"),
+    specialInstructions: text("special_instructions"),
+
+    // H. Lifecycle
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
+    cancelReason: text("cancel_reason"),
+    holdReason: text("hold_reason"),
+
+    // I. People
+    salesRepId: text("sales_rep_id"),
+    createdByUserId: text("created_by_user_id"),
+
+    // J. AI-native
+    createdBy: text("created_by").notNull().default("manual"),
+    copilotReasoning: text("copilot_reasoning"),
+    copilotConfidence: doublePrecision("copilot_confidence"),
+
+    // K. Notes & Metadata
+    notes: text("notes"),
+    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+
+    // L. Lifecycle timestamps
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("orders_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("orders_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantOrderNumberIdx: uniqueIndex("orders_tenant_order_number_idx").on(table.tenantId, table.orderNumber),
+    statusIdx: index("orders_status_idx").on(table.tenantId, table.status),
+    deliveryDateIdx: index("orders_delivery_date_idx").on(table.tenantId, table.deliveryDate),
+    customerIdx: index("orders_customer_idx").on(table.customerId),
+    jobIdx: index("orders_job_idx").on(table.jobId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Tickets                                                            */
+/* ------------------------------------------------------------------ */
+
+export const tickets = pgTable(
+  "tickets",
+  {
+    // A. Identity
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    externalId: text("external_id").notNull(),
+    ticketNumber: text("ticket_number").notNull().default(""),
+
+    // B. Relationships
     orderId: text("order_id").notNull(),
     customerId: text("customer_id").notNull(),
+    jobId: text("job_id"),
     plantId: text("plant_id").notNull(),
     truckId: text("truck_id").notNull(),
+    driverId: text("driver_id"),
     mixId: text("mix_id").notNull(),
+    plantMixId: text("plant_mix_id"),
+
+    // C. Load info
+    loadNumber: integer("load_number"),
+    totalLoads: integer("total_loads"),
     quantityYd: doublePrecision("quantity_yd").notNull(),
+    quantityOrdered: doublePrecision("quantity_ordered"),
+    quantityBatched: doublePrecision("quantity_batched"),
+    quantityDischarged: doublePrecision("quantity_discharged"),
+    quantityReturned: doublePrecision("quantity_returned"),
+    cumulativeDelivered: doublePrecision("cumulative_delivered"),
+    quantityUnit: text("quantity_unit").notNull().default("yd"),
+
+    // D. Status
     status: text("status").notNull(),
+    billingStatus: text("billing_status").notNull().default("unbilled"),
+
+    // E. Lifecycle timestamps
     scheduledTime: timestamp("scheduled_time", { withTimezone: true, mode: "date" }).notNull(),
+    assignedTime: timestamp("assigned_time", { withTimezone: true, mode: "date" }),
     batchStartTime: timestamp("batch_start_time", { withTimezone: true, mode: "date" }),
     batchEndTime: timestamp("batch_end_time", { withTimezone: true, mode: "date" }),
+    waterAddedTime: timestamp("water_added_time", { withTimezone: true, mode: "date" }),
     departPlantTime: timestamp("depart_plant_time", { withTimezone: true, mode: "date" }),
     arriveAtSiteTime: timestamp("arrive_at_site_time", { withTimezone: true, mode: "date" }),
     startPourTime: timestamp("start_pour_time", { withTimezone: true, mode: "date" }),
     endPourTime: timestamp("end_pour_time", { withTimezone: true, mode: "date" }),
     departSiteTime: timestamp("depart_site_time", { withTimezone: true, mode: "date" }),
     returnPlantTime: timestamp("return_plant_time", { withTimezone: true, mode: "date" }),
+
+    // F. Batch data
     actualWeights: jsonb("actual_weights").$type<Record<string, number> | null>(),
-    waterAdded: doublePrecision("water_added"),
+    targetWeights: jsonb("target_weights").$type<Record<string, number> | null>(),
+    waterTotal: doublePrecision("water_total"),
+    waterWithheld: doublePrecision("water_withheld"),
+    maxWaterAllowedAtSite: doublePrecision("max_water_allowed_at_site"),
+    waterAddedAtSite: doublePrecision("water_added_at_site"),
+
+    // G. QC
     slump: doublePrecision("slump"),
+    airContent: doublePrecision("air_content"),
+    concreteTemperature: doublePrecision("concrete_temperature"),
+    ambientTemperature: doublePrecision("ambient_temperature"),
+    unitWeight: doublePrecision("unit_weight"),
+
+    // H. ASTM C94 compliance
+    timeLimitForDischarge: integer("time_limit_for_discharge"),
+    dischargeTimeExceeded: boolean("discharge_time_exceeded").notNull().default(false),
+
+    // I. Asphalt-specific
+    grossWeightLbs: doublePrecision("gross_weight_lbs"),
+    tareWeightLbs: doublePrecision("tare_weight_lbs"),
+    netWeightLbs: doublePrecision("net_weight_lbs"),
+    hmaTemperatureF: doublePrecision("hma_temperature_f"),
+    acContentPct: doublePrecision("ac_content_pct"),
+
+    // J. Return tracking
+    returnReason: text("return_reason"),
+    returnNotes: text("return_notes"),
+    returnDisposition: text("return_disposition"),
+
+    // K. Rejection
+    rejectedAt: timestamp("rejected_at", { withTimezone: true, mode: "date" }),
+    rejectReason: text("reject_reason"),
+    rejectNotes: text("reject_notes"),
+    rejectFault: text("reject_fault"),
+
+    // L. Cancellation
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
+    cancelledBy: text("cancelled_by"),
+    cancelReason: text("cancel_reason"),
+    cancelChargeType: text("cancel_charge_type"),
+
+    // M. Void
+    voidedAt: timestamp("voided_at", { withTimezone: true, mode: "date" }),
+    voidedBy: text("voided_by"),
+    voidReason: text("void_reason"),
+
+    // N. Proof of delivery
+    customerSignature: text("customer_signature"),
+    signedByName: text("signed_by_name"),
+    signedAt: timestamp("signed_at", { withTimezone: true, mode: "date" }),
+
+    // O. Wait & fees
+    waitTimeMin: doublePrecision("wait_time_min"),
+    isShortLoad: boolean("is_short_load").notNull().default(false),
+    isOvertime: boolean("is_overtime").notNull().default(false),
+    shortLoadFee: numeric("short_load_fee", { precision: 10, scale: 2 }),
+    waitTimeFee: numeric("wait_time_fee", { precision: 10, scale: 2 }),
+    overtimeSurcharge: numeric("overtime_surcharge", { precision: 10, scale: 2 }),
+
+    // P. AI-native
     createdBy: text("created_by").notNull(),
     copilotReasoning: text("copilot_reasoning"),
     copilotConfidence: doublePrecision("copilot_confidence"),
@@ -389,10 +696,68 @@ export const tickets = pgTable(
     predictedDrumTime: integer("predicted_drum_time"),
     predictedWaitAtSite: integer("predicted_wait_at_site"),
     predictedRoundTrip: integer("predicted_round_trip"),
+
+    // Q. Notes
+    notes: text("notes"),
+
+    // R. Lifecycle
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
   },
   (table) => ({
     tenantIdx: index("tickets_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("tickets_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantTicketNumberIdx: uniqueIndex("tickets_tenant_ticket_number_idx").on(table.tenantId, table.ticketNumber),
     tenantScheduleIdx: index("tickets_tenant_schedule_idx").on(table.tenantId, table.scheduledTime),
+    orderIdx: index("tickets_order_idx").on(table.orderId),
+    statusIdx: index("tickets_status_idx").on(table.tenantId, table.status),
+    billingStatusIdx: index("tickets_billing_status_idx").on(table.tenantId, table.billingStatus),
+    driverIdx: index("tickets_driver_idx").on(table.driverId),
+    customerIdx: index("tickets_customer_idx").on(table.customerId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Ticket Extras (surcharges/fees applied to a ticket)                */
+/* ------------------------------------------------------------------ */
+
+export const ticketExtras = pgTable(
+  "ticket_extras",
+  {
+    id: text("id").primaryKey(),
+    ticketId: text("ticket_id").notNull(),
+    extraId: text("extra_id").notNull(),
+    quantity: doublePrecision("quantity").notNull().default(1),
+    unitPrice: numeric("unit_price", { precision: 10, scale: 2 }).notNull(),
+    amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+    waived: boolean("waived").notNull().default(false),
+    waivedBy: text("waived_by"),
+    notes: text("notes"),
+  },
+  (table) => ({
+    ticketIdx: index("ticket_extras_ticket_idx").on(table.ticketId),
+    extraIdx: index("ticket_extras_extra_idx").on(table.extraId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Ticket Additives (additives applied to a ticket)                   */
+/* ------------------------------------------------------------------ */
+
+export const ticketAdditives = pgTable(
+  "ticket_additives",
+  {
+    id: text("id").primaryKey(),
+    ticketId: text("ticket_id").notNull(),
+    additiveId: text("additive_id").notNull(),
+    dosage: doublePrecision("dosage").notNull(),
+    dosageUom: text("dosage_uom").notNull(),
+    notes: text("notes"),
+  },
+  (table) => ({
+    ticketIdx: index("ticket_additives_ticket_idx").on(table.ticketId),
+    additiveIdx: index("ticket_additives_additive_idx").on(table.additiveId),
   }),
 );
 

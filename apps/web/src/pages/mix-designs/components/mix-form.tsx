@@ -94,7 +94,7 @@ export function MixForm({ mix, onSubmit, onCancel, isSubmitting }: MixFormProps)
           dotSpec: mix.dotSpec ?? "",
           category: mix.category ?? "",
           tags: mix.tags,
-          specialInstructions: "",
+          specialInstructions: mix.specialInstructions ?? "",
           listPricePerUnit: mix.listPricePerUnit,
           unitOfMeasure: mix.unitOfMeasure,
           sortOrder: mix.sortOrder,

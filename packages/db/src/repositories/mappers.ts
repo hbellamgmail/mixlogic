@@ -1,11 +1,11 @@
-import type { Plant, Truck } from "@dcop/types";
+import type { Order, Plant, Ticket, TicketAdditive, TicketExtra, Truck } from "@dcop/types";
 
 export interface ListOptions {
   cursor?: string;
   limit?: number;
 }
 
-import { plants, trucks } from "../schema";
+import { orders, plants, ticketAdditives, ticketExtras, tickets, trucks } from "../schema";
 
 export function mapTruck(row: typeof trucks.$inferSelect): Truck {
   return {
@@ -94,5 +94,167 @@ export function mapPlant(row: typeof plants.$inferSelect): Plant {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,
+  };
+}
+
+export function mapOrder(row: typeof orders.$inferSelect): Order {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    externalId: row.externalId,
+    orderNumber: row.orderNumber,
+    businessLine: row.businessLine as Order["businessLine"],
+    orderType: row.orderType as Order["orderType"],
+    status: row.status as Order["status"],
+    customerId: row.customerId,
+    jobId: row.jobId,
+    mixId: row.mixId,
+    additiveIds: row.additiveIds,
+    quantityOrdered: row.quantityOrdered,
+    quantityDelivered: row.quantityDelivered,
+    quantityUnit: row.quantityUnit as Order["quantityUnit"],
+    loadSize: row.loadSize,
+    loadSpacingMin: row.loadSpacingMin,
+    pourType: row.pourType as Order["pourType"],
+    placementMethod: row.placementMethod as Order["placementMethod"],
+    deliveryDate: row.deliveryDate,
+    requestedTime: row.requestedTime,
+    priority: row.priority as Order["priority"],
+    siteContactName: row.siteContactName,
+    siteContactPhone: row.siteContactPhone,
+    poNumber: row.poNumber,
+    quoteId: row.quoteId,
+    specialInstructions: row.specialInstructions,
+    cancelledAt: row.cancelledAt,
+    cancelReason: row.cancelReason,
+    holdReason: row.holdReason,
+    salesRepId: row.salesRepId,
+    createdByUserId: row.createdByUserId,
+    createdBy: row.createdBy as Order["createdBy"],
+    copilotReasoning: row.copilotReasoning,
+    copilotConfidence: row.copilotConfidence,
+    notes: row.notes,
+    metadata: row.metadata ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    externalId: row.externalId,
+    ticketNumber: row.ticketNumber,
+    orderId: row.orderId,
+    customerId: row.customerId,
+    jobId: row.jobId ?? null,
+    plantId: row.plantId,
+    truckId: row.truckId,
+    driverId: row.driverId ?? null,
+    mixId: row.mixId,
+    plantMixId: row.plantMixId ?? null,
+    loadNumber: row.loadNumber,
+    totalLoads: row.totalLoads,
+    quantityYd: row.quantityYd,
+    quantityOrdered: row.quantityOrdered,
+    quantityBatched: row.quantityBatched,
+    quantityDischarged: row.quantityDischarged,
+    quantityReturned: row.quantityReturned,
+    cumulativeDelivered: row.cumulativeDelivered,
+    quantityUnit: (row.quantityUnit ?? "yd") as Ticket["quantityUnit"],
+    status: row.status as Ticket["status"],
+    billingStatus: (row.billingStatus ?? "unbilled") as Ticket["billingStatus"],
+    scheduledTime: row.scheduledTime,
+    assignedTime: row.assignedTime,
+    batchStartTime: row.batchStartTime,
+    batchEndTime: row.batchEndTime,
+    waterAddedTime: row.waterAddedTime,
+    departPlantTime: row.departPlantTime,
+    arriveAtSiteTime: row.arriveAtSiteTime,
+    startPourTime: row.startPourTime,
+    endPourTime: row.endPourTime,
+    departSiteTime: row.departSiteTime,
+    returnPlantTime: row.returnPlantTime,
+    actualWeights: row.actualWeights,
+    targetWeights: row.targetWeights,
+    waterTotal: row.waterTotal,
+    waterWithheld: row.waterWithheld,
+    maxWaterAllowedAtSite: row.maxWaterAllowedAtSite,
+    waterAddedAtSite: row.waterAddedAtSite,
+    slump: row.slump,
+    airContent: row.airContent,
+    concreteTemperature: row.concreteTemperature,
+    ambientTemperature: row.ambientTemperature,
+    unitWeight: row.unitWeight,
+    timeLimitForDischarge: row.timeLimitForDischarge,
+    dischargeTimeExceeded: row.dischargeTimeExceeded,
+    grossWeightLbs: row.grossWeightLbs,
+    tareWeightLbs: row.tareWeightLbs,
+    netWeightLbs: row.netWeightLbs,
+    hmaTemperatureF: row.hmaTemperatureF,
+    acContentPct: row.acContentPct,
+    returnReason: row.returnReason as Ticket["returnReason"],
+    returnNotes: row.returnNotes,
+    returnDisposition: row.returnDisposition as Ticket["returnDisposition"],
+    rejectedAt: row.rejectedAt,
+    rejectReason: row.rejectReason as Ticket["rejectReason"],
+    rejectNotes: row.rejectNotes,
+    rejectFault: row.rejectFault as Ticket["rejectFault"],
+    cancelledAt: row.cancelledAt,
+    cancelledBy: row.cancelledBy,
+    cancelReason: row.cancelReason as Ticket["cancelReason"],
+    cancelChargeType: row.cancelChargeType as Ticket["cancelChargeType"],
+    voidedAt: row.voidedAt,
+    voidedBy: row.voidedBy,
+    voidReason: row.voidReason,
+    customerSignature: row.customerSignature,
+    signedByName: row.signedByName,
+    signedAt: row.signedAt,
+    waitTimeMin: row.waitTimeMin,
+    isShortLoad: row.isShortLoad,
+    isOvertime: row.isOvertime,
+    shortLoadFee: row.shortLoadFee ? Number(row.shortLoadFee) : null,
+    waitTimeFee: row.waitTimeFee ? Number(row.waitTimeFee) : null,
+    overtimeSurcharge: row.overtimeSurcharge ? Number(row.overtimeSurcharge) : null,
+    createdBy: row.createdBy as Ticket["createdBy"],
+    copilotReasoning: row.copilotReasoning,
+    copilotConfidence: row.copilotConfidence,
+    dispatcherOverride: row.dispatcherOverride,
+    overrideDetails: row.overrideDetails,
+    predictedEtaToSite: row.predictedEtaToSite,
+    predictedDrumTime: row.predictedDrumTime,
+    predictedWaitAtSite: row.predictedWaitAtSite,
+    predictedRoundTrip: row.predictedRoundTrip,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+export function mapTicketExtra(row: typeof ticketExtras.$inferSelect): TicketExtra {
+  return {
+    id: row.id,
+    ticketId: row.ticketId,
+    extraId: row.extraId,
+    quantity: row.quantity,
+    unitPrice: Number(row.unitPrice),
+    amount: Number(row.amount),
+    waived: row.waived,
+    waivedBy: row.waivedBy,
+    notes: row.notes,
+  };
+}
+
+export function mapTicketAdditive(row: typeof ticketAdditives.$inferSelect): TicketAdditive {
+  return {
+    id: row.id,
+    ticketId: row.ticketId,
+    additiveId: row.additiveId,
+    dosage: row.dosage,
+    dosageUom: row.dosageUom,
+    notes: row.notes,
   };
 }

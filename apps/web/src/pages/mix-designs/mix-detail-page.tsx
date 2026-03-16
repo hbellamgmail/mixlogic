@@ -445,6 +445,7 @@ export function MixDetailPage() {
                 dotSpec: mix.dotSpec,
                 category: mix.category,
                 tags: mix.tags,
+                specialInstructions: mix.specialInstructions,
                 listPricePerUnit: mix.listPricePerUnit,
                 priceLabel: null,
                 unitOfMeasure: mix.unitOfMeasure,

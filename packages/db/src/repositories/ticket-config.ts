@@ -1,0 +1,266 @@
+import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
+
+import type {
+  Ticket,
+  TicketAdditive,
+  TicketAdditiveCreateInput,
+  TicketCreateInput,
+  TicketExtra,
+  TicketExtraCreateInput,
+  TicketUpdateInput,
+} from "@dcop/types";
+
+import { requireDatabase, type DatabaseClients } from "../client";
+import { ticketAdditives, ticketExtras, tickets } from "../schema";
+import { mapTicket, mapTicketAdditive, mapTicketExtra, type ListOptions } from "./mappers";
+
+export interface TicketConfigRepository {
+  getById(ticketId: string, tenantId: string): Promise<Ticket | null>;
+  listByTenant(tenantId: string, options?: ListOptions): Promise<Ticket[]>;
+  listByOrder(orderId: string, tenantId: string): Promise<Ticket[]>;
+  listByDriver(driverId: string, tenantId: string): Promise<Ticket[]>;
+  listByStatus(tenantId: string, status: string): Promise<Ticket[]>;
+  create(id: string, tenantId: string, data: TicketCreateInput): Promise<Ticket>;
+  update(ticketId: string, tenantId: string, data: TicketUpdateInput): Promise<Ticket | null>;
+  softDelete(ticketId: string, tenantId: string): Promise<boolean>;
+
+  // Join table operations
+  listExtras(ticketId: string): Promise<TicketExtra[]>;
+  addExtra(id: string, data: TicketExtraCreateInput): Promise<TicketExtra>;
+  removeExtra(ticketExtraId: string): Promise<boolean>;
+  listAdditives(ticketId: string): Promise<TicketAdditive[]>;
+  addAdditive(id: string, data: TicketAdditiveCreateInput): Promise<TicketAdditive>;
+  removeAdditive(ticketAdditiveId: string): Promise<boolean>;
+}
+
+export function createTicketConfigRepository(clients: DatabaseClients): TicketConfigRepository {
+  return {
+    async getById(ticketId, tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .select()
+        .from(tickets)
+        .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
+        .limit(1);
+      return row ? mapTicket(row) : null;
+    },
+
+    async listByTenant(tenantId, options) {
+      const db = requireDatabase(clients);
+      const conditions = [eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)];
+      if (options?.cursor) conditions.push(gt(tickets.id, options.cursor));
+      let query = db
+        .select()
+        .from(tickets)
+        .where(and(...conditions))
+        .orderBy(desc(tickets.scheduledTime));
+      if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
+      const rows = await query;
+      return rows.map(mapTicket);
+    },
+
+    async listByOrder(orderId, tenantId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(tickets)
+        .where(and(eq(tickets.orderId, orderId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
+        .orderBy(asc(tickets.scheduledTime));
+      return rows.map(mapTicket);
+    },
+
+    async listByDriver(driverId, tenantId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(tickets)
+        .where(and(eq(tickets.driverId, driverId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
+        .orderBy(desc(tickets.scheduledTime));
+      return rows.map(mapTicket);
+    },
+
+    async listByStatus(tenantId, status) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(tickets)
+        .where(and(eq(tickets.tenantId, tenantId), eq(tickets.status, status), isNull(tickets.deletedAt)))
+        .orderBy(desc(tickets.scheduledTime));
+      return rows.map(mapTicket);
+    },
+
+    async create(id, tenantId, data) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .insert(tickets)
+        .values({
+          id,
+          tenantId,
+          externalId: data.externalId,
+          ticketNumber: data.ticketNumber,
+          orderId: data.orderId,
+          customerId: data.customerId,
+          jobId: data.jobId ?? null,
+          plantId: data.plantId,
+          truckId: data.truckId,
+          driverId: data.driverId ?? null,
+          mixId: data.mixId,
+          plantMixId: data.plantMixId ?? null,
+          loadNumber: data.loadNumber ?? null,
+          totalLoads: data.totalLoads ?? null,
+          quantityYd: data.quantityYd,
+          quantityOrdered: data.quantityOrdered ?? null,
+          quantityUnit: data.quantityUnit ?? "yd",
+          status: data.status ?? "scheduled",
+          billingStatus: data.billingStatus ?? "unbilled",
+          scheduledTime: data.scheduledTime,
+          timeLimitForDischarge: data.timeLimitForDischarge ?? null,
+          createdBy: data.createdBy ?? "manual",
+          copilotReasoning: data.copilotReasoning ?? null,
+          copilotConfidence: data.copilotConfidence ?? null,
+          dispatcherOverride: data.dispatcherOverride ?? false,
+          overrideDetails: data.overrideDetails ?? null,
+          predictedEtaToSite: data.predictedEtaToSite ?? null,
+          predictedDrumTime: data.predictedDrumTime ?? null,
+          predictedWaitAtSite: data.predictedWaitAtSite ?? null,
+          predictedRoundTrip: data.predictedRoundTrip ?? null,
+          notes: data.notes ?? null,
+        })
+        .returning();
+      return mapTicket(row);
+    },
+
+    async update(ticketId, tenantId, data) {
+      const db = requireDatabase(clients);
+      const setData: Record<string, unknown> = { updatedAt: new Date() };
+
+      // Map all updateable fields
+      const directFields = [
+        "externalId", "ticketNumber", "orderId", "customerId", "jobId",
+        "plantId", "truckId", "driverId", "mixId", "plantMixId",
+        "loadNumber", "totalLoads", "quantityYd", "quantityOrdered",
+        "quantityBatched", "quantityDischarged", "quantityReturned",
+        "cumulativeDelivered", "quantityUnit", "status", "billingStatus",
+        "scheduledTime", "assignedTime", "batchStartTime", "batchEndTime",
+        "waterAddedTime", "departPlantTime", "arriveAtSiteTime",
+        "startPourTime", "endPourTime", "departSiteTime", "returnPlantTime",
+        "waterTotal", "waterWithheld", "maxWaterAllowedAtSite", "waterAddedAtSite",
+        "slump", "airContent", "concreteTemperature", "ambientTemperature",
+        "unitWeight", "timeLimitForDischarge", "dischargeTimeExceeded",
+        "grossWeightLbs", "tareWeightLbs", "netWeightLbs",
+        "hmaTemperatureF", "acContentPct",
+        "returnReason", "returnNotes", "returnDisposition",
+        "rejectedAt", "rejectReason", "rejectNotes", "rejectFault",
+        "cancelledAt", "cancelledBy", "cancelReason", "cancelChargeType",
+        "voidedAt", "voidedBy", "voidReason",
+        "customerSignature", "signedByName", "signedAt",
+        "waitTimeMin", "isShortLoad", "isOvertime",
+        "shortLoadFee", "waitTimeFee", "overtimeSurcharge",
+        "createdBy", "copilotReasoning", "copilotConfidence",
+        "dispatcherOverride", "overrideDetails",
+        "predictedEtaToSite", "predictedDrumTime",
+        "predictedWaitAtSite", "predictedRoundTrip", "notes",
+      ] as const;
+
+      for (const field of directFields) {
+        if ((data as Record<string, unknown>)[field] !== undefined) {
+          setData[field] = (data as Record<string, unknown>)[field] ?? null;
+        }
+      }
+
+      // JSONB fields
+      if (data.actualWeights !== undefined) setData.actualWeights = data.actualWeights ?? null;
+      if (data.targetWeights !== undefined) setData.targetWeights = data.targetWeights ?? null;
+
+      const [row] = await db
+        .update(tickets)
+        .set(setData)
+        .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
+        .returning();
+      return row ? mapTicket(row) : null;
+    },
+
+    async softDelete(ticketId, tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .update(tickets)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
+        .returning();
+      return !!row;
+    },
+
+    // -- Join table: Extras --
+    async listExtras(ticketId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(ticketExtras)
+        .where(eq(ticketExtras.ticketId, ticketId));
+      return rows.map(mapTicketExtra);
+    },
+
+    async addExtra(id, data) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .insert(ticketExtras)
+        .values({
+          id,
+          ticketId: data.ticketId,
+          extraId: data.extraId,
+          quantity: data.quantity ?? 1,
+          unitPrice: String(data.unitPrice),
+          amount: String(data.amount),
+          waived: data.waived ?? false,
+          waivedBy: data.waivedBy ?? null,
+          notes: data.notes ?? null,
+        })
+        .returning();
+      return mapTicketExtra(row);
+    },
+
+    async removeExtra(ticketExtraId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .delete(ticketExtras)
+        .where(eq(ticketExtras.id, ticketExtraId))
+        .returning();
+      return !!row;
+    },
+
+    // -- Join table: Additives --
+    async listAdditives(ticketId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(ticketAdditives)
+        .where(eq(ticketAdditives.ticketId, ticketId));
+      return rows.map(mapTicketAdditive);
+    },
+
+    async addAdditive(id, data) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .insert(ticketAdditives)
+        .values({
+          id,
+          ticketId: data.ticketId,
+          additiveId: data.additiveId,
+          dosage: data.dosage,
+          dosageUom: data.dosageUom,
+          notes: data.notes ?? null,
+        })
+        .returning();
+      return mapTicketAdditive(row);
+    },
+
+    async removeAdditive(ticketAdditiveId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .delete(ticketAdditives)
+        .where(eq(ticketAdditives.id, ticketAdditiveId))
+        .returning();
+      return !!row;
+    },
+  };
+}

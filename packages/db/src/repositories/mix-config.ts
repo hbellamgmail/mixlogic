@@ -127,7 +127,7 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
           name: data.name,
           businessLine: data.businessLine ?? "ready_mix",
           status: data.status ?? "active",
-          specs: data.specs,
+          specs: data.specs as MixSpecs,
           specType: data.specType ?? "performance",
           dotSpec: data.dotSpec ?? null,
           category: data.category ?? null,

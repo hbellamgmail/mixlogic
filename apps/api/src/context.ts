@@ -14,6 +14,10 @@ import {
   createPlantMixMaterialRepository,
   createExtraConfigRepository,
   createAdditiveConfigRepository,
+  createCustomerConfigRepository,
+  createJobConfigRepository,
+  createOrderConfigRepository,
+  createTicketConfigRepository,
   type AreaRepository,
   type DatabaseClients,
   type DispatcherRepository,
@@ -30,6 +34,10 @@ import {
   type PlantMixMaterialRepository,
   type ExtraConfigRepository,
   type AdditiveConfigRepository,
+  type CustomerConfigRepository,
+  type JobConfigRepository,
+  type OrderConfigRepository,
+  type TicketConfigRepository,
 } from "@dcop/db";
 
 import type { TenantMembership, User } from "@dcop/types";
@@ -58,6 +66,10 @@ export interface Context {
     plantMixMaterial: PlantMixMaterialRepository;
     extra: ExtraConfigRepository;
     additive: AdditiveConfigRepository;
+    customer: CustomerConfigRepository;
+    job: JobConfigRepository;
+    order: OrderConfigRepository;
+    ticket: TicketConfigRepository;
   };
   state: ApiRuntimeState;
 }
@@ -86,6 +98,10 @@ export async function createContext(args: {
     plantMixMaterial: createPlantMixMaterialRepository(args.clients),
     extra: createExtraConfigRepository(args.clients),
     additive: createAdditiveConfigRepository(args.clients),
+    customer: createCustomerConfigRepository(args.clients),
+    job: createJobConfigRepository(args.clients),
+    order: createOrderConfigRepository(args.clients),
+    ticket: createTicketConfigRepository(args.clients),
   };
 
   // Dev-mode mock auth: resolve user from x-dev-user-email header

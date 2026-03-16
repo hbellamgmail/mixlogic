@@ -36,6 +36,15 @@ export const additiveRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `Material ${input.defaultMaterialId} not found.` });
         }
       }
+      // Validate compatible mix references
+      if (input.compatibleMixIds?.length) {
+        for (const mixId of input.compatibleMixIds) {
+          const mix = await ctx.repositories.mix.getById(mixId, ctx.tenantId);
+          if (!mix) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${mixId} not found.` });
+          }
+        }
+      }
       const id = generateId("add");
       try {
         return await ctx.repositories.additive.create(id, ctx.tenantId, input);
@@ -52,6 +61,15 @@ export const additiveRouter = router({
         const material = await ctx.repositories.material.getById(data.defaultMaterialId, ctx.tenantId);
         if (!material) {
           throw new TRPCError({ code: "BAD_REQUEST", message: `Material ${data.defaultMaterialId} not found.` });
+        }
+      }
+      // Validate compatible mix references
+      if (data.compatibleMixIds?.length) {
+        for (const mixId of data.compatibleMixIds) {
+          const mix = await ctx.repositories.mix.getById(mixId, ctx.tenantId);
+          if (!mix) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${mixId} not found.` });
+          }
         }
       }
       try {

@@ -1,0 +1,264 @@
+import type { JobCreateInput } from "@dcop/types";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Pencil } from "lucide-react";
+import { toast } from "sonner";
+
+import { AppShell } from "@/components/app-shell";
+import { MetricCardGrid } from "@/components/metric-card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useJobDetail } from "@/hooks/use-job-detail";
+import { JobForm } from "./components/job-form";
+
+const statusBadgeVariant = {
+  active: "success",
+  completed: "secondary",
+  on_hold: "warning",
+  cancelled: "danger",
+} as const;
+
+function capitalize(s: string) {
+  return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
+}
+
+function DetailField({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-xs font-medium uppercase text-muted-foreground">{label}</p>
+      <p className="mt-1 text-sm">{value}</p>
+    </div>
+  );
+}
+
+export function JobDetailPage() {
+  const { id } = useParams();
+  const jobId = id ?? "";
+
+  const {
+    job,
+    customer,
+    plants,
+    mixes,
+    isLoading,
+    error,
+    updateJob,
+  } = useJobDetail(jobId);
+
+  const [editOpen, setEditOpen] = useState(false);
+
+  async function handleUpdate(values: JobCreateInput) {
+    try {
+      await updateJob(values);
+      setEditOpen(false);
+      toast.success("Job updated.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update job.");
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <AppShell>
+        <p className="py-12 text-center text-sm text-muted-foreground">Loading job...</p>
+      </AppShell>
+    );
+  }
+
+  if (error) {
+    return (
+      <AppShell>
+        <p className="py-12 text-center text-sm text-destructive">
+          Failed to load job: {error.message}
+        </p>
+      </AppShell>
+    );
+  }
+
+  if (!job) {
+    return (
+      <AppShell>
+        <div className="flex flex-col items-center justify-center gap-3 py-20 text-muted-foreground">
+          <p className="text-lg font-medium">Job not found</p>
+          <Link to="/jobs" className="text-sm underline">Back to Jobs</Link>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const completionPct = job.estimatedVolumeYd && job.estimatedVolumeYd > 0
+    ? `${Math.round((job.deliveredVolumeYd / job.estimatedVolumeYd) * 100)}%`
+    : "\u2014";
+
+  // Build customers array for form (just the current customer if available)
+  const customersForForm = customer ? [{ id: customer.id, name: customer.name }] : [];
+
+  return (
+    <AppShell>
+      <div className="space-y-6">
+        {/* Back link + header */}
+        <div>
+          <Link to="/jobs" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="h-4 w-4" />
+            Back to Jobs
+          </Link>
+
+          <div className="flex items-start justify-between">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight">
+                {job.name} <span className="text-muted-foreground">({job.code})</span>
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <Badge variant={statusBadgeVariant[job.status]}>{capitalize(job.status)}</Badge>
+                {job.segmentLabel && <Badge variant="secondary">{job.segmentLabel}</Badge>}
+                {job.isDotJob && <Badge variant="warning">DOT</Badge>}
+                {job.isPrevailingWage && <Badge variant="info">Prevailing Wage</Badge>}
+                <span>\u00B7</span>
+                <Link to={`/customers/${job.customerId}`} className="hover:underline">
+                  {job.customerName}
+                </Link>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
+          </div>
+        </div>
+
+        {/* Metrics */}
+        <MetricCardGrid
+          items={[
+            { label: "Est. Volume", value: job.estimatedVolumeYd != null ? `${job.estimatedVolumeYd.toLocaleString()} yd\u00B3` : "\u2014" },
+            { label: "Delivered", value: `${job.deliveredVolumeYd.toLocaleString()} yd\u00B3` },
+            { label: "Completion", value: completionPct },
+            { label: "Travel Time", value: job.travelTimeMin != null ? `${job.travelTimeMin} min` : "\u2014" },
+          ]}
+        />
+
+        {/* Tabs */}
+        <Tabs defaultValue="details">
+          <TabsList>
+            <TabsTrigger value="details">Details</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="details">
+            <div className="space-y-4">
+              {/* Identity */}
+              <Card className="p-6">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Identity</p>
+                <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+                  <DetailField label="Code" value={job.code} />
+                  <DetailField label="Name" value={job.name} />
+                  <DetailField label="External ID" value={job.externalId} />
+                  <DetailField label="Status" value={capitalize(job.status)} />
+                  <div>
+                    <p className="text-xs font-medium uppercase text-muted-foreground">Customer</p>
+                    <Link to={`/customers/${job.customerId}`} className="mt-1 block text-sm hover:underline">
+                      {job.customerName}
+                    </Link>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Site & Location */}
+              <Card className="p-6">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Site & Location</p>
+                <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+                  <DetailField label="Address" value={job.siteAddressLabel || "\u2014"} />
+                  <DetailField label="County" value={job.county ?? "\u2014"} />
+                  <DetailField label="Max Truck Size" value={job.maxTruckSize ? capitalize(job.maxTruckSize) : "Standard"} />
+                </div>
+                {job.accessNotes && (
+                  <div className="mt-4">
+                    <p className="text-xs font-medium uppercase text-muted-foreground">Access Notes</p>
+                    <p className="mt-1 text-sm whitespace-pre-wrap">{job.accessNotes}</p>
+                  </div>
+                )}
+              </Card>
+
+              {/* Pour Info */}
+              <Card className="p-6">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pour Info</p>
+                <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+                  <DetailField label="Pour Type" value={job.pourTypeLabel ?? "\u2014"} />
+                  <DetailField label="Placement Method" value={job.placementMethodLabel ?? "\u2014"} />
+                  <DetailField label="Segment" value={job.segmentLabel ?? "\u2014"} />
+                  <DetailField label="Default Mix" value={job.defaultMixName ?? "\u2014"} />
+                  <DetailField label="Est. Volume" value={job.estimatedVolumeYd != null ? `${job.estimatedVolumeYd.toLocaleString()} yd\u00B3` : "\u2014"} />
+                  <DetailField label="Delivered" value={`${job.deliveredVolumeYd.toLocaleString()} yd\u00B3`} />
+                </div>
+              </Card>
+
+              {/* Scheduling */}
+              <Card className="p-6">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Scheduling</p>
+                <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+                  <DetailField label="Start Date" value={job.startDate ?? "\u2014"} />
+                  <DetailField label="Est. End Date" value={job.estimatedEndDate ?? "\u2014"} />
+                  <DetailField label="Delivery Window" value={job.preferredDeliveryWindow ?? "\u2014"} />
+                  <DetailField label="Load Spacing" value={job.loadSpacingMin != null ? `${job.loadSpacingMin} min` : "\u2014"} />
+                </div>
+              </Card>
+
+              {/* Commercial & Compliance */}
+              <Card className="p-6">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Commercial & Compliance</p>
+                <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+                  <DetailField label="PO Number" value={job.poNumber ?? "\u2014"} />
+                  <DetailField label="DOT Job" value={job.isDotJob ? "Yes" : "No"} />
+                  <DetailField label="Prevailing Wage" value={job.isPrevailingWage ? "Yes" : "No"} />
+                </div>
+              </Card>
+
+              {/* Operations */}
+              <Card className="p-6">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Operations</p>
+                <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+                  <DetailField label="Default Plant" value={job.defaultPlantName ?? "\u2014"} />
+                  <DetailField label="Travel Time" value={job.travelTimeMin != null ? `${job.travelTimeMin} min` : "\u2014"} />
+                  <DetailField label="Site Contact" value={job.siteContactName ?? "\u2014"} />
+                  <DetailField label="Contact Phone" value={job.siteContactPhone ?? "\u2014"} />
+                </div>
+                {job.notes && (
+                  <div className="mt-4">
+                    <p className="text-xs font-medium uppercase text-muted-foreground">Notes</p>
+                    <p className="mt-1 text-sm whitespace-pre-wrap">{job.notes}</p>
+                  </div>
+                )}
+              </Card>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Edit Job dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit Job</DialogTitle>
+            <DialogDescription>Update job details.</DialogDescription>
+          </DialogHeader>
+          <JobForm
+            key={job.id}
+            job={job}
+            customers={customersForForm}
+            plants={plants}
+            mixes={mixes}
+            onSubmit={handleUpdate}
+            onCancel={() => setEditOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </AppShell>
+  );
+}

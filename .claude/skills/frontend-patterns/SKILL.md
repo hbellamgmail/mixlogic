@@ -58,6 +58,15 @@ Takes `SuggestionViewModel[]`, manages approve/dismiss/edit state. Returns `{ pe
 - Place in `hooks/` for shared hooks
 - Feature-specific hooks can live in the feature folder
 
+### Shared Frontend Utilities
+
+`apps/web/src/lib/format.ts` is the canonical location for formatting functions shared across hooks. **Never** duplicate formatters in individual hooks; always import from `lib/format.ts`.
+
+Current utilities:
+- `formatLastUpdate(date: Date): string` — relative time label
+- `formatCurrency(amount: number): string` — "$X.XX"
+- `formatPricePerUnit(amount: number, uom: string): string` — "$X.XX/uom"
+
 ## Shared Component Rules
 
 Components in `components/shared/` must:
@@ -158,11 +167,107 @@ Section cards are the primary content container within a page:
 - Section header: `text-xs font-medium uppercase tracking-wider text-muted-foreground`
 - Internal spacing within a card: `space-y-2` or `space-y-3` (flexible per content density)
 
+### Metric Cards
+
+Every entity/config page uses `MetricCardGrid` from `@/components/metric-card` to display summary KPIs at the top of the page. **Never** build custom metric card layouts — always use this shared component.
+
+```tsx
+import { MetricCardGrid } from "@/components/metric-card";
+
+const metrics = [
+  { label: "TOTAL", value: items.length },
+  { label: "ACTIVE", value: activeCount },
+  { label: "WITH PRICE", value: pricedCount, detail: "60% of catalog" },
+];
+
+<MetricCardGrid items={metrics} />
+```
+
+Responsive behavior (handled automatically by the component):
+- **Mobile (< 640px)**: 3 columns, compact padding (`p-2`), smaller text (`text-lg` value, `text-[10px]` label), detail text hidden, `truncate` on labels
+- **Desktop (≥ 640px)**: columns adapt to item count (3–6), padding (`px-4 py-3`), `text-xl` value, `text-xs` label, detail text visible
+- **Consistent height**: detail line is always rendered (uses `\u00A0` when empty) so all cards match height across pages
+
+Rules:
+- Keep metric count between 3–6 per page — fewer than 3 wastes space, more than 6 is too dense
+- Labels should be short (1–2 words) to avoid truncation on mobile
+- Use `detail` sparingly — it's hidden on mobile, so never put critical info there
+- Values should be numbers or very short strings
+- Consistent ordering: Total first, then breakdowns, then rates/percentages last
+
 ### Grid Layouts
 
 - 2-column KPI: `grid grid-cols-2 gap-3 lg:grid-cols-4`
 - 2-panel split: `grid gap-6 lg:grid-cols-5` with `lg:col-span-2` / `lg:col-span-3`
 - Internal card grids: `gap-4` or `gap-6`
+
+## Form & Dialog Conventions
+
+All CRUD forms follow these standards:
+
+### Framework
+- **React Hook Form** with `useForm<EntityCreateInput>` for type safety
+- Use `Controller` for select/switch fields; `register` for text/number inputs
+- `useWatch` for reactive conditional rendering
+
+### Dialog Sizing
+- Form dialogs: `sm:max-w-lg`
+- Confirmation dialogs: `sm:max-w-md`
+- Scrollable body: `max-h-[60vh] overflow-y-auto px-1`
+
+### Section Grouping
+```tsx
+<p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+  Section Title
+</p>
+```
+
+### Conditional Field Cleanup
+When fields are shown/hidden by a toggle or select, **always** clear child values when the parent condition changes:
+
+```typescript
+const watchedToggle = useWatch({ control, name: "parentField" });
+useEffect(() => {
+  if (!watchedToggle) {
+    setValue("childField", null);
+  }
+}, [watchedToggle, setValue]);
+```
+
+### Nullable Select Pattern
+For select fields that map to nullable values, use a sentinel to allow resetting to null:
+
+```typescript
+const NONE_VALUE = "__none__";
+<Select
+  value={field.value ?? NONE_VALUE}
+  onValueChange={(v) => field.onChange(v === NONE_VALUE ? null : v)}
+>
+  <SelectItem value={NONE_VALUE}>None</SelectItem>
+  {/* ... */}
+</Select>
+```
+
+### Submit Guard & Toasts
+```typescript
+const [isSaving, setIsSaving] = useState(false);
+
+async function handleSubmit(values: EntityCreateInput) {
+  setIsSaving(true);
+  try {
+    await addEntity(values);
+    setDialogOpen(false);
+    toast.success("Entity added.");
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : "Failed to add entity.");
+  } finally {
+    setIsSaving(false);
+  }
+}
+```
+
+### Delete Confirmation
+Always use a separate confirmation dialog for destructive actions with `variant="destructive"` button.
 
 ## Design Token Compliance
 

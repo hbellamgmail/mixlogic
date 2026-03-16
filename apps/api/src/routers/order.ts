@@ -1,0 +1,153 @@
+import { orderCreateSchema, orderUpdateSchema } from "@dcop/types";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+
+import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { generateId } from "../lib/id";
+import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
+import { paginationInput, paginate } from "../lib/pagination";
+
+export const orderRouter = router({
+  list: authedProcedure.query(({ ctx }) =>
+    ctx.repositories.order.listByTenant(ctx.tenantId)),
+
+  listPaginated: authedProcedure
+    .input(paginationInput)
+    .query(async ({ ctx, input }) => {
+      const rows = await ctx.repositories.order.listByTenant(ctx.tenantId, input);
+      return paginate(rows, input.limit);
+    }),
+
+  listByCustomer: authedProcedure
+    .input(z.object({ customerId: z.string() }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.order.listByCustomer(input.customerId, ctx.tenantId)),
+
+  listByJob: authedProcedure
+    .input(z.object({ jobId: z.string() }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.order.listByJob(input.jobId, ctx.tenantId)),
+
+  listByDate: authedProcedure
+    .input(z.object({ deliveryDate: z.string() }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.order.listByDate(ctx.tenantId, input.deliveryDate)),
+
+  listByStatus: authedProcedure
+    .input(z.object({ status: z.string() }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.order.listByStatus(ctx.tenantId, input.status)),
+
+  getById: authedProcedure
+    .input(z.object({ orderId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
+      if (!order) throwNotFound("Order", input.orderId);
+      return order;
+    }),
+
+  create: dispatcherProcedure
+    .input(orderCreateSchema)
+    .mutation(async ({ ctx, input }) => {
+      // Validate customerId FK
+      const customer = await ctx.repositories.customer.getById(input.customerId, ctx.tenantId);
+      if (!customer) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${input.customerId} not found.` });
+      }
+      // Validate jobId FK
+      if (input.jobId) {
+        const job = await ctx.repositories.job.getById(input.jobId, ctx.tenantId);
+        if (!job) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${input.jobId} not found.` });
+        }
+      }
+      // Validate mixId FK
+      const mix = await ctx.repositories.mix.getById(input.mixId, ctx.tenantId);
+      if (!mix) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${input.mixId} not found.` });
+      }
+      const id = generateId("ord");
+      try {
+        return await ctx.repositories.order.create(id, ctx.tenantId, input);
+      } catch (err) {
+        handleUniqueConstraint(err, "An order with this order number or external ID already exists.");
+      }
+    }),
+
+  update: dispatcherProcedure
+    .input(z.object({ orderId: z.string() }).merge(orderUpdateSchema))
+    .mutation(async ({ ctx, input }) => {
+      const { orderId, ...data } = input;
+      if (data.customerId) {
+        const customer = await ctx.repositories.customer.getById(data.customerId, ctx.tenantId);
+        if (!customer) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${data.customerId} not found.` });
+        }
+      }
+      if (data.jobId) {
+        const job = await ctx.repositories.job.getById(data.jobId, ctx.tenantId);
+        if (!job) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${data.jobId} not found.` });
+        }
+      }
+      if (data.mixId) {
+        const mix = await ctx.repositories.mix.getById(data.mixId, ctx.tenantId);
+        if (!mix) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${data.mixId} not found.` });
+        }
+      }
+      try {
+        const updated = await ctx.repositories.order.update(orderId, ctx.tenantId, data);
+        if (!updated) throwNotFound("Order", orderId);
+        return updated;
+      } catch (err) {
+        handleUniqueConstraint(err, "An order with this order number or external ID already exists.");
+      }
+    }),
+
+  cancel: dispatcherProcedure
+    .input(z.object({ orderId: z.string(), reason: z.string().max(2000) }))
+    .mutation(async ({ ctx, input }) => {
+      const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
+        status: "cancelled",
+        cancelledAt: new Date() as unknown as Date,
+        cancelReason: input.reason,
+      } as Record<string, unknown>);
+      if (!updated) throwNotFound("Order", input.orderId);
+      return updated;
+    }),
+
+  hold: dispatcherProcedure
+    .input(z.object({ orderId: z.string(), reason: z.string().max(2000) }))
+    .mutation(async ({ ctx, input }) => {
+      const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
+        status: "on_hold",
+        holdReason: input.reason,
+      } as Record<string, unknown>);
+      if (!updated) throwNotFound("Order", input.orderId);
+      return updated;
+    }),
+
+  resume: dispatcherProcedure
+    .input(z.object({ orderId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
+      if (!order) throwNotFound("Order", input.orderId);
+      if (order.status !== "on_hold") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Order is not on hold." });
+      }
+      const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
+        status: "confirmed",
+        holdReason: null,
+      } as Record<string, unknown>);
+      return updated;
+    }),
+
+  delete: dispatcherProcedure
+    .input(z.object({ orderId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const deleted = await ctx.repositories.order.softDelete(input.orderId, ctx.tenantId);
+      if (!deleted) throwNotFound("Order", input.orderId);
+      return { success: true };
+    }),
+});

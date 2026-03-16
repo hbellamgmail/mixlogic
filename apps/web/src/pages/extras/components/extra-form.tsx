@@ -1,4 +1,5 @@
 import type { ExtraConfigViewModel, ExtraCreateInput } from "@dcop/types";
+import { useEffect } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -132,6 +133,15 @@ export function ExtraForm({ extra, onSubmit, onCancel, isSubmitting }: ExtraForm
   const watchedTrigger = useWatch({ control, name: "trigger" });
   const watchedCalcMethod = useWatch({ control, name: "calcMethod" });
 
+  // Clear schedule fields when trigger changes away from auto_schedule
+  useEffect(() => {
+    if (watchedTrigger !== "auto_schedule") {
+      setValue("appliesOnDays", null);
+      setValue("appliesAfterHour", null);
+      setValue("appliesBeforeHour", null);
+    }
+  }, [watchedTrigger, setValue]);
+
   function toggleDay(day: number) {
     const current = getValues("appliesOnDays") ?? [];
     const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day].sort();
@@ -232,11 +242,12 @@ export function ExtraForm({ extra, onSubmit, onCancel, isSubmitting }: ExtraForm
                     name="appliesAfterHour"
                     render={({ field }) => (
                       <Select
-                        value={field.value != null ? String(field.value) : ""}
-                        onValueChange={(v) => field.onChange(v ? Number(v) : null)}
+                        value={field.value != null ? String(field.value) : "__any__"}
+                        onValueChange={(v) => field.onChange(v === "__any__" ? null : Number(v))}
                       >
                         <SelectTrigger><SelectValue placeholder="Any" /></SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="__any__">Any</SelectItem>
                           {hourOptions.map((opt) => (
                             <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                           ))}
@@ -252,11 +263,12 @@ export function ExtraForm({ extra, onSubmit, onCancel, isSubmitting }: ExtraForm
                     name="appliesBeforeHour"
                     render={({ field }) => (
                       <Select
-                        value={field.value != null ? String(field.value) : ""}
-                        onValueChange={(v) => field.onChange(v ? Number(v) : null)}
+                        value={field.value != null ? String(field.value) : "__any__"}
+                        onValueChange={(v) => field.onChange(v === "__any__" ? null : Number(v))}
                       >
                         <SelectTrigger><SelectValue placeholder="Any" /></SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="__any__">Any</SelectItem>
                           {hourOptions.map((opt) => (
                             <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                           ))}

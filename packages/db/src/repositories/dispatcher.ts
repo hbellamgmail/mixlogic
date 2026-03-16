@@ -5,7 +5,7 @@ import type { CopilotSuggestion, Plant, Ticket, Truck } from "@dcop/types";
 
 import { copilotSuggestions, plants, tenants, tickets, trucks } from "../schema";
 import { requireDatabase, type DatabaseClients } from "../client";
-import { mapPlant, mapTruck } from "./mappers";
+import { mapPlant, mapTicket, mapTruck } from "./mappers";
 
 function getTenantTimezoneBounds(now: Date, timezone: string) {
   const zonedNow = DateTime.fromJSDate(now, { zone: timezone });
@@ -26,43 +26,6 @@ async function getTenantTimezone(clients: DatabaseClients, tenantId: string) {
     .limit(1);
 
   return tenant?.timezone ?? "UTC";
-}
-
-function mapTicket(row: typeof tickets.$inferSelect): Ticket {
-  return {
-    id: row.id,
-    tenantId: row.tenantId,
-    externalId: row.externalId,
-    orderId: row.orderId,
-    customerId: row.customerId,
-    plantId: row.plantId,
-    truckId: row.truckId,
-    mixId: row.mixId,
-    plantMixId: (row as Record<string, unknown>).plantMixId as string | null ?? null,
-    quantityYd: row.quantityYd,
-    status: row.status as Ticket["status"],
-    scheduledTime: row.scheduledTime,
-    batchStartTime: row.batchStartTime,
-    batchEndTime: row.batchEndTime,
-    departPlantTime: row.departPlantTime,
-    arriveAtSiteTime: row.arriveAtSiteTime,
-    startPourTime: row.startPourTime,
-    endPourTime: row.endPourTime,
-    departSiteTime: row.departSiteTime,
-    returnPlantTime: row.returnPlantTime,
-    actualWeights: row.actualWeights,
-    waterAdded: row.waterAdded,
-    slump: row.slump,
-    createdBy: row.createdBy as Ticket["createdBy"],
-    copilotReasoning: row.copilotReasoning,
-    copilotConfidence: row.copilotConfidence,
-    dispatcherOverride: row.dispatcherOverride,
-    overrideDetails: row.overrideDetails,
-    predictedEtaToSite: row.predictedEtaToSite,
-    predictedDrumTime: row.predictedDrumTime,
-    predictedWaitAtSite: row.predictedWaitAtSite,
-    predictedRoundTrip: row.predictedRoundTrip,
-  };
 }
 
 function mapSuggestion(row: typeof copilotSuggestions.$inferSelect): CopilotSuggestion {

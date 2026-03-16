@@ -1,0 +1,102 @@
+import { jobCreateSchema, jobUpdateSchema } from "@dcop/types";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+
+import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { generateId } from "../lib/id";
+import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
+import { paginationInput, paginate } from "../lib/pagination";
+
+export const jobRouter = router({
+  list: authedProcedure.query(({ ctx }) =>
+    ctx.repositories.job.listByTenant(ctx.tenantId)),
+
+  listPaginated: authedProcedure
+    .input(paginationInput)
+    .query(async ({ ctx, input }) => {
+      const rows = await ctx.repositories.job.listByTenant(ctx.tenantId, input);
+      return paginate(rows, input.limit);
+    }),
+
+  listByCustomer: authedProcedure
+    .input(z.object({ customerId: z.string() }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.job.listByCustomer(input.customerId, ctx.tenantId)),
+
+  getById: authedProcedure
+    .input(z.object({ jobId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const job = await ctx.repositories.job.getById(input.jobId, ctx.tenantId);
+      if (!job) throwNotFound("Job", input.jobId);
+      return job;
+    }),
+
+  create: dispatcherProcedure
+    .input(jobCreateSchema)
+    .mutation(async ({ ctx, input }) => {
+      // Validate customerId FK
+      const customer = await ctx.repositories.customer.getById(input.customerId, ctx.tenantId);
+      if (!customer) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${input.customerId} not found.` });
+      }
+      // Validate defaultMixId FK
+      if (input.defaultMixId) {
+        const mix = await ctx.repositories.mix.getById(input.defaultMixId, ctx.tenantId);
+        if (!mix) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${input.defaultMixId} not found.` });
+        }
+      }
+      // Validate defaultPlantId FK
+      if (input.defaultPlantId) {
+        const plant = await ctx.repositories.plant.getById(input.defaultPlantId, ctx.tenantId);
+        if (!plant) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.defaultPlantId} not found.` });
+        }
+      }
+      const id = generateId("job");
+      try {
+        return await ctx.repositories.job.create(id, ctx.tenantId, input);
+      } catch (err) {
+        handleUniqueConstraint(err, "A job with this code or external ID already exists.");
+      }
+    }),
+
+  update: dispatcherProcedure
+    .input(z.object({ jobId: z.string() }).merge(jobUpdateSchema))
+    .mutation(async ({ ctx, input }) => {
+      const { jobId, ...data } = input;
+      if (data.customerId) {
+        const customer = await ctx.repositories.customer.getById(data.customerId, ctx.tenantId);
+        if (!customer) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${data.customerId} not found.` });
+        }
+      }
+      if (data.defaultMixId) {
+        const mix = await ctx.repositories.mix.getById(data.defaultMixId, ctx.tenantId);
+        if (!mix) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${data.defaultMixId} not found.` });
+        }
+      }
+      if (data.defaultPlantId) {
+        const plant = await ctx.repositories.plant.getById(data.defaultPlantId, ctx.tenantId);
+        if (!plant) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${data.defaultPlantId} not found.` });
+        }
+      }
+      try {
+        const updated = await ctx.repositories.job.update(jobId, ctx.tenantId, data);
+        if (!updated) throwNotFound("Job", jobId);
+        return updated;
+      } catch (err) {
+        handleUniqueConstraint(err, "A job with this code or external ID already exists.");
+      }
+    }),
+
+  delete: dispatcherProcedure
+    .input(z.object({ jobId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const deleted = await ctx.repositories.job.softDelete(input.jobId, ctx.tenantId);
+      if (!deleted) throwNotFound("Job", input.jobId);
+      return { success: true };
+    }),
+});

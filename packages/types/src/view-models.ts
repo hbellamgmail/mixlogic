@@ -1,8 +1,9 @@
 import type { CopilotSuggestion } from "./copilot";
 import type {
-  Address, AreaStatus, BusinessLine, ExtraCalcMethod, ExtraTrigger, ExtraType,
-  FeatureFlags, FuelType, MaterialStatus, MaterialType, MixSpecs, MixStatus,
-  OperationalDefaults, Plant, SpecType, Ticket,
+  Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
+  ExtraCalcMethod, ExtraTrigger, ExtraType,
+  FeatureFlags, FuelType, JobStatus, MaterialStatus, MaterialType, MaxTruckSize, MixSpecs, MixStatus,
+  OperationalDefaults, PaymentTerms, PlacementMethod, Plant, PourType, PriorityTier, Segment, SpecType, Ticket,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
 
@@ -771,6 +772,7 @@ export interface MixConfigViewModel {
   dotSpec: string | null;
   category: string | null;
   tags: string[];
+  specialInstructions: string | null;
   listPricePerUnit: number | null;
   priceLabel: string | null;
   unitOfMeasure: "yd" | "ton";
@@ -835,5 +837,141 @@ export interface AdditiveConfigViewModel {
   drumTimeAdjustMin: number | null;
   drumTimeLabel: string | null;
   sortOrder: number;
+  lastUpdateLabel: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Customer config view-model (customer management)                   */
+/* ------------------------------------------------------------------ */
+
+/** Customer row for the /customers configuration page. */
+export interface CustomerConfigViewModel {
+  id: string;
+  externalId: string;
+  code: string;
+  name: string;
+  dba: string | null;
+
+  // Classification
+  status: CustomerStatus;
+  statusTone: UiTone;
+  customerType: CustomerType;
+  customerTypeLabel: string;
+
+  // Credit
+  creditStatus: CreditStatus;
+  creditStatusTone: UiTone;
+  paymentTerms: PaymentTerms;
+  paymentTermsLabel: string;
+  priorityTier: PriorityTier;
+  priorityTierLabel: string;
+  creditLimit: number;
+  creditUsed: number;
+  overdueAmount: number;
+
+  // Flags
+  taxExempt: boolean;
+  poRequired: boolean;
+
+  // Contact
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+
+  // Address
+  billingAddress: Address | null;
+  billingAddressLabel: string | null;
+  mailingAddress: Address | null;
+
+  // Operational
+  defaultPlantId: string | null;
+  defaultPlantName: string | null;
+  salesRepId: string | null;
+  parentCustomerId: string | null;
+
+  // Tax
+  taxExemptCertNo: string | null;
+  taxExemptExpiry: Date | null;
+
+  // Metrics
+  ytdVolumeYd: number;
+  lifetimeVolumeYd: number;
+  avgMarginPct: number | null;
+  avgSiteWaitMin: number | null;
+  jobCount: number;
+
+  // Notes
+  notes: string | null;
+
+  lastUpdateLabel: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Job config view-model (job/project management)                     */
+/* ------------------------------------------------------------------ */
+
+/** Job row for the /jobs configuration page. */
+export interface JobConfigViewModel {
+  id: string;
+  externalId: string;
+  code: string;
+  name: string;
+
+  // Customer
+  customerId: string;
+  customerName: string;
+
+  // Status
+  status: JobStatus;
+  statusTone: UiTone;
+
+  // Location
+  siteAddress: Address;
+  siteAddressLabel: string;
+  county: string | null;
+  lat: number | null;
+  lng: number | null;
+  accessNotes: string | null;
+  maxTruckSize: MaxTruckSize | null;
+
+  // Pour Info
+  pourType: PourType | null;
+  pourTypeLabel: string | null;
+  placementMethod: PlacementMethod | null;
+  placementMethodLabel: string | null;
+  segment: Segment | null;
+  segmentLabel: string | null;
+  defaultMixId: string | null;
+  defaultMixName: string | null;
+
+  // Volume
+  estimatedVolumeYd: number | null;
+  deliveredVolumeYd: number;
+  volumeProgressLabel: string;
+
+  // Scheduling
+  startDate: string | null;
+  estimatedEndDate: string | null;
+  dateRangeLabel: string | null;
+  preferredDeliveryWindow: string | null;
+  loadSpacingMin: number | null;
+
+  // Commercial
+  poNumber: string | null;
+  contractId: string | null;
+  isDotJob: boolean;
+  isPrevailingWage: boolean;
+
+  // Operations
+  defaultPlantId: string | null;
+  defaultPlantName: string | null;
+  travelTimeMin: number | null;
+  siteContactName: string | null;
+  siteContactPhone: string | null;
+  salesRepId: string | null;
+
+  // Notes
+  notes: string | null;
+
   lastUpdateLabel: string;
 }

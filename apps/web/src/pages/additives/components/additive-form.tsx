@@ -1,4 +1,5 @@
 import type { AdditiveConfigViewModel, AdditiveCreateInput, Material, Mix } from "@dcop/types";
+import { useEffect } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -89,6 +90,14 @@ export function AdditiveForm({ additive, materials, mixes, onSubmit, onCancel, i
   });
 
   const watchedAffectsDrumTime = useWatch({ control, name: "affectsDrumTime" });
+
+  // Clear drum time adjustment when toggle is turned off
+  useEffect(() => {
+    if (!watchedAffectsDrumTime) {
+      setValue("drumTimeAdjustMin", null);
+    }
+  }, [watchedAffectsDrumTime, setValue]);
+
   const watchedCompatibleMixIds = useWatch({ control, name: "compatibleMixIds" }) ?? [];
 
   const mixMap = new Map(mixes.map((m) => [m.id, m]));

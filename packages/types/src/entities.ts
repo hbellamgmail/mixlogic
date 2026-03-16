@@ -24,7 +24,10 @@ export type TruckAssignmentType = "dedicated" | "float" | "leased";
 export type TruckOwnershipType = "owned" | "leased" | "rented" | "owner_operator";
 
 export type TicketStatus =
+  | "will_call"
+  | "on_hold"
   | "scheduled"
+  | "assigned"
   | "batching"
   | "loaded"
   | "in_transit"
@@ -32,7 +35,84 @@ export type TicketStatus =
   | "pouring"
   | "returning"
   | "completed"
-  | "cancelled";
+  | "rejected"
+  | "cancelled"
+  | "void";
+
+/* ------------------------------------------------------------------ */
+/*  Order types                                                        */
+/* ------------------------------------------------------------------ */
+
+export type OrderStatus =
+  | "draft"
+  | "confirmed"
+  | "scheduled"
+  | "in_progress"
+  | "completed"
+  | "invoiced"
+  | "cancelled"
+  | "on_hold";
+
+export type OrderType = "standard" | "will_call";
+export type OrderPriority = "normal" | "rush" | "hot_load";
+export type QuantityUnit = "yd" | "tons";
+
+/* ------------------------------------------------------------------ */
+/*  Ticket billing & exception types                                   */
+/* ------------------------------------------------------------------ */
+
+export type BillingStatus =
+  | "unbilled"
+  | "ready_to_bill"
+  | "billed"
+  | "partially_billed"
+  | "credit_issued"
+  | "not_billable"
+  | "write_off";
+
+export type ReturnReason =
+  | "over_ordered"
+  | "site_not_ready"
+  | "customer_cancelled"
+  | "mix_rejected"
+  | "drum_time_exceeded"
+  | "weather"
+  | "equipment_failure"
+  | "access_blocked"
+  | "other";
+
+export type ReturnDisposition =
+  | "reclaimed"
+  | "ecology_blocks"
+  | "washout_pit"
+  | "reused"
+  | "disposed"
+  | "pending";
+
+export type RejectReason =
+  | "slump_out_of_spec"
+  | "wrong_mix"
+  | "temperature_out_of_spec"
+  | "drum_time_exceeded"
+  | "contamination"
+  | "air_content_out_of_spec"
+  | "customer_not_ready"
+  | "duplicate_delivery"
+  | "other";
+
+export type RejectFault = "producer" | "customer" | "disputed";
+
+export type CancelReason =
+  | "customer_request"
+  | "credit_hold"
+  | "weather"
+  | "plant_breakdown"
+  | "truck_unavailable"
+  | "dispatcher_decision"
+  | "duplicate"
+  | "other";
+
+export type CancelChargeType = "none" | "partial" | "full";
 
 export type DecisionSource =
   | "manual"
@@ -111,29 +191,112 @@ export interface Truck {
 }
 
 export interface Ticket {
+  // A. Identity
   id: string;
   tenantId: string;
   externalId: string;
+  ticketNumber: string;
+
+  // B. Relationships
   orderId: string;
   customerId: string;
+  jobId: string | null;
   plantId: string;
   truckId: string;
+  driverId: string | null;
   mixId: string;
   plantMixId: string | null;
+
+  // C. Load info
+  loadNumber: number | null;
+  totalLoads: number | null;
   quantityYd: number;
+  quantityOrdered: number | null;
+  quantityBatched: number | null;
+  quantityDischarged: number | null;
+  quantityReturned: number | null;
+  cumulativeDelivered: number | null;
+  quantityUnit: QuantityUnit;
+
+  // D. Status
   status: TicketStatus;
+  billingStatus: BillingStatus;
+
+  // E. Lifecycle timestamps
   scheduledTime: Date;
+  assignedTime: Date | null;
   batchStartTime: Date | null;
   batchEndTime: Date | null;
+  waterAddedTime: Date | null;
   departPlantTime: Date | null;
   arriveAtSiteTime: Date | null;
   startPourTime: Date | null;
   endPourTime: Date | null;
   departSiteTime: Date | null;
   returnPlantTime: Date | null;
+
+  // F. Batch data (from batch plant)
   actualWeights: Record<string, number> | null;
-  waterAdded: number | null;
+  targetWeights: Record<string, number> | null;
+  waterTotal: number | null;
+  waterWithheld: number | null;
+  maxWaterAllowedAtSite: number | null;
+  waterAddedAtSite: number | null;
+
+  // G. QC (on-ticket)
   slump: number | null;
+  airContent: number | null;
+  concreteTemperature: number | null;
+  ambientTemperature: number | null;
+  unitWeight: number | null;
+
+  // H. ASTM C94 compliance
+  timeLimitForDischarge: number | null;
+  dischargeTimeExceeded: boolean;
+
+  // I. Asphalt-specific
+  grossWeightLbs: number | null;
+  tareWeightLbs: number | null;
+  netWeightLbs: number | null;
+  hmaTemperatureF: number | null;
+  acContentPct: number | null;
+
+  // J. Return tracking
+  returnReason: ReturnReason | null;
+  returnNotes: string | null;
+  returnDisposition: ReturnDisposition | null;
+
+  // K. Rejection
+  rejectedAt: Date | null;
+  rejectReason: RejectReason | null;
+  rejectNotes: string | null;
+  rejectFault: RejectFault | null;
+
+  // L. Cancellation
+  cancelledAt: Date | null;
+  cancelledBy: string | null;
+  cancelReason: CancelReason | null;
+  cancelChargeType: CancelChargeType | null;
+
+  // M. Void
+  voidedAt: Date | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+
+  // N. Proof of delivery
+  customerSignature: string | null;
+  signedByName: string | null;
+  signedAt: Date | null;
+
+  // O. Wait & fees
+  waitTimeMin: number | null;
+  isShortLoad: boolean;
+  isOvertime: boolean;
+  shortLoadFee: number | null;
+  waitTimeFee: number | null;
+  overtimeSurcharge: number | null;
+
+  // P. AI-native
   createdBy: DecisionSource;
   copilotReasoning: string | null;
   copilotConfidence: number | null;
@@ -143,6 +306,14 @@ export interface Ticket {
   predictedDrumTime: number | null;
   predictedWaitAtSite: number | null;
   predictedRoundTrip: number | null;
+
+  // Q. Notes
+  notes: string | null;
+
+  // R. Lifecycle
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -255,20 +426,171 @@ export interface Plant {
   deletedAt: Date | null;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Customer types & entity                                            */
+/* ------------------------------------------------------------------ */
+
+export type CustomerStatus = "active" | "inactive" | "hold" | "prospect";
+
+export type CustomerType =
+  | "general_contractor"
+  | "subcontractor"
+  | "homeowner"
+  | "government"
+  | "developer"
+  | "commercial_other";
+
+export type CreditStatus = "approved" | "cod_only" | "hold" | "pending";
+
+export type PaymentTerms =
+  | "cod"
+  | "net_7"
+  | "net_10"
+  | "net_15"
+  | "net_30"
+  | "net_45"
+  | "net_60";
+
+export type PriorityTier = "strategic" | "key" | "standard" | "small";
+
 export interface Customer {
+  // A. Identity
   id: string;
   tenantId: string;
   externalId: string;
+  code: string;
   name: string;
+  dba: string | null;
+  status: CustomerStatus;
+  customerType: CustomerType;
+  parentCustomerId: string | null;
+
+  // B. Credit & Billing
+  creditStatus: CreditStatus;
   creditLimit: number;
   creditUsed: number;
-  paymentTerms: string;
+  paymentTerms: PaymentTerms;
   overdueAmount: number;
+  taxExempt: boolean;
+  taxExemptCertNo: string | null;
+  taxExemptExpiry: Date | null;
+  poRequired: boolean;
+
+  // C. Contact & Address
+  billingAddress: Address | null;
+  mailingAddress: Address | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+
+  // D. Operational
+  priorityTier: PriorityTier;
+  defaultPlantId: string | null;
+  salesRepId: string | null;
+
+  // E. Metrics (synced from dispatch/accounting)
   ytdVolumeYd: number;
+  lifetimeVolumeYd: number;
   avgMarginPct: number | null;
   avgSiteWaitMin: number | null;
-  priorityTier: "high" | "standard" | "low";
-  lastUpdate: Date;
+
+  // F. Notes & Metadata
+  notes: string | null;
+  metadata: Record<string, unknown> | null;
+
+  // G. Lifecycle
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Job types & entity                                                 */
+/* ------------------------------------------------------------------ */
+
+export type JobStatus = "active" | "completed" | "on_hold" | "cancelled";
+
+export type PourType =
+  | "flatwork"
+  | "structural"
+  | "foundation"
+  | "walls"
+  | "paving"
+  | "grout"
+  | "other";
+
+export type PlacementMethod =
+  | "direct"
+  | "boom_pump"
+  | "line_pump"
+  | "conveyor"
+  | "bucket"
+  | "other";
+
+export type Segment =
+  | "residential"
+  | "commercial"
+  | "infrastructure"
+  | "industrial"
+  | "institutional";
+
+export type MaxTruckSize = "standard" | "short" | "mini";
+
+export interface Job {
+  // A. Identity
+  id: string;
+  tenantId: string;
+  externalId: string;
+  customerId: string;
+  code: string;
+  name: string;
+  status: JobStatus;
+
+  // B. Location
+  siteAddress: Address;
+  lat: number | null;
+  lng: number | null;
+  county: string | null;
+  accessNotes: string | null;
+  maxTruckSize: MaxTruckSize | null;
+
+  // C. Pour Info
+  pourType: PourType | null;
+  placementMethod: PlacementMethod | null;
+  segment: Segment | null;
+  defaultMixId: string | null;
+  estimatedVolumeYd: number | null;
+  deliveredVolumeYd: number;
+
+  // D. Scheduling
+  startDate: string | null;
+  estimatedEndDate: string | null;
+  preferredDeliveryWindow: string | null;
+  loadSpacingMin: number | null;
+
+  // E. Commercial
+  poNumber: string | null;
+  contractId: string | null;
+
+  // F. Compliance
+  isDotJob: boolean;
+  isPrevailingWage: boolean;
+
+  // G. Operations
+  defaultPlantId: string | null;
+  travelTimeMin: number | null;
+  siteContactName: string | null;
+  siteContactPhone: string | null;
+  salesRepId: string | null;
+
+  // H. Notes & Metadata
+  notes: string | null;
+  metadata: Record<string, unknown> | null;
+
+  // I. Lifecycle
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -498,16 +820,93 @@ export interface Additive {
 }
 
 export interface Order {
+  // A. Identity
   id: string;
   tenantId: string;
   externalId: string;
+  orderNumber: string;
+  businessLine: "ready_mix" | "asphalt";
+  orderType: OrderType;
+  status: OrderStatus;
+
+  // B. Customer & Job
   customerId: string;
+  jobId: string | null;
   mixId: string;
   additiveIds: string[];
-  siteAddress: string;
-  quantityYd: number;
+
+  // C. Quantity
+  quantityOrdered: number;
+  quantityDelivered: number;
+  quantityUnit: QuantityUnit;
+  loadSize: number | null;
+  loadSpacingMin: number | null;
+
+  // D. Pour (overrides Job defaults)
+  pourType: PourType | null;
+  placementMethod: PlacementMethod | null;
+
+  // E. Scheduling
+  deliveryDate: string;
   requestedTime: Date;
+  priority: OrderPriority;
+
+  // F. Site Contact (overrides Job defaults)
+  siteContactName: string | null;
+  siteContactPhone: string | null;
+
+  // G. Commercial
+  poNumber: string | null;
   quoteId: string | null;
+  specialInstructions: string | null;
+
+  // H. Lifecycle
+  cancelledAt: Date | null;
+  cancelReason: string | null;
+  holdReason: string | null;
+
+  // I. People
+  salesRepId: string | null;
+  createdByUserId: string | null;
+
+  // J. AI-native
+  createdBy: DecisionSource;
+  copilotReasoning: string | null;
+  copilotConfidence: number | null;
+
+  // K. Notes & Metadata
+  notes: string | null;
+  metadata: Record<string, unknown> | null;
+
+  // L. Lifecycle timestamps
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Ticket join tables                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface TicketExtra {
+  id: string;
+  ticketId: string;
+  extraId: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  waived: boolean;
+  waivedBy: string | null;
+  notes: string | null;
+}
+
+export interface TicketAdditive {
+  id: string;
+  ticketId: string;
+  additiveId: string;
+  dosage: number;
+  dosageUom: string;
+  notes: string | null;
 }
 
 /* ------------------------------------------------------------------ */

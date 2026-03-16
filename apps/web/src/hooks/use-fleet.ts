@@ -1,6 +1,7 @@
 import type { DotComplianceStatus, FleetConfigViewModel, Plant, Truck, TruckCreateInput, TruckUpdateInput, UiTone, Worker } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
+import { formatLastUpdate } from "@/lib/format";
 
 const truckTypeLabels: Record<string, string> = {
   rear_discharge: "Rear Discharge",
@@ -45,18 +46,6 @@ function computePmStatus(odometer: number | null, nextPmMiles: number | null): {
   if (remaining <= 0) return { status: "overdue", remaining };
   if (remaining <= PM_DUE_SOON_MILES) return { status: "due_soon", remaining };
   return { status: "ok", remaining };
-}
-
-function formatLastUpdate(updatedAt: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - new Date(updatedAt).getTime();
-  const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1) return "Just now";
-  if (diffMin < 60) return `${diffMin} min ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr} hr ago`;
-  const diffDays = Math.floor(diffHr / 24);
-  return `${diffDays}d ago`;
 }
 
 function mapTruckToViewModel(
