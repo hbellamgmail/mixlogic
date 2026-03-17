@@ -1,5 +1,6 @@
 import type { MixConfigViewModel, MixCreateInput } from "@dcop/types";
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { emptyToNull } from "@/lib/form-utils";
 import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,7 +87,7 @@ export function MixForm({ mix, onSubmit, onCancel, isSubmitting }: MixFormProps)
       ? {
           code: mix.code,
           name: mix.name,
-          externalId: mix.externalId,
+          externalId: mix.externalId ?? "",
           businessLine: mix.businessLine as "ready_mix" | "asphalt",
           status: mix.status,
           specType: mix.specType,
@@ -152,8 +153,15 @@ export function MixForm({ mix, onSubmit, onCancel, isSubmitting }: MixFormProps)
     }
   }
 
+  function handleFormSubmit(values: MixCreateInput) {
+    onSubmit({
+      ...values,
+      externalId: emptyToNull(values.externalId) ?? undefined,
+    });
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(handleFormSubmit as any)} className="space-y-6">
       <div className="max-h-[60vh] space-y-6 overflow-y-auto px-1">
         {/* Identity */}
         <div className="space-y-4">
@@ -166,7 +174,7 @@ export function MixForm({ mix, onSubmit, onCancel, isSubmitting }: MixFormProps)
             </div>
             <div className="space-y-2">
               <Label htmlFor="externalId">External ID</Label>
-              <Input id="externalId" placeholder="ERP code" {...register("externalId", { required: "External ID is required" })} />
+              <Input id="externalId" placeholder="For external system reference" {...register("externalId")} />
               {errors.externalId && <p className="text-xs text-destructive">{errors.externalId.message}</p>}
             </div>
           </div>

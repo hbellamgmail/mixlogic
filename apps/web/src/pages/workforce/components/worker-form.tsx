@@ -1,5 +1,6 @@
 import type { Plant, WorkerConfigViewModel, WorkerCreateInput } from "@dcop/types";
 import { useForm, Controller } from "react-hook-form";
+import { emptyToNull } from "@/lib/form-utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,6 +110,7 @@ export function WorkerForm({ worker, plants, onSubmit, onCancel }: WorkerFormPro
 
     await onSubmit({
       ...cleaned,
+      externalId: emptyToNull(values.externalId) ?? undefined,
       cdlExpiry: toDateOrUndefined(cdlExpiry),
       medicalCertExpiry: toDateOrUndefined(medicalCertExpiry),
       hireDate: toDateOrUndefined(hireDate),
@@ -136,8 +138,8 @@ export function WorkerForm({ worker, plants, onSubmit, onCancel }: WorkerFormPro
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
-            <Label htmlFor="worker-external-id">External ID *</Label>
-            <Input id="worker-external-id" placeholder="e.g. EMP-001" {...register("externalId", { required: "Required" })} />
+            <Label htmlFor="worker-external-id">External ID</Label>
+            <Input id="worker-external-id" placeholder="For external system reference" {...register("externalId")} />
             {errors.externalId && <p className="text-sm text-destructive">{errors.externalId.message}</p>}
           </div>
           <div className="space-y-2">

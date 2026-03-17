@@ -114,7 +114,7 @@ export function createWorkerConfigRepository(clients: DatabaseClients): WorkerCo
           // Identity
           firstName: data.firstName,
           lastName: data.lastName,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           initials: deriveInitials(data.firstName, data.lastName),
           workerType: data.workerType,
           status: data.status,

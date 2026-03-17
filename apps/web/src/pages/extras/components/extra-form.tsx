@@ -1,5 +1,6 @@
 import type { ExtraConfigViewModel, ExtraCreateInput } from "@dcop/types";
 import { useEffect } from "react";
+import { emptyToNull } from "@/lib/form-utils";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -99,7 +100,7 @@ export function ExtraForm({ extra, onSubmit, onCancel, isSubmitting }: ExtraForm
       ? {
           code: extra.code,
           name: extra.name,
-          externalId: extra.externalId,
+          externalId: extra.externalId ?? "",
           extraType: extra.extraType,
           status: extra.status,
           calcMethod: extra.calcMethod,
@@ -150,8 +151,15 @@ export function ExtraForm({ extra, onSubmit, onCancel, isSubmitting }: ExtraForm
 
   const currentDays = useWatch({ control, name: "appliesOnDays" }) ?? [];
 
+  function handleFormSubmit(values: ExtraCreateInput) {
+    onSubmit({
+      ...values,
+      externalId: emptyToNull(values.externalId) ?? undefined,
+    });
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(handleFormSubmit as any)} className="space-y-6">
       <div className="max-h-[60vh] space-y-6 overflow-y-auto px-1">
         {/* Identity */}
         <div className="space-y-4">
@@ -164,7 +172,7 @@ export function ExtraForm({ extra, onSubmit, onCancel, isSubmitting }: ExtraForm
             </div>
             <div className="space-y-2">
               <Label htmlFor="externalId">External ID</Label>
-              <Input id="externalId" placeholder="ERP code" {...register("externalId", { required: "External ID is required" })} />
+              <Input id="externalId" placeholder="For external system reference" {...register("externalId")} />
               {errors.externalId && <p className="text-xs text-destructive">{errors.externalId.message}</p>}
             </div>
           </div>

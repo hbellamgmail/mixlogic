@@ -14,3 +14,37 @@ export function generateNumber(prefix: string): string {
   const suffix = crypto.randomBytes(2).toString("hex").toUpperCase();
   return `${prefix}-${date}-${suffix}`;
 }
+
+/**
+ * Derive a short customer code from the customer name.
+ * Takes first 3 alpha chars of the first two words (or up to 6 from a single word).
+ * Examples:
+ *   "River Front Construction" → "RIVFRO"
+ *   "ABC Inc." → "ABCINC"
+ *   "Acme" → "ACME"
+ *   "Joe's Concrete" → "JOECON"
+ */
+export function generateCustomerCode(name: string): string {
+  const words = name
+    .toUpperCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^A-Z]/g, ""))
+    .filter((w) => w.length > 0);
+
+  if (words.length === 0) return "CUST";
+
+  if (words.length === 1) {
+    return words[0].slice(0, 6) || "CUST";
+  }
+
+  // Take first 3 chars of word 1 + first 3 chars of word 2
+  return (words[0].slice(0, 3) + words[1].slice(0, 3)) || "CUST";
+}
+
+/**
+ * Generate a sequential job code like JOB-00001.
+ * @param sequenceNumber — the next sequence number (1-based)
+ */
+export function generateJobCode(sequenceNumber: number): string {
+  return `JOB-${String(sequenceNumber).padStart(5, "0")}`;
+}

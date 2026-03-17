@@ -159,7 +159,7 @@ export function JobDetailPage() {
                 <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
                   <DetailField label="Code" value={job.code} />
                   <DetailField label="Name" value={job.name} />
-                  <DetailField label="External ID" value={job.externalId} />
+                  <DetailField label="External ID" value={job.externalId ?? ""} />
                   <DetailField label="Status" value={capitalize(job.status)} />
                   <div>
                     <p className="text-xs font-medium uppercase text-muted-foreground">Customer</p>

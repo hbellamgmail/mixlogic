@@ -89,7 +89,7 @@ export function MaterialsPage() {
         (m) =>
           m.code.toLowerCase().includes(q) ||
           m.name.toLowerCase().includes(q) ||
-          m.externalId.toLowerCase().includes(q) ||
+          (m.externalId ?? "").toLowerCase().includes(q) ||
           m.materialTypeLabel.toLowerCase().includes(q),
       );
     }

@@ -71,7 +71,7 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
         .values({
           id,
           tenantId,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           code: data.code,
           name: data.name,
           extraType: data.extraType,

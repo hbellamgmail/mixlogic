@@ -73,7 +73,7 @@ export function CustomersPage() {
         (c) =>
           c.name.toLowerCase().includes(q) ||
           c.code.toLowerCase().includes(q) ||
-          c.externalId.toLowerCase().includes(q) ||
+          (c.externalId ?? "").toLowerCase().includes(q) ||
           (c.email && c.email.toLowerCase().includes(q)),
       );
     }

@@ -122,8 +122,8 @@ export function CustomerForm({ customer, plants, onSubmit, onCancel }: CustomerF
     const hasBillingAddress = values.billingStreet.trim() && values.billingCity.trim();
     await onSubmit({
       name: values.name,
-      code: values.code,
-      externalId: values.externalId,
+      code: emptyToNull(values.code) ?? undefined,
+      externalId: emptyToNull(values.externalId) ?? undefined,
       status: values.status as CustomerCreateInput["status"],
       customerType: values.customerType as CustomerCreateInput["customerType"],
       dba: emptyToNull(values.dba),
@@ -164,16 +164,15 @@ export function CustomerForm({ customer, plants, onSubmit, onCancel }: CustomerF
               {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="cust-code">Code *</Label>
-              <Input id="cust-code" placeholder="e.g. RIVFRT" {...register("code", { required: "Required" })} />
-              {errors.code && <p className="text-sm text-destructive">{errors.code.message}</p>}
+              <Label htmlFor="cust-code">Code</Label>
+              <Input id="cust-code" placeholder="Auto-generated from name" {...register("code")} />
+              <p className="text-xs text-muted-foreground">Auto-generated if left blank</p>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="cust-ext">External ID *</Label>
-              <Input id="cust-ext" placeholder="e.g. RIVERFRONT" {...register("externalId", { required: "Required" })} />
-              {errors.externalId && <p className="text-sm text-destructive">{errors.externalId.message}</p>}
+              <Label htmlFor="cust-ext">External ID</Label>
+              <Input id="cust-ext" placeholder="For external system reference" {...register("externalId")} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="cust-type">Type *</Label>

@@ -152,7 +152,7 @@ export interface PlantMiniViewModel {
 export interface AreaConfigViewModel {
   id: string;
   name: string;
-  externalId: string;
+  externalId: string | null;
   status: AreaStatus;
   statusTone: UiTone;
   description: string | null;
@@ -164,7 +164,7 @@ export interface AreaConfigViewModel {
 export interface PlantConfigViewModel {
   id: string;
   name: string;
-  externalId: string;
+  externalId: string | null;
   areaId: string;
   areaName: string;
   status: Plant["status"];
@@ -200,7 +200,7 @@ export interface MaterialConfigViewModel {
   id: string;
   code: string;
   name: string;
-  externalId: string;
+  externalId: string | null;
   materialType: MaterialType;
   materialTypeLabel: string;
   subType: string | null;
@@ -242,7 +242,7 @@ export interface FleetConfigViewModel {
   id: string;
   truckNumber: string;
   name: string;
-  externalId: string;
+  externalId: string | null;
 
   // Type & specs
   truckType: TruckType;
@@ -607,7 +607,7 @@ export interface WorkerConfigViewModel {
   lastName: string;
   name: string;
   initials: string;
-  externalId: string;
+  externalId: string | null;
   workerType: "driver" | "maintenance" | "support" | "yard";
   workerTypeLabel: string;
   status: "active" | "inactive" | "on_leave";
@@ -725,7 +725,7 @@ export interface ExtraConfigViewModel {
   id: string;
   code: string;
   name: string;
-  externalId: string;
+  externalId: string | null;
   extraType: ExtraType;
   extraTypeLabel: string;
   status: "active" | "inactive";
@@ -760,7 +760,7 @@ export interface MixConfigViewModel {
   id: string;
   code: string;
   name: string;
-  externalId: string;
+  externalId: string | null;
   businessLine: BusinessLine;
   businessLineLabel: string;
   status: MixStatus;
@@ -822,7 +822,7 @@ export interface AdditiveConfigViewModel {
   id: string;
   code: string;
   name: string;
-  externalId: string;
+  externalId: string | null;
   status: "active" | "inactive";
   statusTone: UiTone;
   defaultMaterialId: string | null;
@@ -847,7 +847,7 @@ export interface AdditiveConfigViewModel {
 /** Customer row for the /customers configuration page. */
 export interface CustomerConfigViewModel {
   id: string;
-  externalId: string;
+  externalId: string | null;
   code: string;
   name: string;
   dba: string | null;
@@ -913,7 +913,7 @@ export interface CustomerConfigViewModel {
 /** Job row for the /jobs configuration page. */
 export interface JobConfigViewModel {
   id: string;
-  externalId: string;
+  externalId: string | null;
   code: string;
   name: string;
 

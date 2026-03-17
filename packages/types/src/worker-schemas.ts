@@ -10,7 +10,7 @@ export const workerCreateSchema = z.object({
   // Identity (required)
   firstName: z.string().min(1).max(100),
   lastName: z.string().min(1).max(100),
-  externalId: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(100).optional(),
   workerType: workerTypeSchema,
   status: workerStatusSchema,
 

@@ -75,7 +75,7 @@ export function ExtrasPage() {
         (e) =>
           e.code.toLowerCase().includes(q) ||
           e.name.toLowerCase().includes(q) ||
-          e.externalId.toLowerCase().includes(q) ||
+          (e.externalId ?? "").toLowerCase().includes(q) ||
           e.extraTypeLabel.toLowerCase().includes(q),
       );
     }

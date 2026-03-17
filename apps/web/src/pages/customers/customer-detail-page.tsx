@@ -181,7 +181,7 @@ export function CustomerDetailPage() {
                 <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
                   <DetailField label="Code" value={customer.code} />
                   <DetailField label="Name" value={customer.name} />
-                  <DetailField label="External ID" value={customer.externalId} />
+                  <DetailField label="External ID" value={customer.externalId ?? ""} />
                   <DetailField label="Type" value={customer.customerTypeLabel} />
                   <DetailField label="Status" value={capitalize(customer.status)} />
                   <DetailField label="DBA" value={customer.dba ?? "\u2014"} />

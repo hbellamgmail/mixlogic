@@ -125,7 +125,7 @@ export interface Truck {
   // A. Identity
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   name: string;
   truckNumber: string;
 
@@ -194,7 +194,7 @@ export interface Ticket {
   // A. Identity
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   ticketNumber: string;
 
   // B. Relationships
@@ -328,7 +328,7 @@ export interface Worker {
   // A. Identity
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   firstName: string;
   lastName: string;
   initials: string;
@@ -378,7 +378,7 @@ export interface Area {
   id: string;
   tenantId: string;
   name: string;
-  externalId: string;
+  externalId: string | null;
   status: AreaStatus;
   description: string | null;
   sortOrder: number;
@@ -390,7 +390,7 @@ export interface Area {
 export interface Plant {
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   name: string;
   lat: number;
   lng: number;
@@ -457,7 +457,7 @@ export interface Customer {
   // A. Identity
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   code: string;
   name: string;
   dba: string | null;
@@ -540,7 +540,7 @@ export interface Job {
   // A. Identity
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   customerId: string;
   code: string;
   name: string;
@@ -636,7 +636,7 @@ export type MaterialProperties = AggregateProperties | AdmixtureProperties | Cem
 export interface Material {
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   code: string;
   name: string;
   materialType: MaterialType;
@@ -703,7 +703,7 @@ export type MixSpecs = ConcreteMixSpecs | AsphaltMixSpecs;
 export interface Mix {
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   code: string;
   name: string;
   businessLine: BusinessLine;
@@ -776,7 +776,7 @@ export type ExtraTrigger =
 export interface Extra {
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   code: string;
   name: string;
   extraType: ExtraType;
@@ -802,7 +802,7 @@ export interface Extra {
 export interface Additive {
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   code: string;
   name: string;
   status: "active" | "inactive";
@@ -823,7 +823,7 @@ export interface Order {
   // A. Identity
   id: string;
   tenantId: string;
-  externalId: string;
+  externalId: string | null;
   orderNumber: string;
   businessLine: "ready_mix" | "asphalt";
   orderType: OrderType;

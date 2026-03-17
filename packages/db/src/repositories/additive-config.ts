@@ -69,7 +69,7 @@ export function createAdditiveConfigRepository(clients: DatabaseClients): Additi
         .values({
           id,
           tenantId,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           code: data.code,
           name: data.name,
           status: data.status ?? "active",

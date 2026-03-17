@@ -59,7 +59,7 @@ export function createPlantConfigRepository(clients: DatabaseClients): PlantConf
           id,
           tenantId,
           name: data.name,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           areaId: data.areaId,
           status: data.status,
           lat: data.lat,

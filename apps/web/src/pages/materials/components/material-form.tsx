@@ -1,6 +1,7 @@
 import type { MaterialConfigViewModel, MaterialCreateInput, MaterialType } from "@dcop/types";
 import { getUomConversionFactor } from "@dcop/types";
 import { useState } from "react";
+import { emptyToNull } from "@/lib/form-utils";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -118,7 +119,7 @@ export function MaterialForm({ material, onSubmit, onCancel, isSubmitting }: Mat
       ? {
           code: material.code,
           name: material.name,
-          externalId: material.externalId,
+          externalId: material.externalId ?? "",
           materialType: material.materialType,
           subType: material.subType,
           batchUom: material.batchUom,
@@ -175,8 +176,15 @@ export function MaterialForm({ material, onSubmit, onCancel, isSubmitting }: Mat
     }
   }
 
+  function handleFormSubmit(values: MaterialCreateInput) {
+    onSubmit({
+      ...values,
+      externalId: emptyToNull(values.externalId) ?? undefined,
+    });
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(handleFormSubmit as any)} className="space-y-6">
       <div className="max-h-[60vh] space-y-6 overflow-y-auto px-1">
         {/* Identity */}
         <div className="space-y-4">
@@ -196,8 +204,8 @@ export function MaterialForm({ material, onSubmit, onCancel, isSubmitting }: Mat
               <Label htmlFor="externalId">External ID</Label>
               <Input
                 id="externalId"
-                placeholder="Batch system code"
-                {...register("externalId", { required: "External ID is required" })}
+                placeholder="For external system reference"
+                {...register("externalId")}
               />
               {errors.externalId && <p className="text-xs text-destructive">{errors.externalId.message}</p>}
             </div>

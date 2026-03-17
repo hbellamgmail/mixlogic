@@ -32,7 +32,7 @@ export const mixBusinessLineSchema = z.enum(["ready_mix", "asphalt"]);
 export const mixUnitOfMeasureSchema = z.enum(["yd", "ton"]);
 
 export const mixCreateSchema = z.object({
-  externalId: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(100).optional(),
   code: z.string().min(1).max(50),
   name: z.string().min(1).max(255),
   businessLine: mixBusinessLineSchema.default("ready_mix"),

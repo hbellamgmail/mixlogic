@@ -91,6 +91,7 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
     const hasAddress = addr && (addr.street || addr.city || addr.state || addr.zip);
     onSubmit({
       ...values,
+      externalId: emptyToNull(values.externalId) ?? undefined,
       address: hasAddress ? addr : null,
       phone: emptyToNull(values.phone),
       operatingHoursStart: emptyToNull(values.operatingHoursStart),
@@ -117,7 +118,7 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="plant-externalId">External ID</Label>
-            <Input id="plant-externalId" placeholder="e.g. NY-001" {...register("externalId", { required: "External ID is required" })} />
+            <Input id="plant-externalId" placeholder="For external system reference" {...register("externalId")} />
             {errors.externalId && <p className="text-sm text-destructive">{errors.externalId.message}</p>}
           </div>
           <div className="space-y-2">

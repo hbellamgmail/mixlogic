@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
-import { generateId } from "../lib/id";
+import { generateId, generateCustomerCode } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
@@ -49,8 +49,19 @@ export const customerRouter = router({
         }
       }
       const id = generateId("cust");
+
+      // Auto-generate code from name if not provided
+      let code = input.code?.trim();
+      if (!code) {
+        code = generateCustomerCode(input.name);
+        const existing = await ctx.repositories.customer.listByCodePrefix(ctx.tenantId, code);
+        if (existing.length > 0) {
+          code = `${code}-${existing.length + 1}`;
+        }
+      }
+
       try {
-        return await ctx.repositories.customer.create(id, ctx.tenantId, input);
+        return await ctx.repositories.customer.create(id, ctx.tenantId, code, input);
       } catch (err) {
         handleUniqueConstraint(err, "A customer with this code or external ID already exists.");
       }

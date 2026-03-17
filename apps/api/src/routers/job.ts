@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
-import { generateId } from "../lib/id";
+import { generateId, generateJobCode } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
@@ -54,9 +54,25 @@ export const jobRouter = router({
         }
       }
       const id = generateId("job");
+
+      // Auto-generate sequential code if not provided
+      let code = input.code?.trim();
+      if (!code) {
+        const jobCount = await ctx.repositories.job.countByTenant(ctx.tenantId);
+        code = generateJobCode(jobCount + 1);
+      }
+
       try {
-        return await ctx.repositories.job.create(id, ctx.tenantId, input);
+        return await ctx.repositories.job.create(id, ctx.tenantId, code, input);
       } catch (err) {
+        // Retry once with incremented number on unique violation (race condition)
+        if (!input.code) {
+          try {
+            const jobCount = await ctx.repositories.job.countByTenant(ctx.tenantId);
+            code = generateJobCode(jobCount + 1);
+            return await ctx.repositories.job.create(id, ctx.tenantId, code, input);
+          } catch { /* fall through to original error */ }
+        }
         handleUniqueConstraint(err, "A job with this code or external ID already exists.");
       }
     }),

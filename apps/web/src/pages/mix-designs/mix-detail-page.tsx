@@ -230,7 +230,7 @@ export function MixDetailPage() {
                 <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
                   <DetailField label="Code" value={mix.code} />
                   <DetailField label="Name" value={mix.name} />
-                  <DetailField label="External ID" value={mix.externalId} />
+                  <DetailField label="External ID" value={mix.externalId ?? ""} />
                   <DetailField label="Business Line" value={businessLineLabels[mix.businessLine] ?? mix.businessLine} />
                   <DetailField label="Spec Type" value={specTypeLabels[mix.specType] ?? mix.specType} />
                   <DetailField label="Status" value={mix.status === "active" ? "Active" : mix.status === "inactive" ? "Inactive" : "Discontinued"} />

@@ -69,7 +69,7 @@ export function AdditivesPage() {
         (a) =>
           a.code.toLowerCase().includes(q) ||
           a.name.toLowerCase().includes(q) ||
-          a.externalId.toLowerCase().includes(q) ||
+          (a.externalId ?? "").toLowerCase().includes(q) ||
           (a.defaultMaterialName?.toLowerCase().includes(q) ?? false),
       );
     }

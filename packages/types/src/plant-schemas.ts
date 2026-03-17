@@ -7,7 +7,7 @@ const timeStringSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Must be 
 
 export const plantCreateSchema = z.object({
   name: z.string().min(1).max(255),
-  externalId: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(100).optional(),
   areaId: z.string().min(1),
   status: plantStatusSchema,
   lat: z.number().min(-90).max(90),

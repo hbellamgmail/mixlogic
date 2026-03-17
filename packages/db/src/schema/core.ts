@@ -152,7 +152,7 @@ export const areas = pgTable(
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
     name: text("name").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     status: text("status").notNull().default("active"),
     description: text("description"),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -177,7 +177,7 @@ export const trucks = pgTable(
     // A. Identity
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     name: text("name").notNull(),
     truckNumber: text("truck_number").notNull().default(""),
 
@@ -255,7 +255,7 @@ export const plants = pgTable(
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     name: text("name").notNull(),
     lat: doublePrecision("lat").notNull(),
     lng: doublePrecision("lng").notNull(),
@@ -303,7 +303,7 @@ export const workers = pgTable(
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     initials: text("initials").notNull().default(""),
@@ -365,7 +365,7 @@ export const customers = pgTable(
     // A. Identity
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     code: text("code").notNull(),
     name: text("name").notNull(),
     dba: text("dba"),
@@ -431,7 +431,7 @@ export const jobs = pgTable(
     // A. Identity
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     customerId: text("customer_id").notNull(),
     code: text("code").notNull(),
     name: text("name").notNull(),
@@ -503,7 +503,7 @@ export const orders = pgTable(
     // A. Identity
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     orderNumber: text("order_number").notNull(),
     businessLine: text("business_line").notNull().default("ready_mix"),
     orderType: text("order_type").notNull().default("standard"),
@@ -584,7 +584,7 @@ export const tickets = pgTable(
     // A. Identity
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     ticketNumber: text("ticket_number").notNull().default(""),
 
     // B. Relationships
@@ -851,7 +851,7 @@ export const materials = pgTable(
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     code: text("code").notNull(),
     name: text("name").notNull(),
     materialType: text("material_type").notNull(),
@@ -916,7 +916,7 @@ export const mixes = pgTable(
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     code: text("code").notNull(),
     name: text("name").notNull(),
     businessLine: text("business_line").notNull().default("ready_mix"),
@@ -1005,7 +1005,7 @@ export const extras = pgTable(
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     code: text("code").notNull(),
     name: text("name").notNull(),
     extraType: text("extra_type").notNull(),
@@ -1040,7 +1040,7 @@ export const additives = pgTable(
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    externalId: text("external_id").notNull(),
+    externalId: text("external_id"),
     code: text("code").notNull(),
     name: text("name").notNull(),
     status: text("status").notNull().default("active"),

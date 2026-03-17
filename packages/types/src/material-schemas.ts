@@ -48,7 +48,7 @@ export const materialPropertiesSchema = z.union([
 /* ------------------------------------------------------------------ */
 
 export const materialCreateSchema = z.object({
-  externalId: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(100).optional(),
   code: z.string().min(1).max(50),
   name: z.string().min(1).max(255),
   materialType: materialTypeSchema,

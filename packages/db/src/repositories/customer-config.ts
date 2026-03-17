@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, like } from "drizzle-orm";
 
 import type { Customer, CustomerCreateInput, CustomerUpdateInput } from "@dcop/types";
 
@@ -50,9 +50,10 @@ export interface CustomerConfigRepository {
   getById(customerId: string, tenantId: string): Promise<Customer | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Customer[]>;
   listByStatus(tenantId: string, status: string): Promise<Customer[]>;
-  create(id: string, tenantId: string, data: CustomerCreateInput): Promise<Customer>;
+  create(id: string, tenantId: string, code: string, data: CustomerCreateInput): Promise<Customer>;
   update(customerId: string, tenantId: string, data: CustomerUpdateInput): Promise<Customer | null>;
   softDelete(customerId: string, tenantId: string): Promise<boolean>;
+  listByCodePrefix(tenantId: string, prefix: string): Promise<{ code: string }[]>;
 }
 
 export function createCustomerConfigRepository(clients: DatabaseClients): CustomerConfigRepository {
@@ -91,15 +92,27 @@ export function createCustomerConfigRepository(clients: DatabaseClients): Custom
       return rows.map(mapCustomer);
     },
 
-    async create(id, tenantId, data) {
+    async listByCodePrefix(tenantId, prefix) {
+      const db = requireDatabase(clients);
+      return db
+        .select({ code: customers.code })
+        .from(customers)
+        .where(and(
+          eq(customers.tenantId, tenantId),
+          like(customers.code, `${prefix}%`),
+          isNull(customers.deletedAt),
+        ));
+    },
+
+    async create(id, tenantId, code, data) {
       const db = requireDatabase(clients);
       const [row] = await db
         .insert(customers)
         .values({
           id,
           tenantId,
-          externalId: data.externalId,
-          code: data.code,
+          externalId: data.externalId ?? null,
+          code,
           name: data.name,
           dba: data.dba ?? null,
           status: data.status ?? "active",

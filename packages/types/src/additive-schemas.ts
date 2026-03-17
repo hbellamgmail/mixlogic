@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const additiveCreateSchema = z.object({
-  externalId: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(100).optional(),
   code: z.string().min(1).max(50),
   name: z.string().min(1).max(255),
   status: z.enum(["active", "inactive"]).default("active"),

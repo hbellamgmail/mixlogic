@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull } from "drizzle-orm";
 
 import type { Job, JobCreateInput, JobUpdateInput } from "@dcop/types";
 
@@ -52,9 +52,10 @@ export interface JobConfigRepository {
   getById(jobId: string, tenantId: string): Promise<Job | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Job[]>;
   listByCustomer(customerId: string, tenantId: string): Promise<Job[]>;
-  create(id: string, tenantId: string, data: JobCreateInput): Promise<Job>;
+  create(id: string, tenantId: string, code: string, data: JobCreateInput): Promise<Job>;
   update(jobId: string, tenantId: string, data: JobUpdateInput): Promise<Job | null>;
   softDelete(jobId: string, tenantId: string): Promise<boolean>;
+  countByTenant(tenantId: string): Promise<number>;
 }
 
 export function createJobConfigRepository(clients: DatabaseClients): JobConfigRepository {
@@ -93,16 +94,25 @@ export function createJobConfigRepository(clients: DatabaseClients): JobConfigRe
       return rows.map(mapJob);
     },
 
-    async create(id, tenantId, data) {
+    async countByTenant(tenantId) {
+      const db = requireDatabase(clients);
+      const [result] = await db
+        .select({ cnt: count() })
+        .from(jobs)
+        .where(and(eq(jobs.tenantId, tenantId)));
+      return result?.cnt ?? 0;
+    },
+
+    async create(id, tenantId, code, data) {
       const db = requireDatabase(clients);
       const [row] = await db
         .insert(jobs)
         .values({
           id,
           tenantId,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           customerId: data.customerId,
-          code: data.code,
+          code,
           name: data.name,
           status: data.status ?? "active",
           siteAddress: data.siteAddress,

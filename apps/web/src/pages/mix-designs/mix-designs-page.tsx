@@ -82,7 +82,7 @@ export function MixDesignsPage() {
         (m) =>
           m.code.toLowerCase().includes(q) ||
           m.name.toLowerCase().includes(q) ||
-          m.externalId.toLowerCase().includes(q) ||
+          (m.externalId ?? "").toLowerCase().includes(q) ||
           (m.category?.toLowerCase().includes(q) ?? false) ||
           m.specsLabel.toLowerCase().includes(q),
       );

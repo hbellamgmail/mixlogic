@@ -26,8 +26,8 @@ const addressSchema = z.object({
 export const customerCreateSchema = z.object({
   // Identity (required)
   name: z.string().min(1).max(255),
-  externalId: z.string().min(1).max(100),
-  code: z.string().min(1).max(50),
+  externalId: z.string().min(1).max(100).optional(),
+  code: z.string().min(1).max(50).optional(),
 
   // Classification
   status: customerStatusSchema.default("active"),

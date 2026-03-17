@@ -122,7 +122,7 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
         .values({
           id,
           tenantId,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           code: data.code,
           name: data.name,
           businessLine: data.businessLine ?? "ready_mix",

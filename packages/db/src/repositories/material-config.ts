@@ -110,7 +110,7 @@ export function createMaterialConfigRepository(clients: DatabaseClients): Materi
         .values({
           id,
           tenantId,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           code: data.code,
           name: data.name,
           materialType: data.materialType,

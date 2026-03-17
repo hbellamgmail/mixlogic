@@ -1,5 +1,6 @@
 import type { AdditiveConfigViewModel, AdditiveCreateInput, Material, Mix } from "@dcop/types";
 import { useEffect } from "react";
+import { emptyToNull } from "@/lib/form-utils";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -62,7 +63,7 @@ export function AdditiveForm({ additive, materials, mixes, onSubmit, onCancel, i
       ? {
           code: additive.code,
           name: additive.name,
-          externalId: additive.externalId,
+          externalId: additive.externalId ?? "",
           status: additive.status,
           defaultMaterialId: additive.defaultMaterialId,
           defaultDosage: additive.defaultDosage,
@@ -124,8 +125,15 @@ export function AdditiveForm({ additive, materials, mixes, onSubmit, onCancel, i
       ]
     : allMaterials.map((m) => ({ value: m.id, label: `${m.code} — ${m.name}` }));
 
+  function handleFormSubmit(values: AdditiveCreateInput) {
+    onSubmit({
+      ...values,
+      externalId: emptyToNull(values.externalId) ?? undefined,
+    });
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(handleFormSubmit as any)} className="space-y-6">
       <div className="max-h-[60vh] space-y-6 overflow-y-auto px-1">
         {/* Identity */}
         <div className="space-y-4">
@@ -138,7 +146,7 @@ export function AdditiveForm({ additive, materials, mixes, onSubmit, onCancel, i
             </div>
             <div className="space-y-2">
               <Label htmlFor="externalId">External ID</Label>
-              <Input id="externalId" placeholder="ERP code" {...register("externalId", { required: "External ID is required" })} />
+              <Input id="externalId" placeholder="For external system reference" {...register("externalId")} />
               {errors.externalId && <p className="text-xs text-destructive">{errors.externalId.message}</p>}
             </div>
           </div>

@@ -28,9 +28,9 @@ const addressSchema = z.object({
 export const jobCreateSchema = z.object({
   // Identity (required)
   name: z.string().min(1).max(255),
-  externalId: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(100).optional(),
   customerId: z.string().min(1),
-  code: z.string().min(1).max(50),
+  code: z.string().min(1).max(50).optional(),
   status: jobStatusSchema.default("active"),
 
   // Location (required address)

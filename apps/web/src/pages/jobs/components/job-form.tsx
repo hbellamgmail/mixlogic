@@ -141,8 +141,8 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
   async function handleFormSubmit(values: JobFormValues) {
     await onSubmit({
       name: values.name,
-      code: values.code,
-      externalId: values.externalId,
+      code: emptyToNull(values.code) ?? undefined,
+      externalId: emptyToNull(values.externalId) ?? undefined,
       customerId: values.customerId,
       status: values.status as JobCreateInput["status"],
       siteAddress: {
@@ -188,16 +188,15 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
               {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="job-code">Code *</Label>
-              <Input id="job-code" placeholder="e.g. RIV-P2" {...register("code", { required: "Required" })} />
-              {errors.code && <p className="text-sm text-destructive">{errors.code.message}</p>}
+              <Label htmlFor="job-code">Code</Label>
+              <Input id="job-code" placeholder="Auto-generated (e.g. JOB-00042)" {...register("code")} />
+              <p className="text-xs text-muted-foreground">Auto-generated if left blank</p>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="job-ext">External ID *</Label>
-              <Input id="job-ext" {...register("externalId", { required: "Required" })} />
-              {errors.externalId && <p className="text-sm text-destructive">{errors.externalId.message}</p>}
+              <Label htmlFor="job-ext">External ID</Label>
+              <Input id="job-ext" placeholder="For external system reference" {...register("externalId")} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="job-customer">Customer *</Label>
