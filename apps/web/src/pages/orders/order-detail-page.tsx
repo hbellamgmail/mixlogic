@@ -1,0 +1,315 @@
+import type { OrderCreateInput } from "@dcop/types";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Pencil, Pause, Play, XCircle } from "lucide-react";
+import { toast } from "sonner";
+
+import { AppShell } from "@/components/app-shell";
+import { MetricCardGrid } from "@/components/metric-card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { capitalize } from "@/lib/format";
+import {
+  orderStatusBadgeVariant as statusBadgeVariant,
+  orderPriorityBadgeVariant as priorityBadgeVariant,
+  orderCancelReasons,
+} from "@/lib/status-maps";
+import { useOrderDetail } from "@/hooks/use-order-detail";
+import { OrderForm } from "./components/order-form";
+import { OrderOverviewTab } from "./components/order-overview-tab";
+import { OrderTicketsTab } from "./components/order-tickets-tab";
+
+type CancelReasonValue = (typeof orderCancelReasons)[number]["value"];
+
+export function OrderDetailPage() {
+  const { id } = useParams();
+  const orderId = id ?? "";
+
+  const {
+    order,
+    tickets,
+    customers,
+    jobs,
+    mixes,
+    additives,
+    plants,
+    isLoading,
+    error,
+    updateOrder,
+    cancelOrder,
+    holdOrder,
+    resumeOrder,
+  } = useOrderDetail(orderId);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
+  const [holdOpen, setHoldOpen] = useState(false);
+  const [holdReason, setHoldReason] = useState("");
+
+  async function handleUpdate(values: OrderCreateInput) {
+    try {
+      await updateOrder(values);
+      setEditOpen(false);
+      toast.success("Order updated.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update order.");
+    }
+  }
+
+  async function handleCancel() {
+    try {
+      const label = orderCancelReasons.find((r) => r.value === cancelReason)?.label ?? cancelReason;
+      await cancelOrder(label);
+      setCancelOpen(false);
+      setCancelReason("dispatcher_decision");
+      toast.success("Order cancelled.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to cancel order.");
+    }
+  }
+
+  async function handleHold() {
+    try {
+      await holdOrder(holdReason || "Dispatcher hold");
+      setHoldOpen(false);
+      setHoldReason("");
+      toast.success("Order placed on hold.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to hold order.");
+    }
+  }
+
+  async function handleResume() {
+    try {
+      await resumeOrder();
+      toast.success("Order resumed.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to resume order.");
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <AppShell>
+        <p className="py-12 text-center text-sm text-muted-foreground">Loading order...</p>
+      </AppShell>
+    );
+  }
+
+  if (error) {
+    return (
+      <AppShell>
+        <p className="py-12 text-center text-sm text-destructive">
+          Failed to load order: {error.message}
+        </p>
+      </AppShell>
+    );
+  }
+
+  if (!order) {
+    return (
+      <AppShell>
+        <div className="flex flex-col items-center justify-center gap-3 py-20 text-muted-foreground">
+          <p className="text-lg font-medium">Order not found</p>
+          <Link to="/orders" className="text-sm underline">Back to Orders</Link>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const loadsCompleted = tickets.filter((t) => t.status === "completed").length;
+  const expectedLoads = order.loadSize && order.loadSize > 0
+    ? Math.ceil(order.quantityOrdered / order.loadSize)
+    : null;
+  const loadsRemaining = expectedLoads != null
+    ? Math.max(0, expectedLoads - loadsCompleted)
+    : Math.max(0, tickets.length - loadsCompleted);
+
+  return (
+    <AppShell>
+      <div className="space-y-6">
+        {/* Back link + header */}
+        <div>
+          <Link
+            to="/orders"
+            className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Orders
+          </Link>
+
+          <div className="flex items-start justify-between">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight">
+                Order {order.orderNumber}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <Badge variant={statusBadgeVariant[order.status]}>{capitalize(order.status)}</Badge>
+                {order.priority !== "normal" && (
+                  <Badge variant={priorityBadgeVariant[order.priority]}>
+                    {capitalize(order.priority)}
+                  </Badge>
+                )}
+                <span>{order.customerName}</span>
+                <span>{order.deliveryDate}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+                <Pencil className="mr-2 h-4 w-4" />
+                Edit
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">Actions</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {order.status === "on_hold" ? (
+                    <DropdownMenuItem onClick={handleResume}>
+                      <Play className="mr-2 h-4 w-4" />
+                      Resume
+                    </DropdownMenuItem>
+                  ) : (
+                    order.status !== "cancelled" &&
+                    order.status !== "completed" &&
+                    order.status !== "invoiced" && (
+                      <DropdownMenuItem onClick={() => setHoldOpen(true)}>
+                        <Pause className="mr-2 h-4 w-4" />
+                        Hold
+                      </DropdownMenuItem>
+                    )
+                  )}
+                  {order.status !== "cancelled" &&
+                    order.status !== "completed" &&
+                    order.status !== "invoiced" && (
+                      <DropdownMenuItem onClick={() => setCancelOpen(true)}>
+                        <XCircle className="mr-2 h-4 w-4" />
+                        Cancel
+                      </DropdownMenuItem>
+                    )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </div>
+
+        {/* Metrics */}
+        <MetricCardGrid
+          items={[
+            { label: "Qty Ordered", value: `${order.quantityOrdered} ${order.quantityUnit}` },
+            { label: "Qty Delivered", value: `${order.quantityDelivered} ${order.quantityUnit}` },
+            { label: "Fill %", value: order.fillPctLabel },
+            { label: "Loads Completed", value: loadsCompleted },
+            { label: "Loads Remaining", value: loadsRemaining },
+            { label: "Total Tickets", value: tickets.length },
+          ]}
+        />
+
+        {/* Tabs */}
+        <Tabs defaultValue="overview">
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="tickets">Tickets ({tickets.length})</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="overview">
+            <OrderOverviewTab order={order} />
+          </TabsContent>
+
+          <TabsContent value="tickets">
+            <OrderTicketsTab order={order} tickets={tickets} />
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Edit dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit Order</DialogTitle>
+            <DialogDescription>Update order details.</DialogDescription>
+          </DialogHeader>
+          <OrderForm
+            key={order.id}
+            order={order}
+            customers={customers}
+            jobs={jobs}
+            mixes={mixes}
+            additives={additives}
+            plants={plants}
+            onSubmit={handleUpdate}
+            onCancel={() => setEditOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel dialog */}
+      <Dialog open={cancelOpen} onOpenChange={(open) => { if (!open) { setCancelOpen(false); setCancelReason("dispatcher_decision"); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cancel Order</DialogTitle>
+            <DialogDescription>
+              Cancel order <strong>{order.orderNumber}</strong>? Select a reason.
+            </DialogDescription>
+          </DialogHeader>
+          <Select value={cancelReason} onValueChange={(v) => setCancelReason(v as CancelReasonValue)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {orderCancelReasons.map((r) => (
+                <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => { setCancelOpen(false); setCancelReason("dispatcher_decision"); }}>Back</Button>
+            <Button variant="destructive" onClick={handleCancel}>Cancel Order</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Hold dialog */}
+      <Dialog open={holdOpen} onOpenChange={(open) => { if (!open) { setHoldOpen(false); setHoldReason(""); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Hold Order</DialogTitle>
+            <DialogDescription>
+              Place order <strong>{order.orderNumber}</strong> on hold?
+            </DialogDescription>
+          </DialogHeader>
+          <Input placeholder="Reason..." value={holdReason} onChange={(e) => setHoldReason(e.target.value)} />
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => { setHoldOpen(false); setHoldReason(""); }}>Back</Button>
+            <Button onClick={handleHold}>Hold Order</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </AppShell>
+  );
+}

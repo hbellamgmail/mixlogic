@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lte } from "drizzle-orm";
 
 import type { Order, OrderCreateInput, OrderUpdateInput } from "@dcop/types";
 
@@ -12,6 +12,7 @@ export interface OrderConfigRepository {
   listByCustomer(customerId: string, tenantId: string): Promise<Order[]>;
   listByJob(jobId: string, tenantId: string): Promise<Order[]>;
   listByDate(tenantId: string, deliveryDate: string): Promise<Order[]>;
+  listByDateRange(tenantId: string, startDate: string, endDate: string): Promise<Order[]>;
   listByStatus(tenantId: string, status: string): Promise<Order[]>;
   create(id: string, tenantId: string, orderNumber: string, data: OrderCreateInput): Promise<Order>;
   update(orderId: string, tenantId: string, data: OrderUpdateInput): Promise<Order | null>;
@@ -71,6 +72,21 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
         .from(orders)
         .where(and(eq(orders.tenantId, tenantId), eq(orders.deliveryDate, deliveryDate), isNull(orders.deletedAt)))
         .orderBy(asc(orders.requestedTime));
+      return rows.map(mapOrder);
+    },
+
+    async listByDateRange(tenantId, startDate, endDate) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(orders)
+        .where(and(
+          eq(orders.tenantId, tenantId),
+          gte(orders.deliveryDate, startDate),
+          lte(orders.deliveryDate, endDate),
+          isNull(orders.deletedAt),
+        ))
+        .orderBy(asc(orders.deliveryDate), asc(orders.requestedTime));
       return rows.map(mapOrder);
     },
 

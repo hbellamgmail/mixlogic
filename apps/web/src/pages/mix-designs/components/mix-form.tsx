@@ -162,7 +162,7 @@ export function MixForm({ mix, onSubmit, onCancel, isSubmitting }: MixFormProps)
 
   return (
     <form onSubmit={handleSubmit(handleFormSubmit as any)} className="space-y-6">
-      <div className="max-h-[60vh] space-y-6 overflow-y-auto px-1">
+      <div className="space-y-6 px-1">
         {/* Identity */}
         <div className="space-y-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Identity</p>

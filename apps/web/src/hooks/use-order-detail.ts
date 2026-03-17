@@ -1,0 +1,313 @@
+import type {
+  Additive, Customer, Job, Mix, Order, OrderCreateInput, OrderDetailViewModel,
+  Plant, Ticket, TicketListViewModel, Truck, UiTone, Worker,
+} from "@dcop/types";
+
+import { trpc } from "@/lib/trpc";
+import { formatLastUpdate, formatTime } from "@/lib/format";
+import { useTenantSettings } from "@/hooks/use-tenant-settings";
+
+/* ------------------------------------------------------------------ */
+/*  Label maps                                                         */
+/* ------------------------------------------------------------------ */
+
+const orderStatusToneMap: Record<string, UiTone> = {
+  draft: "neutral", confirmed: "success", scheduled: "info",
+  in_progress: "info", completed: "success", invoiced: "neutral",
+  cancelled: "danger", on_hold: "warning",
+};
+
+const priorityToneMap: Record<string, UiTone> = {
+  normal: "neutral", rush: "warning", hot_load: "danger",
+};
+
+const pourTypeLabels: Record<string, string> = {
+  flatwork: "Flatwork", structural: "Structural", foundation: "Foundation",
+  walls: "Walls", paving: "Paving", grout: "Grout", other: "Other",
+};
+
+const placementMethodLabels: Record<string, string> = {
+  direct: "Direct", boom_pump: "Boom Pump", line_pump: "Line Pump",
+  conveyor: "Conveyor", bucket: "Bucket", other: "Other",
+};
+
+const ticketStatusToneMap: Record<string, UiTone> = {
+  will_call: "neutral", on_hold: "warning", scheduled: "neutral",
+  assigned: "info", batching: "info", loaded: "info",
+  in_transit: "info", at_site: "success", pouring: "success",
+  returning: "info", completed: "success",
+  rejected: "danger", cancelled: "danger", void: "neutral",
+};
+
+const billingStatusToneMap: Record<string, UiTone> = {
+  unbilled: "neutral", ready_to_bill: "info", billed: "success",
+  partially_billed: "warning", credit_issued: "info",
+  not_billable: "neutral", write_off: "danger",
+};
+
+type TicketStatusPhase = "pre_dispatch" | "at_plant" | "in_transit" | "on_site" | "returning" | "terminal";
+
+const statusPhaseMap: Record<string, TicketStatusPhase> = {
+  will_call: "pre_dispatch", on_hold: "pre_dispatch", scheduled: "pre_dispatch",
+  assigned: "at_plant", batching: "at_plant", loaded: "at_plant",
+  in_transit: "in_transit",
+  at_site: "on_site", pouring: "on_site",
+  returning: "returning",
+  completed: "terminal", rejected: "terminal", cancelled: "terminal", void: "terminal",
+};
+
+/* ------------------------------------------------------------------ */
+/*  Mappers                                                            */
+/* ------------------------------------------------------------------ */
+
+function mapOrderDetail(
+  order: Order,
+  customerLookup: Map<string, Customer>,
+  jobLookup: Map<string, Job>,
+  mixLookup: Map<string, Mix>,
+  additiveLookup: Map<string, Additive>,
+  ticketCount: number,
+  timezone?: string | null,
+): OrderDetailViewModel {
+  const customer = customerLookup.get(order.customerId);
+  const job = order.jobId ? jobLookup.get(order.jobId) : null;
+  const mix = mixLookup.get(order.mixId);
+  const fillPct = order.quantityOrdered > 0
+    ? Math.round((order.quantityDelivered / order.quantityOrdered) * 100)
+    : 0;
+
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    externalId: order.externalId,
+    businessLine: order.businessLine,
+    orderType: order.orderType,
+    status: order.status,
+    statusTone: orderStatusToneMap[order.status] ?? "neutral",
+    priority: order.priority,
+    priorityTone: priorityToneMap[order.priority] ?? "neutral",
+    customerId: order.customerId,
+    customerName: customer?.name ?? "Unknown",
+    jobId: order.jobId,
+    jobCode: job?.code ?? null,
+    jobName: job?.name ?? null,
+    mixId: order.mixId,
+    mixName: mix ? `${mix.code} — ${mix.name}` : "Unknown",
+    additiveIds: order.additiveIds,
+    additiveNames: order.additiveIds.map((id) => additiveLookup.get(id)?.name ?? id),
+    quantityOrdered: order.quantityOrdered,
+    quantityDelivered: order.quantityDelivered,
+    quantityUnit: order.quantityUnit,
+    fillPct,
+    fillPctLabel: `${fillPct}%`,
+    loadSize: order.loadSize,
+    loadSpacingMin: order.loadSpacingMin,
+    pourType: order.pourType,
+    pourTypeLabel: order.pourType ? (pourTypeLabels[order.pourType] ?? order.pourType) : null,
+    placementMethod: order.placementMethod,
+    placementMethodLabel: order.placementMethod
+      ? (placementMethodLabels[order.placementMethod] ?? order.placementMethod) : null,
+    deliveryDate: order.deliveryDate,
+    requestedTime: order.requestedTime,
+    requestedTimeLabel: formatTime(order.requestedTime, timezone),
+    siteContactName: order.siteContactName,
+    siteContactPhone: order.siteContactPhone,
+    poNumber: order.poNumber,
+    quoteId: order.quoteId,
+    specialInstructions: order.specialInstructions,
+    createdBy: order.createdBy,
+    copilotConfidence: order.copilotConfidence,
+    copilotReasoning: order.copilotReasoning,
+    notes: order.notes,
+    ticketCount,
+    lastUpdateLabel: formatLastUpdate(order.updatedAt),
+    cancelledAt: order.cancelledAt,
+    cancelReason: order.cancelReason,
+    holdReason: order.holdReason,
+    salesRepId: order.salesRepId,
+    createdByUserId: order.createdByUserId,
+    metadata: order.metadata,
+  };
+}
+
+function mapTicketForOrder(
+  ticket: Ticket,
+  orderLookup: Map<string, Order>,
+  customerLookup: Map<string, Customer>,
+  jobLookup: Map<string, Job>,
+  plantLookup: Map<string, Plant>,
+  truckLookup: Map<string, Truck>,
+  driverLookup: Map<string, Worker>,
+  mixLookup: Map<string, Mix>,
+  timezone?: string | null,
+): TicketListViewModel {
+  const order = orderLookup.get(ticket.orderId);
+  const customer = customerLookup.get(ticket.customerId);
+  const job = ticket.jobId ? jobLookup.get(ticket.jobId) : null;
+  const plant = plantLookup.get(ticket.plantId);
+  const truck = truckLookup.get(ticket.truckId);
+  const driver = ticket.driverId ? driverLookup.get(ticket.driverId) : null;
+  const mix = mixLookup.get(ticket.mixId);
+
+  const loadLabel = ticket.loadNumber && ticket.totalLoads
+    ? `${ticket.loadNumber}/${ticket.totalLoads}`
+    : ticket.loadNumber?.toString() ?? "\u2014";
+
+  let cycleTimeMin: number | null = null;
+  if (ticket.batchStartTime && ticket.returnPlantTime) {
+    cycleTimeMin = Math.round(
+      (new Date(ticket.returnPlantTime).getTime() - new Date(ticket.batchStartTime).getTime()) / 60_000,
+    );
+  }
+
+  return {
+    id: ticket.id,
+    ticketNumber: ticket.ticketNumber,
+    externalId: ticket.externalId,
+    status: ticket.status,
+    statusTone: ticketStatusToneMap[ticket.status] ?? "neutral",
+    statusPhase: statusPhaseMap[ticket.status] ?? "terminal",
+    billingStatus: ticket.billingStatus,
+    billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
+    orderId: ticket.orderId,
+    orderNumber: order?.orderNumber ?? "\u2014",
+    customerId: ticket.customerId,
+    customerName: customer?.name ?? "Unknown",
+    jobId: ticket.jobId,
+    jobCode: job?.code ?? null,
+    plantId: ticket.plantId,
+    plantName: plant?.name ?? "Unknown",
+    truckId: ticket.truckId,
+    truckNumber: truck?.truckNumber ?? "Unknown",
+    driverId: ticket.driverId,
+    driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
+    mixId: ticket.mixId,
+    mixName: mix ? `${mix.code} — ${mix.name}` : "Unknown",
+    loadNumber: ticket.loadNumber,
+    totalLoads: ticket.totalLoads,
+    loadLabel,
+    quantityYd: ticket.quantityYd,
+    quantityBatched: ticket.quantityBatched,
+    quantityDischarged: ticket.quantityDischarged,
+    quantityReturned: ticket.quantityReturned,
+    quantityUnit: ticket.quantityUnit,
+    scheduledTime: ticket.scheduledTime,
+    scheduledTimeLabel: formatTime(ticket.scheduledTime, timezone),
+    cycleTimeMin,
+    cycleTimeLabel: cycleTimeMin != null ? `${cycleTimeMin} min` : "\u2014",
+    isShortLoad: ticket.isShortLoad,
+    isOvertime: ticket.isOvertime,
+    dischargeTimeExceeded: ticket.dischargeTimeExceeded,
+    createdBy: ticket.createdBy,
+    copilotConfidence: ticket.copilotConfidence,
+    lastUpdateLabel: formatLastUpdate(ticket.updatedAt),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Hook                                                               */
+/* ------------------------------------------------------------------ */
+
+export function useOrderDetail(orderId: string) {
+  const utils = trpc.useUtils();
+
+  // Tenant timezone for display formatting
+  const { tenantSettings } = useTenantSettings();
+  const tz = tenantSettings?.timezone ?? null;
+
+  const orderQuery = trpc.order.getById.useQuery({ orderId }, { enabled: !!orderId });
+  const ticketsQuery = trpc.ticket.listByOrder.useQuery({ orderId }, { enabled: !!orderId });
+  const customersQuery = trpc.customer.list.useQuery();
+  const jobsQuery = trpc.job.list.useQuery();
+  const mixesQuery = trpc.mix.list.useQuery();
+  const additivesQuery = trpc.additive.list.useQuery();
+  const plantsQuery = trpc.plant.list.useQuery();
+  const trucksQuery = trpc.truck.list.useQuery();
+  const workersQuery = trpc.worker.list.useQuery();
+
+  const updateMut = trpc.order.update.useMutation({
+    onSuccess: () => {
+      utils.order.getById.invalidate({ orderId });
+      utils.order.list.invalidate();
+    },
+  });
+  const cancelMut = trpc.order.cancel.useMutation({
+    onSuccess: () => {
+      utils.order.getById.invalidate({ orderId });
+      utils.order.list.invalidate();
+    },
+  });
+  const holdMut = trpc.order.hold.useMutation({
+    onSuccess: () => {
+      utils.order.getById.invalidate({ orderId });
+      utils.order.list.invalidate();
+    },
+  });
+  const resumeMut = trpc.order.resume.useMutation({
+    onSuccess: () => {
+      utils.order.getById.invalidate({ orderId });
+      utils.order.list.invalidate();
+    },
+  });
+
+  // Lookups
+  const customerLookup = new Map<string, Customer>();
+  for (const c of customersQuery.data ?? []) customerLookup.set(c.id, c);
+
+  const jobLookup = new Map<string, Job>();
+  for (const j of jobsQuery.data ?? []) jobLookup.set(j.id, j);
+
+  const mixLookup = new Map<string, Mix>();
+  for (const m of mixesQuery.data ?? []) mixLookup.set(m.id, m);
+
+  const additiveLookup = new Map<string, Additive>();
+  for (const a of additivesQuery.data ?? []) additiveLookup.set(a.id, a);
+
+  const plantLookup = new Map<string, Plant>();
+  for (const p of plantsQuery.data ?? []) plantLookup.set(p.id, p);
+
+  const truckLookup = new Map<string, Truck>();
+  for (const t of trucksQuery.data ?? []) truckLookup.set(t.id, t);
+
+  const driverLookup = new Map<string, Worker>();
+  for (const w of workersQuery.data ?? []) driverLookup.set(w.id, w);
+
+  const orderLookup = new Map<string, Order>();
+  if (orderQuery.data) orderLookup.set(orderQuery.data.id, orderQuery.data);
+
+  const tickets = (ticketsQuery.data ?? []) as Ticket[];
+
+  const order: OrderDetailViewModel | null = orderQuery.data
+    ? mapOrderDetail(
+        orderQuery.data,
+        customerLookup,
+        jobLookup,
+        mixLookup,
+        additiveLookup,
+        tickets.length,
+        tz,
+      )
+    : null;
+
+  const ticketViewModels: TicketListViewModel[] = tickets.map((t) =>
+    mapTicketForOrder(t, orderLookup, customerLookup, jobLookup, plantLookup, truckLookup, driverLookup, mixLookup, tz),
+  );
+
+  return {
+    order,
+    tickets: ticketViewModels,
+    customers: customersQuery.data ?? [],
+    jobs: jobsQuery.data ?? [],
+    mixes: mixesQuery.data ?? [],
+    additives: additivesQuery.data ?? [],
+    plants: plantsQuery.data ?? [],
+    isLoading:
+      orderQuery.isLoading || ticketsQuery.isLoading || customersQuery.isLoading ||
+      jobsQuery.isLoading || mixesQuery.isLoading,
+    error: orderQuery.error || ticketsQuery.error,
+    updateOrder: (input: OrderCreateInput) => updateMut.mutateAsync({ orderId, ...input }),
+    cancelOrder: (reason: string) => cancelMut.mutateAsync({ orderId, reason }),
+    holdOrder: (reason: string) => holdMut.mutateAsync({ orderId, reason }),
+    resumeOrder: () => resumeMut.mutateAsync({ orderId }),
+  };
+}

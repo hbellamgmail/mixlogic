@@ -120,7 +120,7 @@ export function WorkerForm({ worker, plants, onSubmit, onCancel }: WorkerFormPro
 
   return (
     <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
-      <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
+      <div className="space-y-5 px-1">
       {/* Identity */}
       <div className="space-y-3">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>

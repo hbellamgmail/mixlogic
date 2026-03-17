@@ -821,3 +821,22 @@ Always use spread — safe because Zod schemas only allow config fields:
 ```typescript
 .set({ ...data, updatedAt: new Date() })
 ```
+
+### Timezone Rules (CRITICAL)
+
+1. **All timestamps are UTC.** Use `TIMESTAMP WITH TIME ZONE` (Drizzle `timestamp({ withTimezone: true })`). PostgreSQL stores these in UTC regardless of the session timezone.
+
+2. **Calendar dates are plain strings.** `deliveryDate` uses Drizzle `date({ mode: "string" })` → stored as `DATE` in PostgreSQL, returned as `YYYY-MM-DD` string. No timezone conversion needed.
+
+3. **The API does NOT transform timezones.** UTC in, UTC out. The frontend handles conversion to the tenant's IANA timezone for display and input.
+
+4. **Tenant timezone is stored as `tenants.timezone`** (IANA string like `"America/Chicago"`). Plants may have their own `plants.timezone` override.
+
+5. **Backend date-scoped queries use string comparison.** Since `deliveryDate` is a `DATE` column in string mode, queries use `gte(orders.deliveryDate, startDate)` and `lte(orders.deliveryDate, endDate)` where both are `YYYY-MM-DD` strings.
+
+6. **When the backend needs "today" in a timezone** (e.g., `ticket.listToday`), use Luxon:
+```typescript
+import { DateTime } from "luxon";
+const todayStr = DateTime.now().setZone(timezone).toISODate(); // "2026-03-16"
+```
+NEVER use `new Date().toISOString().slice(0, 10)` — this gives UTC date, not the plant's local date.

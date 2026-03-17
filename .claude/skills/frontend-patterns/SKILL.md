@@ -66,6 +66,89 @@ Current utilities:
 - `formatLastUpdate(date: Date): string` — relative time label
 - `formatCurrency(amount: number): string` — "$X.XX"
 - `formatPricePerUnit(amount: number, uom: string): string` — "$X.XX/uom"
+- `formatAddress(addr): string | null` — single-line address
+- `formatVolume(yd: number): string` — cubic yards with separator
+- `formatPercent(pct: number): string` — percentage
+- `capitalize(s: string): string` — capitalize + replace underscores
+- `localDateStr(timezone?): string` — YYYY-MM-DD for "today" in tenant timezone
+- `offsetDateStr(days, timezone?): string` — YYYY-MM-DD offset from today in tenant timezone
+- `formatTime(date, timezone?): string` — short time ("2:30 PM") in tenant timezone
+- `formatTimestamp(date, timezone?): string` — full timestamp ("3/16 2:30:15 PM") in tenant timezone
+- `formatDateHeader(date, timezone?): string` — date header ("Mon, Mar 16") in tenant timezone
+- `utcToDatetimeLocal(date, timezone?): string` — UTC Date → `datetime-local` input value in tenant timezone
+- `datetimeLocalToUtc(localValue, timezone?): Date` — `datetime-local` input value → UTC Date
+
+## Timezone Rules (CRITICAL)
+
+Ready-mix operations span multiple time zones. **Every** date and time display or input MUST use the tenant's IANA timezone — never rely on the browser's local timezone.
+
+### Architecture
+
+```
+┌─────────────┐          ┌─────────────┐          ┌─────────────┐
+│  PostgreSQL  │  ──UTC──▶│  tRPC API   │  ──UTC──▶│  React UI   │
+│  TIMESTAMPTZ │          │  (no tz     │          │  (converts  │
+│  stores UTC  │          │   transform)│          │   to tenant │
+│              │          │             │          │   timezone) │
+└─────────────┘          └─────────────┘          └─────────────┘
+```
+
+### The 6 Rules
+
+1. **Backend stores UTC.** All `TIMESTAMP WITH TIME ZONE` columns store UTC. The API returns raw UTC values — no timezone transformation in the API layer.
+
+2. **Frontend reads tenant timezone.** Call `useTenantSettings()` and read `tenantSettings.timezone` (IANA string like `"America/Chicago"`). Plants may override with their own `timezone` field.
+
+3. **Display timestamps with `formatTime()` / `formatTimestamp()` / `formatDateHeader()`.** Always pass the tenant timezone parameter. NEVER use bare `.toLocaleTimeString()` or `.toLocaleString()` — these use the browser's timezone which may differ from the plant's timezone.
+
+4. **Display calendar dates with `localDateStr(tz)` / `offsetDateStr(days, tz)`.** NEVER use `new Date().toISOString().slice(0, 10)` — this converts to UTC first and returns the wrong date after ~6 PM US timezones. NEVER use `new Date()` for "today" — use `localDateStr(tz)`.
+
+5. **`datetime-local` inputs require explicit conversion.** HTML `datetime-local` inputs work in browser-local time. When populating: use `utcToDatetimeLocal(utcDate, tz)`. When reading: use `datetimeLocalToUtc(inputValue, tz)`. NEVER use `new Date(inputValue)` — this interprets the value in browser-local time.
+
+6. **`date` inputs (YYYY-MM-DD) are timezone-safe.** The `deliveryDate` column is a plain `DATE` (no time component). Default values should use `offsetDateStr(1, tz)` not `new Date().toISOString().slice(0, 10)`.
+
+### Common Mistakes (DO NOT repeat)
+
+```typescript
+// ❌ WRONG: toISOString converts to UTC — wrong date after 6pm US timezones
+const today = new Date().toISOString().slice(0, 10);
+
+// ✅ CORRECT: Use tenant timezone
+const today = localDateStr(tz);
+```
+
+```typescript
+// ❌ WRONG: Browser timezone, not tenant timezone
+const label = new Date(order.requestedTime).toLocaleTimeString([], {
+  hour: "numeric", minute: "2-digit",
+});
+
+// ✅ CORRECT: Tenant timezone
+const label = formatTime(order.requestedTime, tz);
+```
+
+```typescript
+// ❌ WRONG: datetime-local value in browser timezone
+const defaultTime = new Date(utcDate).toISOString().slice(0, 16);
+// ❌ WRONG: Reading datetime-local as browser-local
+const utc = new Date(inputValue);
+
+// ✅ CORRECT: Explicit timezone conversion
+const defaultTime = utcToDatetimeLocal(utcDate, tz);
+const utc = datetimeLocalToUtc(inputValue, tz);
+```
+
+### Where Timezone is Used
+
+| Layer | Pattern | Example |
+|-------|---------|---------|
+| Hook mappers | Pass `tz` to `formatTime()` / `formatTimestamp()` | `use-orders.ts`, `use-tickets.ts`, `use-order-detail.ts`, `use-ticket-detail.ts` |
+| Shared mapper | `mapOrderToViewModel(..., tz)` | `lib/order-mappers.ts` |
+| Form defaults | `offsetDateStr(1, tz)` for delivery date, `utcToDatetimeLocal(date, tz)` for time inputs | `order-form.tsx`, `ticket-form.tsx` |
+| Form submit | `datetimeLocalToUtc(value, tz)` before sending to API | `order-form.tsx`, `ticket-form.tsx` |
+| Queue date headers | `localDateStr(tz)` for "Today"/"Tomorrow" comparison | `order-queue-table.tsx` |
+| Reconciliation default | `offsetDateStr(-1, tz)` for "yesterday" | `reconciliation-view.tsx` |
+| Queue presets | `getPresetRange(preset, tz)` | `use-queue-orders.ts` |
 
 ## Shared Component Rules
 

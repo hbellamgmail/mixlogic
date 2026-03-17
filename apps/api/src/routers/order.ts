@@ -33,6 +33,24 @@ export const orderRouter = router({
     .query(({ ctx, input }) =>
       ctx.repositories.order.listByDate(ctx.tenantId, input.deliveryDate)),
 
+  listByDateRange: authedProcedure
+    .input(z.object({ startDate: z.string(), endDate: z.string() }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.order.listByDateRange(ctx.tenantId, input.startDate, input.endDate)),
+
+  listByDateRangeWithCounts: authedProcedure
+    .input(z.object({ startDate: z.string(), endDate: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const orders = await ctx.repositories.order.listByDateRange(
+        ctx.tenantId, input.startDate, input.endDate,
+      );
+      const orderIds = orders.map((o) => o.id);
+      const ticketCounts = orderIds.length > 0
+        ? await ctx.repositories.ticket.ticketCountsByOrderIds(ctx.tenantId, orderIds)
+        : {};
+      return { orders, ticketCounts };
+    }),
+
   listByStatus: authedProcedure
     .input(z.object({ status: z.string() }))
     .query(({ ctx, input }) =>

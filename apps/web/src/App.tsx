@@ -14,9 +14,11 @@ import { DriverSchedulePage } from "@/pages/driver-schedule/driver-schedule-page
 
 /* Management */
 import { OrdersPage } from "@/pages/orders/orders-page";
+import { OrderDetailPage } from "@/pages/orders/order-detail-page";
 import { JobsPage } from "@/pages/jobs/jobs-page";
 import { JobDetailPage } from "@/pages/jobs/job-detail-page";
 import { TicketsPage } from "@/pages/tickets/tickets-page";
+import { TicketDetailPage } from "@/pages/tickets/ticket-detail-page";
 import { CustomersPage } from "@/pages/customers/customers-page";
 import { CustomerDetailPage } from "@/pages/customers/customer-detail-page";
 
@@ -50,9 +52,11 @@ export function App() {
 
       {/* Management */}
       <Route path="/orders" element={<OrdersPage />} />
+      <Route path="/orders/:id" element={<OrderDetailPage />} />
       <Route path="/jobs" element={<JobsPage />} />
       <Route path="/jobs/:id" element={<JobDetailPage />} />
       <Route path="/tickets" element={<TicketsPage />} />
+      <Route path="/tickets/:id" element={<TicketDetailPage />} />
       <Route path="/customers" element={<CustomersPage />} />
       <Route path="/customers/:id" element={<CustomerDetailPage />} />
 

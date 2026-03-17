@@ -1,0 +1,135 @@
+import type { OrderDetailViewModel } from "@dcop/types";
+import { Link } from "react-router-dom";
+import { Card } from "@/components/ui/card";
+import { capitalize } from "@/lib/format";
+
+function DetailField({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-xs font-medium uppercase text-muted-foreground">{label}</p>
+      <p className="mt-1 text-sm">{value}</p>
+    </div>
+  );
+}
+
+interface OrderOverviewTabProps {
+  order: OrderDetailViewModel;
+}
+
+export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
+  return (
+    <div className="space-y-4">
+      {/* Customer & Job */}
+      <Card className="p-6">
+        <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Customer & Job
+        </p>
+        <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+          <div>
+            <p className="text-xs font-medium uppercase text-muted-foreground">Customer</p>
+            <p className="mt-1 text-sm">
+              <Link to={`/customers/${order.customerId}`} className="hover:underline">
+                {order.customerName}
+              </Link>
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-medium uppercase text-muted-foreground">Job</p>
+            <p className="mt-1 text-sm">
+              {order.jobId ? (
+                <Link to={`/jobs/${order.jobId}`} className="hover:underline">
+                  {order.jobName} ({order.jobCode})
+                </Link>
+              ) : (
+                "\u2014"
+              )}
+            </p>
+          </div>
+          <DetailField label="Order Type" value={capitalize(order.orderType)} />
+          <DetailField label="Site Contact" value={order.siteContactName ?? "\u2014"} />
+          <DetailField label="Site Phone" value={order.siteContactPhone ?? "\u2014"} />
+        </div>
+      </Card>
+
+      {/* Product */}
+      <Card className="p-6">
+        <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Product
+        </p>
+        <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+          <DetailField label="Mix Design" value={order.mixName} />
+          <DetailField label="Business Line" value={capitalize(order.businessLine)} />
+          <DetailField label="Pour Type" value={order.pourTypeLabel ?? "\u2014"} />
+          <DetailField label="Placement Method" value={order.placementMethodLabel ?? "\u2014"} />
+          {order.additiveNames.length > 0 && (
+            <DetailField label="Additives" value={order.additiveNames.join(", ")} />
+          )}
+        </div>
+      </Card>
+
+      {/* Quantity & Scheduling */}
+      <Card className="p-6">
+        <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Quantity & Scheduling
+        </p>
+        <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+          <DetailField
+            label="Quantity Ordered"
+            value={`${order.quantityOrdered} ${order.quantityUnit}`}
+          />
+          <DetailField
+            label="Quantity Delivered"
+            value={`${order.quantityDelivered} ${order.quantityUnit}`}
+          />
+          <DetailField label="Fill %" value={order.fillPctLabel} />
+          <DetailField label="Load Size" value={order.loadSize != null ? `${order.loadSize} ${order.quantityUnit}` : "\u2014"} />
+          <DetailField label="Load Spacing" value={order.loadSpacingMin != null ? `${order.loadSpacingMin} min` : "\u2014"} />
+          <DetailField label="Delivery Date" value={order.deliveryDate} />
+          <DetailField label="Requested Time" value={order.requestedTimeLabel} />
+          <DetailField label="Priority" value={capitalize(order.priority)} />
+        </div>
+      </Card>
+
+      {/* Commercial */}
+      <Card className="p-6">
+        <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Commercial
+        </p>
+        <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+          <DetailField label="PO Number" value={order.poNumber ?? "\u2014"} />
+          <DetailField label="Quote ID" value={order.quoteId ?? "\u2014"} />
+          <DetailField label="Created By" value={capitalize(order.createdBy)} />
+        </div>
+        {order.specialInstructions && (
+          <div className="mt-4">
+            <p className="text-xs font-medium uppercase text-muted-foreground">Special Instructions</p>
+            <p className="mt-1 text-sm whitespace-pre-wrap">{order.specialInstructions}</p>
+          </div>
+        )}
+        {order.notes && (
+          <div className="mt-4">
+            <p className="text-xs font-medium uppercase text-muted-foreground">Notes</p>
+            <p className="mt-1 text-sm whitespace-pre-wrap">{order.notes}</p>
+          </div>
+        )}
+      </Card>
+
+      {/* Lifecycle (if applicable) */}
+      {(order.cancelReason || order.holdReason || order.copilotReasoning) && (
+        <Card className="p-6">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Lifecycle
+          </p>
+          <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+            {order.cancelReason && <DetailField label="Cancel Reason" value={order.cancelReason} />}
+            {order.holdReason && <DetailField label="Hold Reason" value={order.holdReason} />}
+            {order.copilotReasoning && <DetailField label="Copilot Reasoning" value={order.copilotReasoning} />}
+            {order.copilotConfidence != null && (
+              <DetailField label="Copilot Confidence" value={`${(order.copilotConfidence * 100).toFixed(0)}%`} />
+            )}
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

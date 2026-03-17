@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 
 import type {
   Ticket,
@@ -23,6 +23,8 @@ export interface TicketConfigRepository {
   create(id: string, tenantId: string, ticketNumber: string, data: TicketCreateInput): Promise<Ticket>;
   update(ticketId: string, tenantId: string, data: TicketUpdateInput): Promise<Ticket | null>;
   softDelete(ticketId: string, tenantId: string): Promise<boolean>;
+
+  ticketCountsByOrderIds(tenantId: string, orderIds: string[]): Promise<Record<string, number>>;
 
   // Join table operations
   listExtras(ticketId: string): Promise<TicketExtra[]>;
@@ -188,6 +190,23 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
         .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
         .returning();
       return !!row;
+    },
+
+    async ticketCountsByOrderIds(tenantId, orderIds) {
+      if (orderIds.length === 0) return {};
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select({ orderId: tickets.orderId, count: count() })
+        .from(tickets)
+        .where(and(
+          eq(tickets.tenantId, tenantId),
+          inArray(tickets.orderId, orderIds),
+          isNull(tickets.deletedAt),
+        ))
+        .groupBy(tickets.orderId);
+      const result: Record<string, number> = {};
+      for (const row of rows) result[row.orderId] = row.count;
+      return result;
     },
 
     // -- Join table: Extras --

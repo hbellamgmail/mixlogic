@@ -911,6 +911,261 @@ export interface CustomerConfigViewModel {
 /* ------------------------------------------------------------------ */
 
 /** Job row for the /jobs configuration page. */
+/* ------------------------------------------------------------------ */
+/*  Order & Ticket management view-models                              */
+/* ------------------------------------------------------------------ */
+
+export type TicketStatusPhase =
+  | "pre_dispatch"
+  | "at_plant"
+  | "in_transit"
+  | "on_site"
+  | "returning"
+  | "terminal";
+
+/** Order list row for the /orders queue and search views. */
+export interface OrderListViewModel {
+  id: string;
+  orderNumber: string;
+  externalId: string | null;
+  businessLine: "ready_mix" | "asphalt";
+  orderType: "standard" | "will_call";
+  status: import("./entities").OrderStatus;
+  statusTone: UiTone;
+  priority: import("./entities").OrderPriority;
+  priorityTone: UiTone;
+
+  // Resolved names
+  customerId: string;
+  customerName: string;
+  jobId: string | null;
+  jobCode: string | null;
+  jobName: string | null;
+  mixId: string;
+  mixName: string;
+  additiveIds: string[];
+  additiveNames: string[];
+
+  // Quantity
+  quantityOrdered: number;
+  quantityDelivered: number;
+  quantityUnit: import("./entities").QuantityUnit;
+  fillPct: number;
+  fillPctLabel: string;
+  loadSize: number | null;
+  loadSpacingMin: number | null;
+
+  // Pour
+  pourType: import("./entities").PourType | null;
+  pourTypeLabel: string | null;
+  placementMethod: import("./entities").PlacementMethod | null;
+  placementMethodLabel: string | null;
+
+  // Scheduling
+  deliveryDate: string;
+  requestedTime: Date;
+  requestedTimeLabel: string;
+
+  // Contact
+  siteContactName: string | null;
+  siteContactPhone: string | null;
+
+  // Commercial
+  poNumber: string | null;
+  quoteId: string | null;
+  specialInstructions: string | null;
+
+  // AI-native
+  createdBy: import("./entities").DecisionSource;
+  copilotConfidence: number | null;
+
+  // Notes
+  notes: string | null;
+
+  // Derived
+  ticketCount: number;
+  lastUpdateLabel: string;
+}
+
+/** Extended order detail with lifecycle and copilot fields. */
+export interface OrderDetailViewModel extends OrderListViewModel {
+  cancelledAt: Date | null;
+  cancelReason: string | null;
+  holdReason: string | null;
+  salesRepId: string | null;
+  createdByUserId: string | null;
+  copilotReasoning: string | null;
+  metadata: Record<string, unknown> | null;
+}
+
+/** Row for the daily reconciliation view. */
+export interface ReconciliationRowViewModel {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  poNumber: string | null;
+  quantityOrdered: number;
+  quantityDelivered: number;
+  quantityUnit: import("./entities").QuantityUnit;
+  fillPct: number;
+  fillPctLabel: string;
+  fillTone: UiTone;
+  status: import("./entities").OrderStatus;
+  statusTone: UiTone;
+  ticketCount: number;
+  hasDiscrepancy: boolean;
+}
+
+/** Ticket list row for active tickets and search views. */
+export interface TicketListViewModel {
+  id: string;
+  ticketNumber: string;
+  externalId: string | null;
+  status: import("./entities").TicketStatus;
+  statusTone: UiTone;
+  statusPhase: TicketStatusPhase;
+  billingStatus: import("./entities").BillingStatus;
+  billingStatusTone: UiTone;
+
+  // Relationships (resolved)
+  orderId: string;
+  orderNumber: string;
+  customerId: string;
+  customerName: string;
+  jobId: string | null;
+  jobCode: string | null;
+  plantId: string;
+  plantName: string;
+  truckId: string;
+  truckNumber: string;
+  driverId: string | null;
+  driverName: string | null;
+  mixId: string;
+  mixName: string;
+
+  // Load
+  loadNumber: number | null;
+  totalLoads: number | null;
+  loadLabel: string;
+  quantityYd: number;
+  quantityBatched: number | null;
+  quantityDischarged: number | null;
+  quantityReturned: number | null;
+  quantityUnit: import("./entities").QuantityUnit;
+
+  // Scheduling
+  scheduledTime: Date;
+  scheduledTimeLabel: string;
+
+  // Derived
+  cycleTimeMin: number | null;
+  cycleTimeLabel: string;
+  isShortLoad: boolean;
+  isOvertime: boolean;
+  dischargeTimeExceeded: boolean;
+
+  // AI-native
+  createdBy: import("./entities").DecisionSource;
+  copilotConfidence: number | null;
+
+  lastUpdateLabel: string;
+}
+
+/** Full ticket detail with all timestamps, QC, exceptions. */
+export interface TicketDetailViewModel extends TicketListViewModel {
+  plantMixId: string | null;
+  quantityOrdered: number | null;
+  cumulativeDelivered: number | null;
+
+  // Lifecycle timestamps
+  assignedTime: Date | null;
+  batchStartTime: Date | null;
+  batchEndTime: Date | null;
+  waterAddedTime: Date | null;
+  departPlantTime: Date | null;
+  arriveAtSiteTime: Date | null;
+  startPourTime: Date | null;
+  endPourTime: Date | null;
+  departSiteTime: Date | null;
+  returnPlantTime: Date | null;
+
+  // Batch data
+  actualWeights: Record<string, number> | null;
+  targetWeights: Record<string, number> | null;
+  waterTotal: number | null;
+  waterWithheld: number | null;
+  maxWaterAllowedAtSite: number | null;
+  waterAddedAtSite: number | null;
+
+  // QC
+  slump: number | null;
+  airContent: number | null;
+  concreteTemperature: number | null;
+  ambientTemperature: number | null;
+  unitWeight: number | null;
+
+  // ASTM C94
+  timeLimitForDischarge: number | null;
+
+  // Return tracking
+  returnReason: import("./entities").ReturnReason | null;
+  returnNotes: string | null;
+  returnDisposition: import("./entities").ReturnDisposition | null;
+
+  // Rejection
+  rejectedAt: Date | null;
+  rejectReason: import("./entities").RejectReason | null;
+  rejectNotes: string | null;
+  rejectFault: import("./entities").RejectFault | null;
+
+  // Cancellation
+  cancelledAt: Date | null;
+  cancelledBy: string | null;
+  cancelReason: import("./entities").CancelReason | null;
+  cancelChargeType: import("./entities").CancelChargeType | null;
+
+  // Void
+  voidedAt: Date | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+
+  // POD
+  customerSignature: string | null;
+  signedByName: string | null;
+  signedAt: Date | null;
+
+  // Wait & fees
+  waitTimeMin: number | null;
+  shortLoadFee: number | null;
+  waitTimeFee: number | null;
+  overtimeSurcharge: number | null;
+
+  // AI-native extended
+  copilotReasoning: string | null;
+  dispatcherOverride: boolean;
+  overrideDetails: string | null;
+  predictedEtaToSite: number | null;
+  predictedDrumTime: number | null;
+  predictedWaitAtSite: number | null;
+  predictedRoundTrip: number | null;
+
+  // Notes
+  notes: string | null;
+}
+
+/** Single event in a ticket's lifecycle timeline. */
+export interface TicketTimelineEventViewModel {
+  label: string;
+  timestamp: Date | null;
+  timestampLabel: string;
+  isCompleted: boolean;
+  elapsedFromPrevLabel: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Job config view-model (job/project management)                     */
+/* ------------------------------------------------------------------ */
+
 export interface JobConfigViewModel {
   id: string;
   externalId: string | null;

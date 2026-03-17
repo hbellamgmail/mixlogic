@@ -1,0 +1,108 @@
+import type {
+  Additive, Customer, Job, Mix, OrderCreateInput, OrderUpdateInput,
+  OrderListViewModel, Ticket,
+} from "@dcop/types";
+import { useMemo } from "react";
+
+import { trpc } from "@/lib/trpc";
+import { mapOrderToViewModel } from "@/lib/order-mappers";
+
+const REF_STALE_TIME = 5 * 60 * 1000; // 5 min for reference data
+
+/* ------------------------------------------------------------------ */
+/*  Hook — used by Search tab (all orders)                             */
+/* ------------------------------------------------------------------ */
+
+export function useOrders() {
+  const utils = trpc.useUtils();
+
+  // Tenant timezone for display formatting
+  const tenantQuery = trpc.tenant.get.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const tz = tenantQuery.data?.timezone ?? null;
+
+  // Queries
+  const ordersQuery = trpc.order.list.useQuery();
+  const customersQuery = trpc.customer.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const jobsQuery = trpc.job.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const additivesQuery = trpc.additive.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const ticketsQuery = trpc.ticket.listToday.useQuery();
+
+  // Mutations — invalidate all order queries so both queue and search stay in sync
+  const onSuccess = () => utils.order.invalidate();
+  const createMut = trpc.order.create.useMutation({ onSuccess });
+  const updateMut = trpc.order.update.useMutation({ onSuccess });
+  const cancelMut = trpc.order.cancel.useMutation({ onSuccess });
+  const holdMut = trpc.order.hold.useMutation({ onSuccess });
+  const resumeMut = trpc.order.resume.useMutation({ onSuccess });
+  const deleteMut = trpc.order.delete.useMutation({ onSuccess });
+
+  // Lookup maps (memoized to avoid rebuilding on every render)
+  const customerLookup = useMemo(() => {
+    const map = new Map<string, Customer>();
+    for (const c of customersQuery.data ?? []) map.set(c.id, c);
+    return map;
+  }, [customersQuery.data]);
+
+  const jobLookup = useMemo(() => {
+    const map = new Map<string, Job>();
+    for (const j of jobsQuery.data ?? []) map.set(j.id, j);
+    return map;
+  }, [jobsQuery.data]);
+
+  const mixLookup = useMemo(() => {
+    const map = new Map<string, Mix>();
+    for (const m of mixesQuery.data ?? []) map.set(m.id, m);
+    return map;
+  }, [mixesQuery.data]);
+
+  const additiveLookup = useMemo(() => {
+    const map = new Map<string, Additive>();
+    for (const a of additivesQuery.data ?? []) map.set(a.id, a);
+    return map;
+  }, [additivesQuery.data]);
+
+  // Ticket count per order
+  const ticketCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of (ticketsQuery.data ?? []) as Ticket[]) {
+      map.set(t.orderId, (map.get(t.orderId) ?? 0) + 1);
+    }
+    return map;
+  }, [ticketsQuery.data]);
+
+  // Map to view models
+  const orders: OrderListViewModel[] = useMemo(() =>
+    (ordersQuery.data ?? []).map((o) =>
+      mapOrderToViewModel(o, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCountMap, tz),
+    ),
+    [ordersQuery.data, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCountMap, tz],
+  );
+
+  return {
+    orders,
+    customers: customersQuery.data ?? [],
+    jobs: jobsQuery.data ?? [],
+    mixes: mixesQuery.data ?? [],
+    additives: additivesQuery.data ?? [],
+    plants: plantsQuery.data ?? [],
+    isLoading:
+      ordersQuery.isLoading || customersQuery.isLoading || jobsQuery.isLoading ||
+      mixesQuery.isLoading || additivesQuery.isLoading || plantsQuery.isLoading,
+    error:
+      ordersQuery.error || customersQuery.error || jobsQuery.error ||
+      mixesQuery.error || additivesQuery.error || plantsQuery.error,
+    addOrder: (input: OrderCreateInput) => createMut.mutateAsync(input),
+    updateOrder: (orderId: string, input: OrderUpdateInput) =>
+      updateMut.mutateAsync({ orderId, ...input }),
+    cancelOrder: (orderId: string, reason: string) =>
+      cancelMut.mutateAsync({ orderId, reason }),
+    holdOrder: (orderId: string, reason: string) =>
+      holdMut.mutateAsync({ orderId, reason }),
+    resumeOrder: (orderId: string) =>
+      resumeMut.mutateAsync({ orderId }),
+    deleteOrder: (orderId: string) =>
+      deleteMut.mutateAsync({ orderId }),
+  };
+}
