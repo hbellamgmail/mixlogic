@@ -1,9 +1,11 @@
 import type { TicketListViewModel } from "@dcop/types";
-import { useMemo, useState } from "react";
-import { Receipt, Search } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Receipt } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { FilterBar, matchesFilter } from "@/components/filter-bar";
+import type { FilterDimension, FilterState } from "@/components/faceted-filter";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,8 +30,6 @@ import { useTickets } from "@/hooks/use-tickets";
 import { ActiveTicketsTable } from "./components/active-tickets-table";
 import { TicketSearchView } from "./components/ticket-search-view";
 
-type PhaseFilter = "all" | "pre_dispatch" | "at_plant" | "in_transit" | "on_site" | "returning" | "terminal";
-
 const cancelReasons = [
   { value: "customer_request", label: "Customer Request" },
   { value: "credit_hold", label: "Credit Hold" },
@@ -53,7 +53,7 @@ export function TicketsPage() {
     deleteTicket,
   } = useTickets();
 
-  const [phaseFilter, setPhaseFilter] = useState<PhaseFilter>("all");
+  const [filters, setFilters] = useState<FilterState>({});
   const [searchQuery, setSearchQuery] = useState("");
 
   // Cancel dialog state
@@ -71,12 +71,99 @@ export function TicketsPage() {
   // Edit — navigate to detail page
   const [editingTicket, setEditingTicket] = useState<TicketListViewModel | null>(null);
 
+  // Build filter dimensions from ticket data
+  const filterDimensions: FilterDimension[] = useMemo(() => {
+    const plantNames = [...new Set(tickets.map((t) => t.plantName))].sort();
+    const truckNumbers = [...new Set(tickets.map((t) => t.truckNumber))].sort();
+    const driverNames = [...new Set(tickets.map((t) => t.driverName).filter(Boolean) as string[])].sort();
+
+    return [
+      {
+        key: "phase",
+        label: "Phase",
+        options: [
+          { value: "pre_dispatch", label: "Pre-Dispatch" },
+          { value: "at_plant", label: "At Plant" },
+          { value: "in_transit", label: "In Transit" },
+          { value: "on_site", label: "On Site" },
+          { value: "returning", label: "Returning" },
+          { value: "terminal", label: "Terminal" },
+        ],
+      },
+      {
+        key: "status",
+        label: "Status",
+        options: [
+          { value: "will_call", label: "Will Call" },
+          { value: "on_hold", label: "On Hold" },
+          { value: "scheduled", label: "Scheduled" },
+          { value: "assigned", label: "Assigned" },
+          { value: "batching", label: "Batching" },
+          { value: "loaded", label: "Loaded" },
+          { value: "in_transit", label: "In Transit" },
+          { value: "at_site", label: "At Site" },
+          { value: "pouring", label: "Pouring" },
+          { value: "returning", label: "Returning" },
+          { value: "completed", label: "Completed" },
+          { value: "rejected", label: "Rejected" },
+          { value: "cancelled", label: "Cancelled" },
+          { value: "void", label: "Void" },
+        ],
+      },
+      {
+        key: "plant",
+        label: "Plant",
+        options: plantNames.map((n) => ({ value: n, label: n })),
+        searchable: plantNames.length > 6,
+      },
+      {
+        key: "truck",
+        label: "Truck",
+        options: truckNumbers.map((n) => ({ value: n, label: n })),
+        searchable: truckNumbers.length > 6,
+      },
+      {
+        key: "driver",
+        label: "Driver",
+        options: driverNames.map((n) => ({ value: n, label: n })),
+        searchable: driverNames.length > 6,
+      },
+      {
+        key: "billing",
+        label: "Billing",
+        options: [
+          { value: "unbilled", label: "Unbilled" },
+          { value: "ready_to_bill", label: "Ready to Bill" },
+          { value: "billed", label: "Billed" },
+          { value: "partially_billed", label: "Partially Billed" },
+          { value: "credit_issued", label: "Credit Issued" },
+          { value: "not_billable", label: "Not Billable" },
+          { value: "write_off", label: "Write Off" },
+        ],
+      },
+    ];
+  }, [tickets]);
+
+  const handleFiltersChange = useCallback((next: FilterState) => {
+    setFilters(next);
+  }, []);
+
   // Filtered list
   const filtered = useMemo(() => {
     let result = tickets;
-    if (phaseFilter !== "all") {
-      result = result.filter((t) => t.statusPhase === phaseFilter);
-    }
+
+    // Faceted filters
+    result = result.filter(
+      (t) =>
+        matchesFilter(filters.phase, t.statusPhase) &&
+        matchesFilter(filters.status, t.status) &&
+        matchesFilter(filters.plant, t.plantName) &&
+        matchesFilter(filters.truck, t.truckNumber) &&
+        matchesFilter(filters.driver, t.driverName ?? "") &&
+        matchesFilter(filters.billing, t.billingStatus),
+    );
+
+    // Text search
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter(
@@ -89,7 +176,7 @@ export function TicketsPage() {
       );
     }
     return result;
-  }, [tickets, phaseFilter, searchQuery]);
+  }, [tickets, filters, searchQuery]);
 
   // Metrics
   const total = tickets.length;
@@ -189,43 +276,14 @@ export function TicketsPage() {
           <TabsContent value="active">
             <div className="space-y-4">
               {/* Filters */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap gap-2">
-                  {(["all", "pre_dispatch", "at_plant", "in_transit", "on_site", "returning", "terminal"] as const).map(
-                    (p) => (
-                      <Button
-                        key={p}
-                        variant={phaseFilter === p ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setPhaseFilter(p)}
-                      >
-                        {p === "all"
-                          ? "All"
-                          : p === "pre_dispatch"
-                            ? "Pre-Dispatch"
-                            : p === "at_plant"
-                              ? "At Plant"
-                              : p === "in_transit"
-                                ? "In Transit"
-                                : p === "on_site"
-                                  ? "On Site"
-                                  : p === "returning"
-                                    ? "Returning"
-                                    : "Terminal"}
-                      </Button>
-                    ),
-                  )}
-                </div>
-                <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search tickets..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-9"
-                  />
-                </div>
-              </div>
+              <FilterBar
+                dimensions={filterDimensions}
+                filters={filters}
+                onFiltersChange={handleFiltersChange}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search tickets..."
+              />
 
               {/* Empty state */}
               {filtered.length === 0 && (

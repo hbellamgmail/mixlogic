@@ -1,17 +1,11 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search } from "lucide-react";
 
+import { DateRangeFilter, type DatePreset } from "@/components/date-range-filter";
+import { FilterBar, matchesFilter } from "@/components/filter-bar";
+import type { FilterDimension, FilterState } from "@/components/faceted-filter";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -28,6 +22,37 @@ import {
 } from "@/lib/status-maps";
 import { useOrders } from "@/hooks/use-orders";
 
+const DATE_PRESETS: DatePreset[] = [
+  { value: "all_time", label: "All Time" },
+  { value: "last_7", label: "Last 7 Days" },
+  { value: "last_30", label: "Last 30 Days" },
+  { value: "this_month", label: "This Month" },
+];
+
+function getSearchDateRange(preset: string): { startDate: string; endDate: string } {
+  const today = new Date();
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  const endDate = fmt(today);
+
+  switch (preset) {
+    case "last_7": {
+      const d = new Date(today);
+      d.setDate(d.getDate() - 7);
+      return { startDate: fmt(d), endDate };
+    }
+    case "last_30": {
+      const d = new Date(today);
+      d.setDate(d.getDate() - 30);
+      return { startDate: fmt(d), endDate };
+    }
+    case "this_month":
+      return { startDate: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-01`, endDate };
+    case "all_time":
+    default:
+      return { startDate: "", endDate: "" };
+  }
+}
+
 /**
  * Self-contained search view — fetches its own data via useOrders() so the
  * Queue tab can be date-scoped without affecting Search.  Reference data
@@ -35,26 +60,88 @@ import { useOrders } from "@/hooks/use-orders";
  * to the Search tab triggers at most one fresh query (order.list).
  */
 export function OrderSearchView() {
-  const { orders, isLoading } = useOrders();
+  const { orders, customers, isLoading } = useOrders();
 
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [filters, setFilters] = useState<FilterState>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [datePreset, setDatePreset] = useState("all_time");
+  const [dateRange, setDateRange] = useState(() => getSearchDateRange("all_time"));
+
+  const handleFiltersChange = useCallback((next: FilterState) => {
+    setFilters(next);
+  }, []);
+
+  function handleDatePreset(preset: string) {
+    setDatePreset(preset);
+    setDateRange(getSearchDateRange(preset));
+  }
+
+  function handleCustomDate(field: "startDate" | "endDate", value: string) {
+    setDatePreset("custom");
+    setDateRange((prev) => ({ ...prev, [field]: value }));
+  }
+
+  // Build filter dimensions
+  const filterDimensions: FilterDimension[] = useMemo(() => {
+    const customerOptions = customers
+      .map((c) => ({ value: c.name, label: c.name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    return [
+      {
+        key: "status",
+        label: "Status",
+        options: [
+          { value: "draft", label: "Draft" },
+          { value: "confirmed", label: "Confirmed" },
+          { value: "scheduled", label: "Scheduled" },
+          { value: "in_progress", label: "In Progress" },
+          { value: "on_hold", label: "On Hold" },
+          { value: "completed", label: "Completed" },
+          { value: "cancelled", label: "Cancelled" },
+          { value: "invoiced", label: "Invoiced" },
+        ],
+      },
+      {
+        key: "priority",
+        label: "Priority",
+        options: [
+          { value: "normal", label: "Normal" },
+          { value: "rush", label: "Rush" },
+          { value: "hot_load", label: "Hot Load" },
+        ],
+      },
+      {
+        key: "customer",
+        label: "Customer",
+        options: customerOptions,
+        searchable: true,
+      },
+    ];
+  }, [customers]);
 
   const filtered = useMemo(() => {
     let result = orders;
-    if (statusFilter !== "all") {
-      result = result.filter((o) => o.status === statusFilter);
+
+    // Date range
+    if (dateRange.startDate) {
+      result = result.filter((o) => o.deliveryDate >= dateRange.startDate);
     }
-    if (dateFrom) {
-      result = result.filter((o) => o.deliveryDate >= dateFrom);
+    if (dateRange.endDate) {
+      result = result.filter((o) => o.deliveryDate <= dateRange.endDate);
     }
-    if (dateTo) {
-      result = result.filter((o) => o.deliveryDate <= dateTo);
-    }
-    if (query.trim()) {
-      const q = query.toLowerCase();
+
+    // Faceted filters
+    result = result.filter(
+      (o) =>
+        matchesFilter(filters.status, o.status) &&
+        matchesFilter(filters.priority, o.priority) &&
+        matchesFilter(filters.customer, o.customerName),
+    );
+
+    // Text search
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
       result = result.filter(
         (o) =>
           o.orderNumber.toLowerCase().includes(q) ||
@@ -66,7 +153,7 @@ export function OrderSearchView() {
       );
     }
     return result;
-  }, [orders, statusFilter, dateFrom, dateTo, query]);
+  }, [orders, filters, dateRange, searchQuery]);
 
   if (isLoading) {
     return (
@@ -77,42 +164,24 @@ export function OrderSearchView() {
   return (
     <div className="space-y-4">
       {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search order #, customer, job, PO, mix..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="pl-9"
+      <FilterBar
+        leading={
+          <DateRangeFilter
+            presets={DATE_PRESETS}
+            activePreset={datePreset}
+            startDate={dateRange.startDate}
+            endDate={dateRange.endDate}
+            onPresetClick={handleDatePreset}
+            onCustomDate={handleCustomDate}
           />
-        </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Statuses</SelectItem>
-            {["draft", "confirmed", "scheduled", "in_progress", "completed", "invoiced", "cancelled", "on_hold"].map((s) => (
-              <SelectItem key={s} value={s}>{capitalize(s)}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          type="date"
-          value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
-          className="w-36"
-          placeholder="From"
-        />
-        <Input
-          type="date"
-          value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
-          className="w-36"
-          placeholder="To"
-        />
-      </div>
+        }
+        dimensions={filterDimensions}
+        filters={filters}
+        onFiltersChange={handleFiltersChange}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search order #, customer, job, PO, mix..."
+      />
 
       {/* Results */}
       {filtered.length === 0 ? (

@@ -352,6 +352,119 @@ async function handleSubmit(values: EntityCreateInput) {
 ### Delete Confirmation
 Always use a separate confirmation dialog for destructive actions with `variant="destructive"` button.
 
+## Filtering Pattern (Faceted Filter Bar)
+
+All list/queue pages use a **configuration-driven faceted filter bar**. Never build custom filter button rows or one-off filter UIs — always use the shared `FilterBar` + `FacetedFilter` components.
+
+### Architecture
+
+```
+FilterBar (components/filter-bar.tsx)
+├── leading slot        — optional DateRangeFilter or other control
+├── separator           — thin vertical divider (auto-hidden when no leading)
+├── FacetedFilter ×N    — one popover per dimension
+├── Search input        — text search (right-aligned)
+└── FilterChips         — active filter badges with remove buttons (row below)
+```
+
+### Components
+
+| Component | File | Purpose |
+|-----------|------|---------|
+| `FilterBar` | `components/filter-bar.tsx` | Orchestrates filters + search + chips. Accepts `dimensions`, `filters`, `onFiltersChange`, `searchQuery`, `onSearchChange`, and optional `leading` slot. |
+| `FacetedFilter` | `components/faceted-filter.tsx` | Single popover trigger with checkbox list. Shows badge count when active. Supports `searchable` option for long lists. |
+| `FilterChips` | `components/faceted-filter.tsx` | Renders active filters as removable chips with "Clear all" button. |
+| `DateRangeFilter` | `components/date-range-filter.tsx` | Compact date-range picker popover with preset quick picks + custom range inputs. Passed as `leading` to `FilterBar`. |
+
+### Filter State
+
+Filter state is always `Record<string, Set<string>>` keyed by dimension key:
+
+```typescript
+import type { FilterState } from "@/components/faceted-filter";
+
+const [filters, setFilters] = useState<FilterState>({});
+```
+
+Use `matchesFilter()` from `filter-bar.tsx` to apply filters:
+
+```typescript
+import { matchesFilter } from "@/components/filter-bar";
+
+const filtered = items.filter(
+  (item) =>
+    matchesFilter(filters.status, item.status) &&
+    matchesFilter(filters.priority, item.priority),
+);
+```
+
+`matchesFilter(set, value)` returns `true` when the set is empty (no filter) or contains the value.
+
+### Adding a New Filter Dimension
+
+Adding a filter = **one config entry**. No new components, no new state variables.
+
+```typescript
+const filterDimensions: FilterDimension[] = useMemo(() => [
+  {
+    key: "status",           // unique key — matches filters state key
+    label: "Status",         // button label
+    options: [               // checkbox options
+      { value: "draft", label: "Draft" },
+      { value: "confirmed", label: "Confirmed" },
+    ],
+  },
+  {
+    key: "customer",
+    label: "Customer",
+    options: customers.map((c) => ({ value: c.name, label: c.name })),
+    searchable: true,        // enables in-popover search for long lists
+  },
+], [customers]);
+```
+
+Then add the corresponding `matchesFilter()` call in the filtering logic.
+
+### Adding a Date Range Filter
+
+For pages with date-scoped data (e.g. order queue), use `DateRangeFilter` in the `leading` slot:
+
+```tsx
+<FilterBar
+  leading={
+    <DateRangeFilter
+      presets={DATE_PRESETS}
+      activePreset={activePreset}
+      startDate={dateRange.startDate}
+      endDate={dateRange.endDate}
+      onPresetClick={handlePresetClick}
+      onCustomDate={handleCustomDate}
+    />
+  }
+  dimensions={filterDimensions}
+  filters={filters}
+  onFiltersChange={setFilters}
+  searchQuery={searchQuery}
+  onSearchChange={setSearchQuery}
+/>
+```
+
+### Current Usage
+
+| Page | Dimensions | Date Range | Search Fields |
+|------|-----------|------------|---------------|
+| Orders Queue | Status, Priority, Customer | Yes (presets: Yesterday/Today/Tomorrow/This Week/Next 3 Days) | orderNumber, customerName, jobCode, poNumber |
+| Tickets Active | Phase, Status, Plant, Truck, Driver, Billing | No | ticketNumber, orderNumber, customerName, truckNumber, driverName |
+
+### Rules
+
+- **Never** build inline filter button rows (e.g. `["all", "draft", "confirmed"].map(s => <Button>)`) — always use `FilterBar` with `FacetedFilter` dimensions
+- Dynamic options (customers, plants, trucks) are derived from loaded data in `useMemo`
+- Static options (statuses, priorities, billing statuses) are hardcoded in the dimension config
+- Set `searchable: true` when a dimension may have more than ~6 options
+- The `leading` slot is reserved for the `DateRangeFilter` — do not put arbitrary content there
+- Filter dimensions are multi-select (Set-based) — never single-select
+
 ## Design Token Compliance
 
 - `apps/web/src/theme/tokens.css` is the source of truth for raw visual values

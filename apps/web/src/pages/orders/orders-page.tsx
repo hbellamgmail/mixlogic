@@ -1,9 +1,12 @@
 import type { OrderListViewModel, OrderCreateInput } from "@dcop/types";
-import { useMemo, useState } from "react";
-import { Calendar, ClipboardList, Plus, Search } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { ClipboardList, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { DateRangeFilter } from "@/components/date-range-filter";
+import { FilterBar, matchesFilter } from "@/components/filter-bar";
+import type { FilterDimension, FilterState } from "@/components/faceted-filter";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -33,8 +36,6 @@ import { OrderQueueTable } from "./components/order-queue-table";
 import { OrderForm } from "./components/order-form";
 import { ReconciliationView } from "./components/reconciliation-view";
 import { OrderSearchView } from "./components/order-search-view";
-
-type QueueStatusFilter = "all" | "draft" | "confirmed" | "scheduled" | "in_progress" | "on_hold";
 
 const DATE_PRESETS: { value: DateRangePreset; label: string }[] = [
   { value: "yesterday", label: "Yesterday" },
@@ -76,10 +77,53 @@ export function OrdersPage() {
   const [cancellingOrder, setCancellingOrder] = useState<OrderListViewModel | null>(null);
   const [holdingOrder, setHoldingOrder] = useState<OrderListViewModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<QueueStatusFilter>("all");
+  const [filters, setFilters] = useState<FilterState>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
   const [holdReason, setHoldReason] = useState("");
+
+  // Build filter dimensions from loaded data
+  const filterDimensions: FilterDimension[] = useMemo(() => {
+    const customerOptions = customers
+      .map((c) => ({ value: c.name, label: c.name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    return [
+      {
+        key: "status",
+        label: "Status",
+        options: [
+          { value: "draft", label: "Draft" },
+          { value: "confirmed", label: "Confirmed" },
+          { value: "scheduled", label: "Scheduled" },
+          { value: "in_progress", label: "In Progress" },
+          { value: "on_hold", label: "On Hold" },
+          { value: "completed", label: "Completed" },
+          { value: "cancelled", label: "Cancelled" },
+          { value: "invoiced", label: "Invoiced" },
+        ],
+      },
+      {
+        key: "priority",
+        label: "Priority",
+        options: [
+          { value: "normal", label: "Normal" },
+          { value: "rush", label: "Rush" },
+          { value: "hot_load", label: "Hot Load" },
+        ],
+      },
+      {
+        key: "customer",
+        label: "Customer",
+        options: customerOptions,
+        searchable: true,
+      },
+    ];
+  }, [customers]);
+
+  const handleFiltersChange = useCallback((next: FilterState) => {
+    setFilters(next);
+  }, []);
 
   function handlePresetClick(preset: DateRangePreset) {
     setActivePreset(preset);
@@ -91,12 +135,19 @@ export function OrdersPage() {
     setDateRange((prev) => ({ ...prev, [field]: value }));
   }
 
-  // Queue view: filter to upcoming/actionable orders
+  // Queue view: filter orders by faceted filters + text search
   const queueOrders = useMemo(() => {
     let result = orders;
-    if (statusFilter !== "all") {
-      result = result.filter((o) => o.status === statusFilter);
-    }
+
+    // Faceted filters
+    result = result.filter(
+      (o) =>
+        matchesFilter(filters.status, o.status) &&
+        matchesFilter(filters.priority, o.priority) &&
+        matchesFilter(filters.customer, o.customerName),
+    );
+
+    // Text search
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter(
@@ -108,7 +159,7 @@ export function OrdersPage() {
       );
     }
     return result;
-  }, [orders, statusFilter, searchQuery]);
+  }, [orders, filters, searchQuery]);
 
   // Metrics
   const totalOrders = orders.length;
@@ -239,38 +290,6 @@ export function OrdersPage() {
           {/* Queue tab */}
           <TabsContent value="queue">
             <div className="space-y-4">
-              {/* Date range picker */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Calendar className="h-4 w-4 text-muted-foreground" />
-                  {DATE_PRESETS.map((p) => (
-                    <Button
-                      key={p.value}
-                      variant={activePreset === p.value ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => handlePresetClick(p.value)}
-                    >
-                      {p.label}
-                    </Button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="date"
-                    value={dateRange.startDate}
-                    onChange={(e) => handleCustomDate("startDate", e.target.value)}
-                    className="w-36"
-                  />
-                  <span className="text-xs text-muted-foreground">to</span>
-                  <Input
-                    type="date"
-                    value={dateRange.endDate}
-                    onChange={(e) => handleCustomDate("endDate", e.target.value)}
-                    className="w-36"
-                  />
-                </div>
-              </div>
-
               {/* Queue metrics */}
               <MetricCardGrid
                 items={[
@@ -282,30 +301,26 @@ export function OrdersPage() {
                   { label: "Fill Rate", value: `${overallFillPct}%` },
                 ]}
               />
-              {/* Filters */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap gap-2">
-                  {(["all", "draft", "confirmed", "scheduled", "in_progress", "on_hold"] as const).map((s) => (
-                    <Button
-                      key={s}
-                      variant={statusFilter === s ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setStatusFilter(s)}
-                    >
-                      {s === "all" ? "All" : s === "in_progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ")}
-                    </Button>
-                  ))}
-                </div>
-                <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search orders..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-9"
+
+              {/* Filters (date range + faceted filters + search — single row) */}
+              <FilterBar
+                leading={
+                  <DateRangeFilter
+                    presets={DATE_PRESETS}
+                    activePreset={activePreset}
+                    startDate={dateRange.startDate}
+                    endDate={dateRange.endDate}
+                    onPresetClick={(p) => handlePresetClick(p as DateRangePreset)}
+                    onCustomDate={handleCustomDate}
                   />
-                </div>
-              </div>
+                }
+                dimensions={filterDimensions}
+                filters={filters}
+                onFiltersChange={handleFiltersChange}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search orders..."
+              />
 
               {/* Empty state */}
               {queueOrders.length === 0 && (
