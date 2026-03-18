@@ -74,7 +74,7 @@ export function TicketsPage() {
   // Build filter dimensions from ticket data
   const filterDimensions: FilterDimension[] = useMemo(() => {
     const plantNames = [...new Set(tickets.map((t) => t.plantName))].sort();
-    const truckNumbers = [...new Set(tickets.map((t) => t.truckNumber))].sort();
+    const truckNumbers = [...new Set(tickets.map((t) => t.truckNumber).filter(Boolean) as string[])].sort();
     const driverNames = [...new Set(tickets.map((t) => t.driverName).filter(Boolean) as string[])].sort();
 
     return [
@@ -158,7 +158,7 @@ export function TicketsPage() {
         matchesFilter(filters.phase, t.statusPhase) &&
         matchesFilter(filters.status, t.status) &&
         matchesFilter(filters.plant, t.plantName) &&
-        matchesFilter(filters.truck, t.truckNumber) &&
+        matchesFilter(filters.truck, t.truckNumber ?? "") &&
         matchesFilter(filters.driver, t.driverName ?? "") &&
         matchesFilter(filters.billing, t.billingStatus),
     );
@@ -171,7 +171,7 @@ export function TicketsPage() {
           t.ticketNumber.toLowerCase().includes(q) ||
           t.orderNumber.toLowerCase().includes(q) ||
           t.customerName.toLowerCase().includes(q) ||
-          t.truckNumber.toLowerCase().includes(q) ||
+          (t.truckNumber ?? "").toLowerCase().includes(q) ||
           (t.driverName ?? "").toLowerCase().includes(q),
       );
     }

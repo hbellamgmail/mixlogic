@@ -17,7 +17,7 @@ interface OrderLoadScheduleTabProps {
   loadPlan: LoadPlanResult;
   timezone?: string | null;
   onDispatchLoad: (load: PlannedLoad) => void;
-  onDispatchAll: () => void;
+  onQueueAll: () => void;
 }
 
 export function OrderLoadScheduleTab({
@@ -26,7 +26,7 @@ export function OrderLoadScheduleTab({
   loadPlan,
   timezone,
   onDispatchLoad,
-  onDispatchAll,
+  onQueueAll,
 }: OrderLoadScheduleTabProps) {
   const fillPct = order.quantityOrdered > 0
     ? Math.min(100, Math.round((order.quantityDelivered / order.quantityOrdered) * 100))
@@ -64,8 +64,8 @@ export function OrderLoadScheduleTab({
             {loadPlan.effectiveSpacing} min spacing
           </p>
           {!isTerminal && loadPlan.remainingCount > 0 && (
-            <Button size="sm" onClick={onDispatchAll}>
-              Dispatch All ({loadPlan.remainingCount})
+            <Button size="sm" onClick={onQueueAll}>
+              Queue All ({loadPlan.remainingCount})
             </Button>
           )}
         </div>

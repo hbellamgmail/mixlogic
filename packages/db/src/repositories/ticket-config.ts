@@ -105,7 +105,7 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
           customerId: data.customerId,
           jobId: data.jobId ?? null,
           plantId: data.plantId,
-          truckId: data.truckId,
+          truckId: data.truckId ?? null,
           driverId: data.driverId ?? null,
           mixId: data.mixId,
           plantMixId: data.plantMixId ?? null,

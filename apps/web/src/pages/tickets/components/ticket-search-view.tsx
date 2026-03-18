@@ -52,7 +52,7 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
           t.ticketNumber.toLowerCase().includes(q) ||
           t.orderNumber.toLowerCase().includes(q) ||
           t.customerName.toLowerCase().includes(q) ||
-          t.truckNumber.toLowerCase().includes(q) ||
+          (t.truckNumber ?? "").toLowerCase().includes(q) ||
           (t.driverName ?? "").toLowerCase().includes(q) ||
           t.plantName.toLowerCase().includes(q) ||
           t.mixName.toLowerCase().includes(q),
@@ -135,7 +135,7 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
                     </Link>
                   </TableCell>
                   <TableCell>{t.customerName}</TableCell>
-                  <TableCell>{t.truckNumber}</TableCell>
+                  <TableCell>{t.truckNumber ?? "\u2014"}</TableCell>
                   <TableCell>{t.driverName ?? "—"}</TableCell>
                   <TableCell>{t.plantName}</TableCell>
                   <TableCell className="text-right">{t.quantityYd} {t.quantityUnit}</TableCell>

@@ -145,7 +145,7 @@ function mapTicketForOrder(
   const customer = customerLookup.get(ticket.customerId);
   const job = ticket.jobId ? jobLookup.get(ticket.jobId) : null;
   const plant = plantLookup.get(ticket.plantId);
-  const truck = truckLookup.get(ticket.truckId);
+  const truck = ticket.truckId ? truckLookup.get(ticket.truckId) : null;
   const driver = ticket.driverId ? driverLookup.get(ticket.driverId) : null;
   const mix = mixLookup.get(ticket.mixId);
 
@@ -178,7 +178,7 @@ function mapTicketForOrder(
     plantId: ticket.plantId,
     plantName: plant?.name ?? "Unknown",
     truckId: ticket.truckId,
-    truckNumber: truck?.truckNumber ?? "Unknown",
+    truckNumber: truck?.truckNumber ?? null,
     driverId: ticket.driverId,
     driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
     mixId: ticket.mixId,
@@ -261,6 +261,13 @@ export function useOrderDetail(orderId: string) {
       utils.order.getById.invalidate({ orderId });
     },
   });
+  const queueAllMut = trpc.ticket.queueAll.useMutation({
+    onSuccess: () => {
+      utils.ticket.listByOrder.invalidate({ orderId });
+      utils.order.getById.invalidate({ orderId });
+      utils.order.list.invalidate();
+    },
+  });
 
   // Lookups
   const customerLookup = new Map<string, Customer>();
@@ -326,5 +333,7 @@ export function useOrderDetail(orderId: string) {
     timezone: tz,
     createTicket: (input: TicketCreateInput) => createTicketMut.mutateAsync(input),
     createTicketBatch: (tickets: TicketCreateInput[]) => createTicketBatchMut.mutateAsync({ tickets }),
+    queueAll: (loads: { loadNumber: number; totalLoads: number; quantityYd: number; scheduledTime: Date }[]) =>
+      queueAllMut.mutateAsync({ orderId, loads }),
   };
 }

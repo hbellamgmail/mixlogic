@@ -50,7 +50,7 @@ export const ticketCreateSchema = z.object({
   customerId: z.string().min(1),
   jobId: z.string().nullable().optional(),
   plantId: z.string().min(1),
-  truckId: z.string().min(1),
+  truckId: z.string().min(1).nullable().optional(),
   driverId: z.string().nullable().optional(),
   mixId: z.string().min(1),
   plantMixId: z.string().nullable().optional(),

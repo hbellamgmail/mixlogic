@@ -1,5 +1,5 @@
-import type { OrderDetailViewModel, PlannedLoad, Plant, Truck, Worker, TicketCreateInput } from "@dcop/types";
-import { useState } from "react";
+import type { OrderDetailViewModel, PlannedLoad, Truck, Worker, TicketCreateInput } from "@dcop/types";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -9,14 +9,15 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { formatTime } from "@/lib/format";
+import { trpc } from "@/lib/trpc";
 
 interface DispatchLoadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   order: OrderDetailViewModel;
   load: PlannedLoad;
-  plants: Plant[];
-  trucks: Truck[];
+  defaultPlantId: string | null;
+  plants: { id: string; name: string }[];
   workers: Worker[];
   timezone?: string | null;
   onSubmit: (input: TicketCreateInput) => Promise<void>;
@@ -27,18 +28,40 @@ export function DispatchLoadDialog({
   onOpenChange,
   order,
   load,
+  defaultPlantId,
   plants,
-  trucks,
   workers,
   timezone,
   onSubmit,
 }: DispatchLoadDialogProps) {
   const [plantId, setPlantId] = useState("");
   const [truckId, setTruckId] = useState("");
-  const [driverId, setDriverId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const drivers = workers.filter((w) => w.workerType === "driver");
+  // Pre-fill plant from resolved default
+  useEffect(() => {
+    if (open && defaultPlantId && !plantId) {
+      setPlantId(defaultPlantId);
+    }
+  }, [open, defaultPlantId]);
+
+  // Fetch available trucks at the selected plant
+  const availableTrucksQuery = trpc.truck.listAvailableAtPlant.useQuery(
+    { plantId },
+    { enabled: !!plantId },
+  );
+  const availableTrucks: Truck[] = (availableTrucksQuery.data ?? []) as Truck[];
+
+  // When plant changes, reset truck selection
+  useEffect(() => {
+    setTruckId("");
+  }, [plantId]);
+
+  // Derive driver from selected truck
+  const selectedTruck = availableTrucks.find((t) => t.id === truckId);
+  const autoDriver = selectedTruck?.driverId
+    ? workers.find((w) => w.id === selectedTruck.driverId)
+    : null;
 
   async function handleSubmit() {
     if (!plantId || !truckId) return;
@@ -51,7 +74,7 @@ export function DispatchLoadDialog({
         mixId: order.mixId,
         plantId,
         truckId,
-        driverId: driverId || undefined,
+        driverId: selectedTruck?.driverId ?? undefined,
         loadNumber: load.loadNumber,
         totalLoads: load.totalLoads,
         quantityYd: load.quantityYd,
@@ -61,9 +84,8 @@ export function DispatchLoadDialog({
         createdBy: "manual",
       });
       onOpenChange(false);
-      setPlantId("");
+      setPlantId(defaultPlantId ?? "");
       setTruckId("");
-      setDriverId(null);
     } finally {
       setSubmitting(false);
     }
@@ -75,7 +97,7 @@ export function DispatchLoadDialog({
         <DialogHeader>
           <DialogTitle>Dispatch Load {load.loadNumber}/{load.totalLoads}</DialogTitle>
           <DialogDescription>
-            Assign a plant, truck, and driver for this load.
+            Assign a truck to dispatch this load.
           </DialogDescription>
         </DialogHeader>
 
@@ -100,7 +122,7 @@ export function DispatchLoadDialog({
             </div>
           </div>
 
-          {/* Plant select */}
+          {/* Plant select — pre-filled from default */}
           <div className="space-y-1.5">
             <label className="text-sm font-medium">Plant *</label>
             <Select value={plantId} onValueChange={setPlantId}>
@@ -115,39 +137,47 @@ export function DispatchLoadDialog({
             </Select>
           </div>
 
-          {/* Truck select */}
+          {/* Truck select — filtered to available trucks at plant */}
           <div className="space-y-1.5">
             <label className="text-sm font-medium">Truck *</label>
-            <Select value={truckId} onValueChange={setTruckId}>
+            <Select value={truckId} onValueChange={setTruckId} disabled={!plantId}>
               <SelectTrigger>
-                <SelectValue placeholder="Select truck" />
+                <SelectValue placeholder={
+                  !plantId
+                    ? "Select a plant first"
+                    : availableTrucks.length === 0
+                      ? "No trucks available at this plant"
+                      : "Select truck"
+                } />
               </SelectTrigger>
               <SelectContent>
-                {trucks.map((t) => (
+                {availableTrucks.map((t) => (
                   <SelectItem key={t.id} value={t.id}>
                     {t.truckNumber} {t.name ? `\u2014 ${t.name}` : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {plantId && availableTrucks.length === 0 && !availableTrucksQuery.isLoading && (
+              <p className="text-xs text-muted-foreground">
+                No trucks currently available at this plant.
+              </p>
+            )}
           </div>
 
-          {/* Driver select (optional) */}
+          {/* Driver — auto-filled from truck, read-only */}
           <div className="space-y-1.5">
             <label className="text-sm font-medium">Driver</label>
-            <Select value={driverId ?? "__none__"} onValueChange={(v) => setDriverId(v === "__none__" ? null : v)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select driver (optional)" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__">None</SelectItem>
-                {drivers.map((d) => (
-                  <SelectItem key={d.id} value={d.id}>
-                    {d.firstName} {d.lastName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="rounded-md border bg-muted/50 px-3 py-2 text-sm">
+              {autoDriver
+                ? `${autoDriver.firstName} ${autoDriver.lastName}`
+                : truckId
+                  ? "No driver assigned to this truck"
+                  : "\u2014"}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Auto-filled from truck assignment.
+            </p>
           </div>
         </div>
 

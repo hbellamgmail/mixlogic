@@ -21,6 +21,17 @@ export const truckRouter = router({
   listLive: authedProcedure.query(({ ctx }) =>
     ctx.repositories.dispatcher.listLiveTrucks(ctx.tenantId)),
 
+  listAvailableAtPlant: authedProcedure
+    .input(z.object({ plantId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const allTrucks = await ctx.repositories.truck.listByTenant(ctx.tenantId);
+      // Filter to trucks at the specified plant with available statuses
+      const availableStatuses = new Set(["at_plant", "idle"]);
+      return allTrucks.filter(
+        (t) => t.homePlantId === input.plantId && availableStatuses.has(t.status),
+      );
+    }),
+
   getById: authedProcedure
     .input(z.object({ truckId: z.string() }))
     .query(async ({ ctx, input }) => {

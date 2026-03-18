@@ -592,7 +592,7 @@ export const tickets = pgTable(
     customerId: text("customer_id").notNull(),
     jobId: text("job_id"),
     plantId: text("plant_id").notNull(),
-    truckId: text("truck_id").notNull(),
+    truckId: text("truck_id"),
     driverId: text("driver_id"),
     mixId: text("mix_id").notNull(),
     plantMixId: text("plant_mix_id"),

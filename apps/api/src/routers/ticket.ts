@@ -81,6 +81,35 @@ async function syncOrderStatus(
   }
 }
 
+/**
+ * Resolves the default plant for an order using the chain:
+ * 1. Job.defaultPlantId (if job exists)
+ * 2. Customer.defaultPlantId
+ * 3. First plant in the tenant
+ */
+async function resolveDefaultPlantId(
+  jobId: string | null | undefined,
+  customerId: string,
+  tenantId: string,
+  repos: {
+    job: { getById: (id: string, tid: string) => Promise<{ defaultPlantId: string | null } | null> };
+    customer: { getById: (id: string, tid: string) => Promise<{ defaultPlantId: string | null } | null> };
+    plant: { listByTenant: (tid: string) => Promise<{ id: string }[]> };
+  },
+): Promise<string | null> {
+  // 1. Job.defaultPlantId
+  if (jobId) {
+    const job = await repos.job.getById(jobId, tenantId);
+    if (job?.defaultPlantId) return job.defaultPlantId;
+  }
+  // 2. Customer.defaultPlantId
+  const customer = await repos.customer.getById(customerId, tenantId);
+  if (customer?.defaultPlantId) return customer.defaultPlantId;
+  // 3. First plant in tenant
+  const plants = await repos.plant.listByTenant(tenantId);
+  return plants.length > 0 ? plants[0].id : null;
+}
+
 export const ticketRouter = router({
   // -- Existing live-state queries (dispatcher repo) --
 
@@ -149,6 +178,87 @@ export const ticketRouter = router({
       };
     }),
 
+  // -- Plant resolution for dispatch UI --
+
+  resolveDefaultPlant: authedProcedure
+    .input(z.object({ orderId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
+      if (!order) throwNotFound("Order", input.orderId);
+      const plantId = await resolveDefaultPlantId(
+        order!.jobId, order!.customerId, ctx.tenantId, ctx.repositories,
+      );
+      return { plantId };
+    }),
+
+  // -- Queue All Loads (create scheduled tickets without truck/driver) --
+
+  queueAll: dispatcherProcedure
+    .input(z.object({
+      orderId: z.string(),
+      loads: z.array(z.object({
+        loadNumber: z.number().int().min(1),
+        totalLoads: z.number().int().min(1),
+        quantityYd: z.number().min(0),
+        scheduledTime: z.coerce.date(),
+      })).min(1).max(50),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      // Validate orderId FK
+      const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
+      if (!order) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Order ${input.orderId} not found.` });
+      }
+
+      // Resolve default plant via chain: job → customer → first plant
+      const plantId = await resolveDefaultPlantId(
+        order.jobId, order.customerId, ctx.tenantId, ctx.repositories,
+      );
+      if (!plantId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "No plant found. Please configure a default plant." });
+      }
+
+      // Validate mix
+      const mix = await ctx.repositories.mix.getById(order.mixId, ctx.tenantId);
+      if (!mix) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${order.mixId} not found.` });
+      }
+
+      // Create all tickets as scheduled (no truck, no driver)
+      const created = [];
+      for (const load of input.loads) {
+        const id = generateId("tkt");
+        const ticketNumber = generateNumber("TKT");
+        try {
+          const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
+            orderId: order.id,
+            customerId: order.customerId,
+            jobId: order.jobId ?? undefined,
+            mixId: order.mixId,
+            plantId,
+            truckId: null,
+            driverId: null,
+            loadNumber: load.loadNumber,
+            totalLoads: load.totalLoads,
+            quantityYd: load.quantityYd,
+            quantityOrdered: order.quantityOrdered,
+            quantityUnit: order.quantityUnit,
+            scheduledTime: load.scheduledTime,
+            status: "scheduled",
+            createdBy: "manual",
+          });
+          created.push(ticket);
+        } catch (err) {
+          handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
+        }
+      }
+
+      // Sync order status (draft/confirmed → scheduled)
+      await syncOrderStatus(input.orderId, ctx.tenantId, ctx.repositories);
+
+      return created;
+    }),
+
   // -- Status transition (state machine) --
 
   transition: dispatcherProcedure
@@ -174,6 +284,14 @@ export const ticketRouter = router({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: `Cannot transition from "${ticket!.status}" to "${input.toStatus}". Allowed: ${allowed.join(", ") || "none"}.`,
+        });
+      }
+
+      // Guard: cannot move to "assigned" without a truck
+      if (input.toStatus === "assigned" && !ticket!.truckId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot assign a ticket without a truck. Assign a truck first.",
         });
       }
 
@@ -261,10 +379,13 @@ export const ticketRouter = router({
       if (!plant) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.plantId} not found.` });
       }
-      // Validate truckId FK
-      const truck = await ctx.repositories.truck.getById(input.truckId, ctx.tenantId);
-      if (!truck) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Truck ${input.truckId} not found.` });
+      // Validate truckId FK (optional — null for queued loads)
+      let truck = null;
+      if (input.truckId) {
+        truck = await ctx.repositories.truck.getById(input.truckId, ctx.tenantId);
+        if (!truck) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Truck ${input.truckId} not found.` });
+        }
       }
       // Validate mixId FK
       const mix = await ctx.repositories.mix.getById(input.mixId, ctx.tenantId);
@@ -294,8 +415,13 @@ export const ticketRouter = router({
         }
       }
 
-      // Auto-determine initial status: assigned if driver is set, scheduled otherwise
-      const initialStatus = determineInitialStatus(input.driverId);
+      // Auto-determine initial status: assigned if truck+driver set, scheduled otherwise
+      // Auto-fill driver from truck when truckId provided but driverId not
+      let effectiveDriverId = input.driverId ?? null;
+      if (input.truckId && !effectiveDriverId && truck?.driverId) {
+        effectiveDriverId = truck.driverId;
+      }
+      const initialStatus = determineInitialStatus(input.truckId, effectiveDriverId);
 
       const id = generateId("tkt");
       const ticketNumber = generateNumber("TKT");
@@ -303,14 +429,15 @@ export const ticketRouter = router({
       try {
         let created = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
           ...input,
+          driverId: effectiveDriverId,
           status: initialStatus,
         });
 
         // If assigned, set assignedTime and sync truck
-        if (initialStatus === "assigned") {
+        if (initialStatus === "assigned" && input.truckId) {
           created = (await ctx.repositories.ticket.update(id, ctx.tenantId, { assignedTime: now })) ?? created;
           const truckSync = getTruckSyncUpdate(
-            { id, truckId: input.truckId, driverId: input.driverId ?? null, quantityYd: input.quantityYd },
+            { id, truckId: input.truckId, driverId: effectiveDriverId, quantityYd: input.quantityYd },
             "assigned",
           );
           if (truckSync) {
@@ -343,7 +470,7 @@ export const ticketRouter = router({
         orderIds.add(t.orderId);
         customerIds.add(t.customerId);
         plantIds.add(t.plantId);
-        truckIds.add(t.truckId);
+        if (t.truckId) truckIds.add(t.truckId);
         mixIds.add(t.mixId);
         if (t.driverId) driverIds.add(t.driverId);
         if (t.jobId) jobIds.add(t.jobId);

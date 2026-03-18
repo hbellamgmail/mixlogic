@@ -118,7 +118,7 @@ export function ActiveTicketsTable({
                         </Link>
                       </TableCell>
                       <TableCell>{ticket.customerName}</TableCell>
-                      <TableCell>{ticket.truckNumber}</TableCell>
+                      <TableCell>{ticket.truckNumber ?? "\u2014"}</TableCell>
                       <TableCell>{ticket.driverName ?? "—"}</TableCell>
                       <TableCell>{ticket.plantName}</TableCell>
                       <TableCell className="max-w-[160px] truncate">{ticket.mixName}</TableCell>

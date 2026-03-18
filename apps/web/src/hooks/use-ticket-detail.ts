@@ -55,7 +55,7 @@ function mapTicketDetail(
   const customer = customerLookup.get(ticket.customerId);
   const job = ticket.jobId ? jobLookup.get(ticket.jobId) : null;
   const plant = plantLookup.get(ticket.plantId);
-  const truck = truckLookup.get(ticket.truckId);
+  const truck = ticket.truckId ? truckLookup.get(ticket.truckId) : null;
   const driver = ticket.driverId ? workerLookup.get(ticket.driverId) : null;
   const mix = mixLookup.get(ticket.mixId);
 
@@ -91,7 +91,7 @@ function mapTicketDetail(
     plantId: ticket.plantId,
     plantName: plant?.name ?? "Unknown",
     truckId: ticket.truckId,
-    truckNumber: truck?.truckNumber ?? "\u2014",
+    truckNumber: truck?.truckNumber ?? null,
     driverId: ticket.driverId,
     driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
     mixId: ticket.mixId,

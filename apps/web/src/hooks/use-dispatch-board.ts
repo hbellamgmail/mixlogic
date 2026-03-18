@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { Plant, Ticket, Truck, UiTone, Worker } from "@dcop/types";
+import type { Order, Plant, Ticket, Truck, UiTone, Worker } from "@dcop/types";
 import { TICKET_STATUS_LABELS } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
@@ -42,8 +42,30 @@ export interface DispatchBoardTicketViewModel {
   jobCode: string | null;
   mixName: string | null;
   plantName: string | null;
+  truckNumber: string | null;
+  driverName: string | null;
   drumTimeMin: number | null;
+  scheduledTime: Date | null;
   scheduledTimeLabel: string | null;
+  /** Minutes past scheduled time (positive = late). null if no scheduled time. */
+  lateMinutes: number | null;
+}
+
+/** Order that still needs more loads dispatched. */
+export interface NeedsLoadsOrderViewModel {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  jobCode: string | null;
+  quantityOrdered: number;
+  quantityDelivered: number;
+  quantityInPipeline: number; // qty in scheduled/assigned/active tickets (not yet completed)
+  quantityRemaining: number;  // ordered - delivered - inPipeline
+  quantityUnit: string;
+  requestedTime: Date;
+  requestedTimeLabel: string;
+  priority: string;
+  mixName: string | null;
 }
 
 export type TruckGroup = {
@@ -139,9 +161,15 @@ export function useDispatchBoard() {
     return m;
   }, [ticketsQuery.data]);
 
+  const truckMap = useMemo(() => {
+    const m = new Map<string, Truck>();
+    for (const t of (trucksLiveQuery.data ?? []) as Truck[]) m.set(t.id, t);
+    return m;
+  }, [trucksLiveQuery.data]);
+
   const orderMap = useMemo(() => {
-    const m = new Map<string, { orderNumber: string; customerId: string; jobId: string | null; mixId: string }>();
-    for (const o of ordersQuery.data ?? []) m.set(o.id, o);
+    const m = new Map<string, Order>();
+    for (const o of (ordersQuery.data ?? []) as Order[]) m.set(o.id, o);
     return m;
   }, [ordersQuery.data]);
 
@@ -170,6 +198,15 @@ export function useDispatchBoard() {
     const job = order?.jobId ? jobMap.get(order.jobId) : null;
     const mix = mixMap.get(ticket.mixId);
     const plant = plantMap.get(ticket.plantId);
+    const truck = ticket.truckId ? truckMap.get(ticket.truckId) : null;
+    const driver = ticket.driverId ? workerMap.get(ticket.driverId) : null;
+
+    const scheduledDate = ticket.scheduledTime ? new Date(ticket.scheduledTime) : null;
+    let lateMinutes: number | null = null;
+    if (scheduledDate && (ticket.status === "scheduled" || ticket.status === "assigned")) {
+      const diff = Math.round((Date.now() - scheduledDate.getTime()) / 60_000);
+      if (diff > 0) lateMinutes = diff;
+    }
 
     return {
       id: ticket.id,
@@ -185,12 +222,16 @@ export function useDispatchBoard() {
       jobCode: job?.code ?? null,
       mixName: mix ? `${mix.code} — ${mix.name}` : null,
       plantName: plant?.name ?? null,
+      truckNumber: truck?.truckNumber ?? null,
+      driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
       drumTimeMin: ticket.batchEndTime
         ? Math.round((Date.now() - new Date(ticket.batchEndTime).getTime()) / 60_000)
         : null,
-      scheduledTimeLabel: ticket.scheduledTime
-        ? new Date(ticket.scheduledTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      scheduledTime: scheduledDate,
+      scheduledTimeLabel: scheduledDate
+        ? scheduledDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
         : null,
+      lateMinutes,
     };
   }
 
@@ -239,10 +280,85 @@ export function useDispatchBoard() {
       .filter((g) => g.trucks.length > 0);
   }, [trucks]);
 
-  // Unassigned tickets (need dispatch)
-  const pendingTickets = useMemo((): DispatchBoardTicketViewModel[] => {
-    return ((scheduledTicketsQuery.data ?? []) as Ticket[]).map(mapTicketVm);
-  }, [scheduledTicketsQuery.data, orderMap, customerMap, jobMap, mixMap, plantMap]);
+  // ── Section 1: "Next Up" — scheduled/assigned tickets sorted by time ──
+  const upcomingQueue = useMemo((): DispatchBoardTicketViewModel[] => {
+    const scheduled = ((scheduledTicketsQuery.data ?? []) as Ticket[]).map(mapTicketVm);
+    // Also include "assigned" tickets from today that haven't started batching
+    const assignedToday = ((ticketsQuery.data ?? []) as Ticket[])
+      .filter((t) => t.status === "assigned")
+      .map(mapTicketVm);
+    const combined = [...scheduled, ...assignedToday];
+    // Sort by scheduled time (earliest first), nulls at end
+    combined.sort((a, b) => {
+      if (!a.scheduledTime && !b.scheduledTime) return 0;
+      if (!a.scheduledTime) return 1;
+      if (!b.scheduledTime) return -1;
+      return a.scheduledTime.getTime() - b.scheduledTime.getTime();
+    });
+    return combined;
+  }, [scheduledTicketsQuery.data, ticketsQuery.data, orderMap, customerMap, jobMap, mixMap, plantMap, truckMap, workerMap]);
+
+  // ── Section 2: "Needs Loads" — orders with unfulfilled quantity ──
+  const ACTIVE_TICKET_STATUSES = new Set([
+    "scheduled", "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning",
+  ]);
+
+  const needsLoadsOrders = useMemo((): NeedsLoadsOrderViewModel[] => {
+    const today = new Date().toISOString().split("T")[0];
+    const allTickets = (ticketsQuery.data ?? []) as Ticket[];
+    const scheduledTickets = (scheduledTicketsQuery.data ?? []) as Ticket[];
+    const allTicketsCombined = [...allTickets, ...scheduledTickets];
+
+    // Group active/scheduled ticket quantities by orderId
+    const pipelineByOrder = new Map<string, number>();
+    for (const t of allTicketsCombined) {
+      if (ACTIVE_TICKET_STATUSES.has(t.status)) {
+        pipelineByOrder.set(t.orderId, (pipelineByOrder.get(t.orderId) ?? 0) + t.quantityYd);
+      }
+    }
+
+    const result: NeedsLoadsOrderViewModel[] = [];
+    for (const order of orderMap.values()) {
+      // Only show today's orders in active statuses
+      if (order.deliveryDate !== today) continue;
+      if (["completed", "cancelled", "on_hold", "invoiced"].includes(order.status)) continue;
+
+      const inPipeline = pipelineByOrder.get(order.id) ?? 0;
+      const remaining = order.quantityOrdered - order.quantityDelivered - inPipeline;
+      if (remaining <= 0) continue; // fully covered
+
+      const customer = customerMap.get(order.customerId);
+      const job = order.jobId ? jobMap.get(order.jobId) : null;
+      const mix = mixMap.get(order.mixId);
+
+      result.push({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        customerName: customer?.name ?? "Unknown",
+        jobCode: job?.code ?? null,
+        quantityOrdered: order.quantityOrdered,
+        quantityDelivered: order.quantityDelivered,
+        quantityInPipeline: inPipeline,
+        quantityRemaining: remaining,
+        quantityUnit: order.quantityUnit,
+        requestedTime: new Date(order.requestedTime),
+        requestedTimeLabel: new Date(order.requestedTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+        priority: order.priority,
+        mixName: mix ? `${mix.code}` : null,
+      });
+    }
+
+    // Sort: urgent/rush first, then by requested time
+    const priorityWeight: Record<string, number> = { urgent: 0, rush: 1, normal: 2 };
+    result.sort((a, b) => {
+      const pa = priorityWeight[a.priority] ?? 2;
+      const pb = priorityWeight[b.priority] ?? 2;
+      if (pa !== pb) return pa - pb;
+      return a.requestedTime.getTime() - b.requestedTime.getTime();
+    });
+
+    return result;
+  }, [orderMap, customerMap, jobMap, mixMap, ticketsQuery.data, scheduledTicketsQuery.data]);
 
   // Summary counts
   const summary = useMemo(() => {
@@ -252,13 +368,18 @@ export function useDispatchBoard() {
     const loading = trucks.filter((t) => t.status === "loading").length;
     const returning = trucks.filter((t) => t.status === "returning").length;
     const down = trucks.filter((t) => t.status === "down").length;
-    return { total: trucks.length, available, enRoute, onSite, loading, returning, down, pendingTickets: pendingTickets.length };
-  }, [trucks, pendingTickets]);
+    return {
+      total: trucks.length, available, enRoute, onSite, loading, returning, down,
+      upcomingCount: upcomingQueue.length,
+      needsLoadsCount: needsLoadsOrders.length,
+    };
+  }, [trucks, upcomingQueue, needsLoadsOrders]);
 
   return {
     truckGroups,
     trucks,
-    pendingTickets,
+    upcomingQueue,
+    needsLoadsOrders,
     summary,
     isLoading:
       trucksLiveQuery.isLoading || ticketsQuery.isLoading || plantsQuery.isLoading ||

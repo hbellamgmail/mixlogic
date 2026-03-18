@@ -113,9 +113,10 @@ export function getTruckSyncUpdate(
 // ---------------------------------------------------------------------------
 
 /**
- * If a driver is assigned at ticket creation time, the ticket starts as
- * "assigned" rather than "scheduled".
+ * Determines the initial ticket status on creation.
+ * A ticket is "assigned" only if both a truck and driver are provided;
+ * otherwise it starts as "scheduled".
  */
-export function determineInitialStatus(driverId?: string | null): TicketStatus {
-  return driverId ? "assigned" : "scheduled";
+export function determineInitialStatus(truckId?: string | null, driverId?: string | null): TicketStatus {
+  return (truckId && driverId) ? "assigned" : "scheduled";
 }

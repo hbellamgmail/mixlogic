@@ -202,7 +202,7 @@ export interface Ticket {
   customerId: string;
   jobId: string | null;
   plantId: string;
-  truckId: string;
+  truckId: string | null;
   driverId: string | null;
   mixId: string;
   plantMixId: string | null;

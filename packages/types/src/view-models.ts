@@ -1044,8 +1044,8 @@ export interface TicketListViewModel {
   jobCode: string | null;
   plantId: string;
   plantName: string;
-  truckId: string;
-  truckNumber: string;
+  truckId: string | null;
+  truckNumber: string | null;
   driverId: string | null;
   driverName: string | null;
   mixId: string;

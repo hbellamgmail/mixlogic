@@ -43,7 +43,8 @@ import { OrderForm } from "./components/order-form";
 import { OrderOverviewTab } from "./components/order-overview-tab";
 import { OrderLoadScheduleTab } from "./components/order-load-schedule-tab";
 import { DispatchLoadDialog } from "./components/dispatch-load-dialog";
-import { DispatchAllDialog } from "./components/dispatch-all-dialog";
+import { QueueAllDialog } from "./components/dispatch-all-dialog";
+import { trpc } from "@/lib/trpc";
 
 type CancelReasonValue = (typeof orderCancelReasons)[number]["value"];
 
@@ -70,7 +71,15 @@ export function OrderDetailPage() {
     resumeOrder,
     createTicket,
     createTicketBatch,
+    queueAll,
   } = useOrderDetail(orderId);
+
+  // Resolve default plant for dispatch dialog
+  const defaultPlantQuery = trpc.ticket.resolveDefaultPlant.useQuery(
+    { orderId },
+    { enabled: !!orderId },
+  );
+  const defaultPlantId = defaultPlantQuery.data?.plantId ?? null;
 
   const [editOpen, setEditOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -151,12 +160,12 @@ export function OrderDetailPage() {
     }
   }
 
-  async function handleDispatchAll(ticketInputs: TicketCreateInput[]) {
+  async function handleQueueAll(loads: { loadNumber: number; totalLoads: number; quantityYd: number; scheduledTime: Date }[]) {
     try {
-      await createTicketBatch(ticketInputs);
-      toast.success(`${ticketInputs.length} loads dispatched.`);
+      await queueAll(loads);
+      toast.success(`${loads.length} loads queued.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to dispatch loads.");
+      toast.error(err instanceof Error ? err.message : "Failed to queue loads.");
     }
   }
 
@@ -293,7 +302,7 @@ export function OrderDetailPage() {
                 setSelectedLoad(load);
                 setDispatchLoadOpen(true);
               }}
-              onDispatchAll={() => setDispatchAllOpen(true)}
+              onQueueAll={() => setDispatchAllOpen(true)}
             />
           </TabsContent>
         </Tabs>
@@ -373,24 +382,21 @@ export function OrderDetailPage() {
           }}
           order={order}
           load={selectedLoad}
+          defaultPlantId={defaultPlantId}
           plants={plants}
-          trucks={trucks}
           workers={workers}
           timezone={timezone}
           onSubmit={handleDispatchLoad}
         />
       )}
 
-      {/* Dispatch all dialog */}
-      <DispatchAllDialog
+      {/* Queue all dialog */}
+      <QueueAllDialog
         open={dispatchAllOpen}
         onOpenChange={setDispatchAllOpen}
         order={order}
         loadPlan={loadPlan}
-        plants={plants}
-        trucks={trucks}
-        workers={workers}
-        onSubmit={handleDispatchAll}
+        onSubmit={handleQueueAll}
       />
     </AppShell>
   );

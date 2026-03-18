@@ -9,7 +9,8 @@ interface SummaryProps {
     onSite: number;
     returning: number;
     down: number;
-    pendingTickets: number;
+    upcomingCount: number;
+    needsLoadsCount: number;
   };
 }
 
@@ -41,13 +42,21 @@ export function DispatchSummaryBar({ summary }: SummaryProps) {
           </div>
         );
       })}
-      {summary.pendingTickets > 0 && (
+      {(summary.upcomingCount > 0 || summary.needsLoadsCount > 0) && (
         <>
           <div className="h-4 w-px bg-border" />
-          <div className="flex items-center gap-1.5">
-            <span className="font-medium text-warning">{summary.pendingTickets}</span>
-            <span className="text-muted-foreground">tickets awaiting dispatch</span>
-          </div>
+          {summary.upcomingCount > 0 && (
+            <div className="flex items-center gap-1.5">
+              <span className="font-medium text-warning">{summary.upcomingCount}</span>
+              <span className="text-muted-foreground">queued</span>
+            </div>
+          )}
+          {summary.needsLoadsCount > 0 && (
+            <div className="flex items-center gap-1.5">
+              <span className="font-medium text-info">{summary.needsLoadsCount}</span>
+              <span className="text-muted-foreground">need loads</span>
+            </div>
+          )}
         </>
       )}
     </div>

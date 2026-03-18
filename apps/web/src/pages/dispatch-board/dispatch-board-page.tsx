@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { useDispatchBoard, type TruckGroup } from "@/hooks/use-dispatch-board";
 
 import { TruckGroupSection } from "./components/truck-group-section";
-import { PendingTicketsPanel } from "./components/pending-tickets-panel";
+import { UpcomingQueuePanel } from "./components/upcoming-queue-panel";
 import { DispatchSummaryBar } from "./components/dispatch-summary-bar";
 
 export function DispatchBoardPage() {
@@ -71,9 +71,12 @@ export function DispatchBoardPage() {
           </div>
         </div>
 
-        {/* Sidebar — pending tickets */}
-        <div className="hidden w-72 shrink-0 lg:block xl:w-80">
-          <PendingTicketsPanel tickets={board.pendingTickets} />
+        {/* Sidebar — upcoming queue + needs loads */}
+        <div className="hidden w-80 shrink-0 lg:block xl:w-96">
+          <UpcomingQueuePanel
+            upcomingQueue={board.upcomingQueue}
+            needsLoadsOrders={board.needsLoadsOrders}
+          />
         </div>
       </div>
     </AppShell>
