@@ -20,4 +20,5 @@ export * from "./repositories/ticket-config";
 export * from "./repositories/schedule-assignment";
 export * from "./repositories/plant-staffing-demand";
 export * from "./repositories/shift-template";
+export * from "./repositories/sequence";
 export * from "./schema";

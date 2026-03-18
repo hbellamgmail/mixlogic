@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
-import { generateId, generateNumber } from "../lib/id";
+import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
@@ -101,7 +101,8 @@ export const orderRouter = router({
         }
       }
       const id = generateId("ord");
-      const orderNumber = generateNumber("ORD");
+      const seq = await ctx.repositories.sequence.nextVal(ctx.tenantId, "order");
+      const orderNumber = String(seq);
       try {
         return await ctx.repositories.order.create(id, ctx.tenantId, orderNumber, input);
       } catch (err) {

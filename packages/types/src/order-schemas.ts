@@ -27,8 +27,8 @@ export const orderCreateSchema = z.object({
 
   // Customer, Job & Plant
   customerId: z.string().min(1),
-  jobId: z.string().nullable().optional(),
-  plantId: z.string().min(1).nullable().optional(),
+  jobId: z.string().min(1),
+  plantId: z.string().min(1),
   mixId: z.string().min(1),
   additiveIds: z.array(z.string()).default([]),
 

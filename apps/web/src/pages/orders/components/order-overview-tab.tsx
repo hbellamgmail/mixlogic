@@ -36,13 +36,9 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
           <div>
             <p className="text-xs font-medium uppercase text-muted-foreground">Job</p>
             <p className="mt-1 text-sm">
-              {order.jobId ? (
-                <Link to={`/jobs/${order.jobId}`} className="hover:underline">
-                  {order.jobName} ({order.jobCode})
-                </Link>
-              ) : (
-                "\u2014"
-              )}
+              <Link to={`/jobs/${order.jobId}`} className="hover:underline">
+                {order.jobName} ({order.jobCode})
+              </Link>
             </p>
           </div>
           <DetailField label="Plant" value={order.plantName ?? "\u2014"} />

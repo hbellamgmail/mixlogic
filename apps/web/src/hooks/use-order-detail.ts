@@ -71,8 +71,8 @@ function mapOrderDetail(
   timezone?: string | null,
 ): OrderDetailViewModel {
   const customer = customerLookup.get(order.customerId);
-  const job = order.jobId ? jobLookup.get(order.jobId) : null;
-  const plant = order.plantId ? plantLookup.get(order.plantId) : null;
+  const job = jobLookup.get(order.jobId);
+  const plant = plantLookup.get(order.plantId);
   const mix = mixLookup.get(order.mixId);
   const fillPct = order.quantityOrdered > 0
     ? Math.round((order.quantityDelivered / order.quantityOrdered) * 100)

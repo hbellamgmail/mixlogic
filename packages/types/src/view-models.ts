@@ -946,10 +946,10 @@ export interface OrderListViewModel {
   // Resolved names
   customerId: string;
   customerName: string;
-  jobId: string | null;
+  jobId: string;
   jobCode: string | null;
   jobName: string | null;
-  plantId: string | null;
+  plantId: string;
   plantName: string | null;
   mixId: string;
   mixName: string;

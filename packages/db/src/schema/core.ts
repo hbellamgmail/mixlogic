@@ -7,6 +7,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -511,8 +512,8 @@ export const orders = pgTable(
 
     // B. Customer, Job & Plant
     customerId: text("customer_id").notNull(),
-    jobId: text("job_id"),
-    plantId: text("plant_id"),
+    jobId: text("job_id").notNull(),
+    plantId: text("plant_id").notNull(),
     mixId: text("mix_id").notNull(),
     additiveIds: text("additive_ids").array().notNull().default([]),
 
@@ -1063,5 +1064,21 @@ export const additives = pgTable(
     tenantExternalIdx: uniqueIndex("additives_tenant_external_idx").on(table.tenantId, table.externalId),
     tenantCodeIdx: uniqueIndex("additives_tenant_code_idx").on(table.tenantId, table.code),
     materialIdx: index("additives_material_idx").on(table.defaultMaterialId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Sequences — tenant-scoped counters for human-readable numbers      */
+/* ------------------------------------------------------------------ */
+
+export const sequences = pgTable(
+  "sequences",
+  {
+    tenantId: text("tenant_id").notNull(),
+    sequenceName: text("sequence_name").notNull(),
+    currentValue: integer("current_value").notNull().default(0),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.tenantId, table.sequenceName] }),
   }),
 );

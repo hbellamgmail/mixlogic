@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { DialogFooter } from "@/components/ui/dialog";
 import { emptyToNull, nanToNull } from "@/lib/form-utils";
-import { offsetDateStr, utcToDatetimeLocal, datetimeLocalToUtc } from "@/lib/format";
+import { offsetDateStr, datetimeLocalToUtc } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
 
 const orderTypeOptions = [
@@ -48,6 +48,22 @@ const placementMethodOptions = [
   { value: "other", label: "Other" },
 ];
 
+/**
+ * Extract HH:MM time string from a Date in a given timezone.
+ */
+function utcToTimeStr(date: Date, timezone?: string | null): string {
+  const opts: Intl.DateTimeFormatOptions = {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    ...(timezone ? { timeZone: timezone } : {}),
+  };
+  const parts = new Intl.DateTimeFormat("en-US", opts).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)!.value;
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${hour}:${get("minute")}`;
+}
+
 interface OrderFormValues {
   customerId: string;
   jobId: string;
@@ -61,7 +77,7 @@ interface OrderFormValues {
   pourType: string;
   placementMethod: string;
   deliveryDate: string;
-  requestedTime: string;
+  requestedTime: string; // HH:MM
   priority: string;
   siteContactName: string;
   siteContactPhone: string;
@@ -107,8 +123,8 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
       placementMethod: order?.placementMethod ?? "",
       deliveryDate: order?.deliveryDate ?? offsetDateStr(1, tz),
       requestedTime: order?.requestedTime
-        ? utcToDatetimeLocal(order.requestedTime, tz)
-        : "",
+        ? utcToTimeStr(order.requestedTime, tz)
+        : "06:00",
       priority: order?.priority ?? "normal",
       siteContactName: order?.siteContactName ?? "",
       siteContactPhone: order?.siteContactPhone ?? "",
@@ -131,10 +147,12 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
   const activeMixes = useMemo(() => mixes.filter((m) => m.status === "active"), [mixes]);
 
   async function handleFormSubmit(values: OrderFormValues) {
+    // Combine deliveryDate + requestedTime (HH:MM) into a full datetime
+    const datetimeLocal = `${values.deliveryDate}T${values.requestedTime}`;
     await onSubmit({
       customerId: values.customerId,
-      jobId: emptyToNull(values.jobId),
-      plantId: emptyToNull(values.plantId),
+      jobId: values.jobId,
+      plantId: values.plantId,
       mixId: values.mixId,
       orderType: values.orderType as OrderCreateInput["orderType"],
       quantityOrdered: values.quantityOrdered,
@@ -144,7 +162,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
       pourType: (emptyToNull(values.pourType) as OrderCreateInput["pourType"]) ?? undefined,
       placementMethod: (emptyToNull(values.placementMethod) as OrderCreateInput["placementMethod"]) ?? undefined,
       deliveryDate: values.deliveryDate,
-      requestedTime: datetimeLocalToUtc(values.requestedTime, tz),
+      requestedTime: datetimeLocalToUtc(datetimeLocal, tz),
       priority: values.priority as OrderCreateInput["priority"],
       siteContactName: emptyToNull(values.siteContactName),
       siteContactPhone: emptyToNull(values.siteContactPhone),
@@ -158,7 +176,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
   return (
     <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
       <div className="space-y-5 px-1">
-        {/* Customer & Job */}
+        {/* Customer, Job & Plant */}
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Customer, Job & Plant
@@ -184,15 +202,15 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
               {errors.customerId && <p className="text-sm text-destructive">{errors.customerId.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="ord-job">Job</Label>
+              <Label htmlFor="ord-job">Job *</Label>
               <Controller
                 name="jobId"
                 control={control}
+                rules={{ required: "Required" }}
                 render={({ field }) => (
-                  <Select value={field.value || "__none"} onValueChange={(v) => field.onChange(v === "__none" ? "" : v)}>
-                    <SelectTrigger id="ord-job"><SelectValue placeholder="None" /></SelectTrigger>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="ord-job"><SelectValue placeholder="Select job" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none">None</SelectItem>
                       {filteredJobs.map((j) => (
                         <SelectItem key={j.id} value={j.id}>{j.name} ({j.code})</SelectItem>
                       ))}
@@ -200,19 +218,20 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
                   </Select>
                 )}
               />
+              {errors.jobId && <p className="text-sm text-destructive">{errors.jobId.message}</p>}
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="ord-plant">Plant</Label>
+              <Label htmlFor="ord-plant">Plant *</Label>
               <Controller
                 name="plantId"
                 control={control}
+                rules={{ required: "Required" }}
                 render={({ field }) => (
-                  <Select value={field.value || "__none"} onValueChange={(v) => field.onChange(v === "__none" ? "" : v)}>
-                    <SelectTrigger id="ord-plant"><SelectValue placeholder="None" /></SelectTrigger>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="ord-plant"><SelectValue placeholder="Select plant" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none">None</SelectItem>
                       {plants.map((p) => (
                         <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                       ))}
@@ -220,6 +239,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
                   </Select>
                 )}
               />
+              {errors.plantId && <p className="text-sm text-destructive">{errors.plantId.message}</p>}
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -379,7 +399,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
             </div>
             <div className="space-y-2">
               <Label htmlFor="ord-time">Requested Time *</Label>
-              <Input id="ord-time" type="datetime-local" {...register("requestedTime", { required: "Required" })} />
+              <Input id="ord-time" type="time" {...register("requestedTime", { required: "Required" })} />
               {errors.requestedTime && <p className="text-sm text-destructive">{errors.requestedTime.message}</p>}
             </div>
             <div className="space-y-2">

@@ -21,6 +21,7 @@ import {
   createScheduleAssignmentRepository,
   createPlantStaffingDemandRepository,
   createShiftTemplateRepository,
+  createSequenceRepository,
   type AreaRepository,
   type DatabaseClients,
   type DispatcherRepository,
@@ -44,6 +45,7 @@ import {
   type ScheduleAssignmentRepository,
   type PlantStaffingDemandRepository,
   type ShiftTemplateRepository,
+  type SequenceRepository,
 } from "@dcop/db";
 
 import type { TenantMembership, User } from "@dcop/types";
@@ -79,6 +81,7 @@ export interface Context {
     scheduleAssignment: ScheduleAssignmentRepository;
     plantStaffingDemand: PlantStaffingDemandRepository;
     shiftTemplate: ShiftTemplateRepository;
+    sequence: SequenceRepository;
   };
   state: ApiRuntimeState;
 }
@@ -114,6 +117,7 @@ export async function createContext(args: {
     scheduleAssignment: createScheduleAssignmentRepository(args.clients),
     plantStaffingDemand: createPlantStaffingDemandRepository(args.clients),
     shiftTemplate: createShiftTemplateRepository(args.clients),
+    sequence: createSequenceRepository(args.clients),
   };
 
   // Dev-mode mock auth: resolve user from x-dev-user-email header

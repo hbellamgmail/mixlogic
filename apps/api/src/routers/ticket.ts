@@ -9,7 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
-import { generateId, generateNumber } from "../lib/id";
+import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import {
   isValidTransition,
@@ -232,7 +232,7 @@ export const ticketRouter = router({
       const created = [];
       for (const load of input.loads) {
         const id = generateId("tkt");
-        const ticketNumber = generateNumber("TKT");
+        const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
         try {
           const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
             orderId: order.id,
@@ -428,7 +428,7 @@ export const ticketRouter = router({
       const initialStatus = determineInitialStatus(input.truckId, effectiveDriverId);
 
       const id = generateId("tkt");
-      const ticketNumber = generateNumber("TKT");
+      const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
       const now = new Date();
       try {
         let created = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
@@ -514,7 +514,7 @@ export const ticketRouter = router({
       const created = [];
       for (const t of input.tickets) {
         const id = generateId("tkt");
-        const ticketNumber = generateNumber("TKT");
+        const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
         try {
           const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, t);
           created.push(ticket);

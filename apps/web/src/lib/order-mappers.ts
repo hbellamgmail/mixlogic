@@ -59,8 +59,8 @@ export function mapOrderToViewModel(
   plantLookup?: Map<string, Plant>,
 ): OrderListViewModel {
   const customer = customerLookup.get(order.customerId);
-  const job = order.jobId ? jobLookup.get(order.jobId) : null;
-  const plant = order.plantId && plantLookup ? plantLookup.get(order.plantId) : null;
+  const job = jobLookup.get(order.jobId);
+  const plant = plantLookup ? plantLookup.get(order.plantId) : null;
   const mix = mixLookup.get(order.mixId);
 
   const fillPct =

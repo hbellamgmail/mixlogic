@@ -831,8 +831,8 @@ export interface Order {
 
   // B. Customer, Job & Plant
   customerId: string;
-  jobId: string | null;
-  plantId: string | null;
+  jobId: string;
+  plantId: string;
   mixId: string;
   additiveIds: string[];
 
