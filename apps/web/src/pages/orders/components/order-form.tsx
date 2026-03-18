@@ -51,6 +51,7 @@ const placementMethodOptions = [
 interface OrderFormValues {
   customerId: string;
   jobId: string;
+  plantId: string;
   mixId: string;
   orderType: string;
   quantityOrdered: number;
@@ -95,6 +96,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
     defaultValues: {
       customerId: order?.customerId ?? "",
       jobId: order?.jobId ?? "",
+      plantId: order?.plantId ?? "",
       mixId: order?.mixId ?? "",
       orderType: order?.orderType ?? "standard",
       quantityOrdered: order?.quantityOrdered ?? 10,
@@ -132,6 +134,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
     await onSubmit({
       customerId: values.customerId,
       jobId: emptyToNull(values.jobId),
+      plantId: emptyToNull(values.plantId),
       mixId: values.mixId,
       orderType: values.orderType as OrderCreateInput["orderType"],
       quantityOrdered: values.quantityOrdered,
@@ -158,7 +161,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
         {/* Customer & Job */}
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Customer & Job
+            Customer, Job & Plant
           </h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -192,6 +195,26 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
                       <SelectItem value="__none">None</SelectItem>
                       {filteredJobs.map((j) => (
                         <SelectItem key={j.id} value={j.id}>{j.name} ({j.code})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="ord-plant">Plant</Label>
+              <Controller
+                name="plantId"
+                control={control}
+                render={({ field }) => (
+                  <Select value={field.value || "__none"} onValueChange={(v) => field.onChange(v === "__none" ? "" : v)}>
+                    <SelectTrigger id="ord-plant"><SelectValue placeholder="None" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none">None</SelectItem>
+                      {plants.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>

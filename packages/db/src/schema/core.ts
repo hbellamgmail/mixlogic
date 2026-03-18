@@ -509,9 +509,10 @@ export const orders = pgTable(
     orderType: text("order_type").notNull().default("standard"),
     status: text("status").notNull().default("draft"),
 
-    // B. Customer & Job
+    // B. Customer, Job & Plant
     customerId: text("customer_id").notNull(),
     jobId: text("job_id"),
+    plantId: text("plant_id"),
     mixId: text("mix_id").notNull(),
     additiveIds: text("additive_ids").array().notNull().default([]),
 
@@ -571,6 +572,7 @@ export const orders = pgTable(
     deliveryDateIdx: index("orders_delivery_date_idx").on(table.tenantId, table.deliveryDate),
     customerIdx: index("orders_customer_idx").on(table.tenantId, table.customerId),
     jobIdx: index("orders_job_idx").on(table.tenantId, table.jobId),
+    plantIdx: index("orders_plant_idx").on(table.tenantId, table.plantId),
   }),
 );
 

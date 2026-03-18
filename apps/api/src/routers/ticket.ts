@@ -83,11 +83,13 @@ async function syncOrderStatus(
 
 /**
  * Resolves the default plant for an order using the chain:
- * 1. Job.defaultPlantId (if job exists)
- * 2. Customer.defaultPlantId
- * 3. First plant in the tenant
+ * 1. Order.plantId (explicit plant on the order)
+ * 2. Job.defaultPlantId (if job exists)
+ * 3. Customer.defaultPlantId
+ * 4. First plant in the tenant
  */
 async function resolveDefaultPlantId(
+  orderPlantId: string | null | undefined,
   jobId: string | null | undefined,
   customerId: string,
   tenantId: string,
@@ -97,15 +99,17 @@ async function resolveDefaultPlantId(
     plant: { listByTenant: (tid: string) => Promise<{ id: string }[]> };
   },
 ): Promise<string | null> {
-  // 1. Job.defaultPlantId
+  // 1. Order.plantId (explicit)
+  if (orderPlantId) return orderPlantId;
+  // 2. Job.defaultPlantId
   if (jobId) {
     const job = await repos.job.getById(jobId, tenantId);
     if (job?.defaultPlantId) return job.defaultPlantId;
   }
-  // 2. Customer.defaultPlantId
+  // 3. Customer.defaultPlantId
   const customer = await repos.customer.getById(customerId, tenantId);
   if (customer?.defaultPlantId) return customer.defaultPlantId;
-  // 3. First plant in tenant
+  // 4. First plant in tenant
   const plants = await repos.plant.listByTenant(tenantId);
   return plants.length > 0 ? plants[0].id : null;
 }
@@ -186,7 +190,7 @@ export const ticketRouter = router({
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
       if (!order) throwNotFound("Order", input.orderId);
       const plantId = await resolveDefaultPlantId(
-        order!.jobId, order!.customerId, ctx.tenantId, ctx.repositories,
+        order!.plantId, order!.jobId, order!.customerId, ctx.tenantId, ctx.repositories,
       );
       return { plantId };
     }),
@@ -210,9 +214,9 @@ export const ticketRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: `Order ${input.orderId} not found.` });
       }
 
-      // Resolve default plant via chain: job → customer → first plant
+      // Resolve default plant via chain: order → job → customer → first plant
       const plantId = await resolveDefaultPlantId(
-        order.jobId, order.customerId, ctx.tenantId, ctx.repositories,
+        order.plantId, order.jobId, order.customerId, ctx.tenantId, ctx.repositories,
       );
       if (!plantId) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "No plant found. Please configure a default plant." });

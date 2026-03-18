@@ -66,11 +66,13 @@ function mapOrderDetail(
   jobLookup: Map<string, Job>,
   mixLookup: Map<string, Mix>,
   additiveLookup: Map<string, Additive>,
+  plantLookup: Map<string, Plant>,
   ticketCount: number,
   timezone?: string | null,
 ): OrderDetailViewModel {
   const customer = customerLookup.get(order.customerId);
   const job = order.jobId ? jobLookup.get(order.jobId) : null;
+  const plant = order.plantId ? plantLookup.get(order.plantId) : null;
   const mix = mixLookup.get(order.mixId);
   const fillPct = order.quantityOrdered > 0
     ? Math.round((order.quantityDelivered / order.quantityOrdered) * 100)
@@ -91,6 +93,8 @@ function mapOrderDetail(
     jobId: order.jobId,
     jobCode: job?.code ?? null,
     jobName: job?.name ?? null,
+    plantId: order.plantId,
+    plantName: plant?.name ?? null,
     mixId: order.mixId,
     mixName: mix ? `${mix.code} — ${mix.name}` : "Unknown",
     additiveIds: order.additiveIds,
@@ -303,6 +307,7 @@ export function useOrderDetail(orderId: string) {
         jobLookup,
         mixLookup,
         additiveLookup,
+        plantLookup,
         tickets.length,
         tz,
       )

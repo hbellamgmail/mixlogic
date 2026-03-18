@@ -79,6 +79,13 @@ export const orderRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${input.jobId} not found.` });
         }
       }
+      // Validate plantId FK
+      if (input.plantId) {
+        const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
+        if (!plant) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.plantId} not found.` });
+        }
+      }
       // Validate mixId FK
       const mix = await ctx.repositories.mix.getById(input.mixId, ctx.tenantId);
       if (!mix) {
@@ -116,6 +123,12 @@ export const orderRouter = router({
         const job = await ctx.repositories.job.getById(data.jobId, ctx.tenantId);
         if (!job) {
           throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${data.jobId} not found.` });
+        }
+      }
+      if (data.plantId) {
+        const plant = await ctx.repositories.plant.getById(data.plantId, ctx.tenantId);
+        if (!plant) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${data.plantId} not found.` });
         }
       }
       if (data.mixId) {

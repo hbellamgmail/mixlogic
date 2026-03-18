@@ -114,6 +114,7 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
           status: data.status ?? "draft",
           customerId: data.customerId,
           jobId: data.jobId ?? null,
+          plantId: data.plantId ?? null,
           mixId: data.mixId,
           additiveIds: data.additiveIds ?? [],
           quantityOrdered: data.quantityOrdered,
@@ -152,6 +153,7 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
       if (data.status !== undefined) setData.status = data.status;
       if (data.customerId !== undefined) setData.customerId = data.customerId;
       if (data.jobId !== undefined) setData.jobId = data.jobId ?? null;
+      if (data.plantId !== undefined) setData.plantId = data.plantId ?? null;
       if (data.mixId !== undefined) setData.mixId = data.mixId;
       if (data.additiveIds !== undefined) setData.additiveIds = data.additiveIds;
       if (data.quantityOrdered !== undefined) setData.quantityOrdered = data.quantityOrdered;

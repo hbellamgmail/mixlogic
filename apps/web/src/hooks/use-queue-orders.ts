@@ -1,5 +1,5 @@
 import type {
-  Additive, Customer, Job, Mix, OrderCreateInput, OrderUpdateInput,
+  Additive, Customer, Job, Mix, Plant, OrderCreateInput, OrderUpdateInput,
   OrderListViewModel,
 } from "@dcop/types";
 import { useMemo } from "react";
@@ -110,15 +110,21 @@ export function useQueueOrders(startDate: string, endDate: string) {
     return map;
   }, [additivesQuery.data]);
 
+  const plantLookup = useMemo(() => {
+    const map = new Map<string, Plant>();
+    for (const p of plantsQuery.data ?? []) map.set(p.id, p);
+    return map;
+  }, [plantsQuery.data]);
+
   // Ticket counts come from the server — no separate query needed
   const ticketCounts = queueQuery.data?.ticketCounts ?? {};
 
   // Map to view models
   const orders: OrderListViewModel[] = useMemo(() =>
     (queueQuery.data?.orders ?? []).map((o) =>
-      mapOrderToViewModel(o, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCounts, tz),
+      mapOrderToViewModel(o, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCounts, tz, plantLookup),
     ),
-    [queueQuery.data?.orders, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCounts, tz],
+    [queueQuery.data?.orders, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCounts, tz, plantLookup],
   );
 
   return {

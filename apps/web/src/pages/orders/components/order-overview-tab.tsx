@@ -19,10 +19,10 @@ interface OrderOverviewTabProps {
 export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
   return (
     <div className="space-y-4">
-      {/* Customer & Job */}
+      {/* Customer, Job & Plant */}
       <Card className="p-6">
         <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Customer & Job
+          Customer, Job & Plant
         </p>
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
           <div>
@@ -45,6 +45,7 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
               )}
             </p>
           </div>
+          <DetailField label="Plant" value={order.plantName ?? "\u2014"} />
           <DetailField label="Order Type" value={capitalize(order.orderType)} />
           <DetailField label="Site Contact" value={order.siteContactName ?? "\u2014"} />
           <DetailField label="Site Phone" value={order.siteContactPhone ?? "\u2014"} />

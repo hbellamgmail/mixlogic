@@ -949,6 +949,8 @@ export interface OrderListViewModel {
   jobId: string | null;
   jobCode: string | null;
   jobName: string | null;
+  plantId: string | null;
+  plantName: string | null;
   mixId: string;
   mixName: string;
   additiveIds: string[];

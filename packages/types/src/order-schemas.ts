@@ -25,9 +25,10 @@ export const orderCreateSchema = z.object({
   orderType: orderTypeSchema.default("standard"),
   status: orderStatusSchema.default("draft"),
 
-  // Customer & Job
+  // Customer, Job & Plant
   customerId: z.string().min(1),
   jobId: z.string().nullable().optional(),
+  plantId: z.string().min(1).nullable().optional(),
   mixId: z.string().min(1),
   additiveIds: z.array(z.string()).default([]),
 

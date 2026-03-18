@@ -829,9 +829,10 @@ export interface Order {
   orderType: OrderType;
   status: OrderStatus;
 
-  // B. Customer & Job
+  // B. Customer, Job & Plant
   customerId: string;
   jobId: string | null;
+  plantId: string | null;
   mixId: string;
   additiveIds: string[];
 

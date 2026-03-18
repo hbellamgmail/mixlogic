@@ -1,5 +1,5 @@
 import type {
-  Additive, Customer, Job, Mix, OrderCreateInput, OrderUpdateInput,
+  Additive, Customer, Job, Mix, Plant, OrderCreateInput, OrderUpdateInput,
   OrderListViewModel, Ticket,
 } from "@dcop/types";
 import { useMemo } from "react";
@@ -63,6 +63,12 @@ export function useOrders() {
     return map;
   }, [additivesQuery.data]);
 
+  const plantLookup = useMemo(() => {
+    const map = new Map<string, Plant>();
+    for (const p of plantsQuery.data ?? []) map.set(p.id, p);
+    return map;
+  }, [plantsQuery.data]);
+
   // Ticket count per order
   const ticketCountMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -75,9 +81,9 @@ export function useOrders() {
   // Map to view models
   const orders: OrderListViewModel[] = useMemo(() =>
     (ordersQuery.data ?? []).map((o) =>
-      mapOrderToViewModel(o, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCountMap, tz),
+      mapOrderToViewModel(o, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCountMap, tz, plantLookup),
     ),
-    [ordersQuery.data, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCountMap, tz],
+    [ordersQuery.data, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCountMap, tz, plantLookup],
   );
 
   return {

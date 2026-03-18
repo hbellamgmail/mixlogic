@@ -108,6 +108,7 @@ export function mapOrder(row: typeof orders.$inferSelect): Order {
     status: row.status as Order["status"],
     customerId: row.customerId,
     jobId: row.jobId,
+    plantId: row.plantId,
     mixId: row.mixId,
     additiveIds: row.additiveIds,
     quantityOrdered: row.quantityOrdered,
