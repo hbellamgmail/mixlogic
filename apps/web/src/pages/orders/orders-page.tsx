@@ -18,6 +18,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -345,13 +352,13 @@ export function OrdersPage() {
         </Tabs>
       </div>
 
-      {/* Add Order dialog */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>New Order</DialogTitle>
-            <DialogDescription>Create a new delivery order.</DialogDescription>
-          </DialogHeader>
+      {/* Add Order sheet */}
+      <Sheet open={addOpen} onOpenChange={setAddOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>New Order</SheetTitle>
+            <SheetDescription>Create a new delivery order.</SheetDescription>
+          </SheetHeader>
           <OrderForm
             customers={customers}
             jobs={jobs}
@@ -361,16 +368,16 @@ export function OrdersPage() {
             onSubmit={handleAdd}
             onCancel={() => setAddOpen(false)}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Order dialog */}
-      <Dialog open={!!editingOrder} onOpenChange={(open) => { if (!open) setEditingOrder(null); }}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Order</DialogTitle>
-            <DialogDescription>Update order details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Order sheet */}
+      <Sheet open={!!editingOrder} onOpenChange={(open) => { if (!open) setEditingOrder(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Order</SheetTitle>
+            <SheetDescription>Update order details.</SheetDescription>
+          </SheetHeader>
           {editingOrder && (
             <OrderForm
               key={editingOrder.id}
@@ -384,8 +391,8 @@ export function OrdersPage() {
               onCancel={() => setEditingOrder(null)}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Cancel confirmation dialog */}
       <Dialog open={!!cancellingOrder} onOpenChange={(open) => { if (!open) { setCancellingOrder(null); setCancelReason("dispatcher_decision"); } }}>

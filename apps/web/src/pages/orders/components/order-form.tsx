@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { DialogFooter } from "@/components/ui/dialog";
-import { emptyToNull, nanToNull } from "@/lib/form-utils";
+import { SheetFooter } from "@/components/ui/sheet";
+import { emptyToNull } from "@/lib/form-utils";
 import { offsetDateStr, datetimeLocalToUtc } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
 
@@ -20,11 +20,6 @@ const priorityOptions = [
   { value: "normal", label: "Normal" },
   { value: "rush", label: "Rush" },
   { value: "hot_load", label: "Hot Load" },
-];
-
-const quantityUnitOptions = [
-  { value: "yd", label: "Cubic Yards (yd)" },
-  { value: "tons", label: "Tons" },
 ];
 
 const pourTypeOptions = [
@@ -71,9 +66,8 @@ interface OrderFormValues {
   mixId: string;
   orderType: string;
   quantityOrdered: number;
-  quantityUnit: string;
-  loadSize: string;
-  loadSpacingMin: string;
+  loadSize: number;
+  loadSpacingMin: number;
   pourType: string;
   placementMethod: string;
   deliveryDate: string;
@@ -116,9 +110,8 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
       mixId: order?.mixId ?? "",
       orderType: order?.orderType ?? "standard",
       quantityOrdered: order?.quantityOrdered ?? 10,
-      quantityUnit: order?.quantityUnit ?? "yd",
-      loadSize: order?.loadSize?.toString() ?? "",
-      loadSpacingMin: order?.loadSpacingMin?.toString() ?? "",
+      loadSize: order?.loadSize ?? 10,
+      loadSpacingMin: order?.loadSpacingMin ?? 15,
       pourType: order?.pourType ?? "",
       placementMethod: order?.placementMethod ?? "",
       deliveryDate: order?.deliveryDate ?? offsetDateStr(1, tz),
@@ -156,9 +149,9 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
       mixId: values.mixId,
       orderType: values.orderType as OrderCreateInput["orderType"],
       quantityOrdered: values.quantityOrdered,
-      quantityUnit: values.quantityUnit as OrderCreateInput["quantityUnit"],
-      loadSize: nanToNull(values.loadSize ? Number(values.loadSize) : NaN),
-      loadSpacingMin: nanToNull(values.loadSpacingMin ? Number(values.loadSpacingMin) : NaN),
+      quantityUnit: "yd",
+      loadSize: values.loadSize,
+      loadSpacingMin: values.loadSpacingMin,
       pourType: (emptyToNull(values.pourType) as OrderCreateInput["pourType"]) ?? undefined,
       placementMethod: (emptyToNull(values.placementMethod) as OrderCreateInput["placementMethod"]) ?? undefined,
       deliveryDate: values.deliveryDate,
@@ -174,8 +167,8 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
-      <div className="space-y-5 px-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
         {/* Customer, Job & Plant */}
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -339,14 +332,14 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
           </div>
         </div>
 
-        {/* Quantity */}
+        {/* Quantity & Loading */}
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Quantity
+            Quantity & Loading
           </h3>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2">
-              <Label htmlFor="ord-qty">Quantity Ordered *</Label>
+              <Label htmlFor="ord-qty">Qty Ordered (yd) *</Label>
               <Input
                 id="ord-qty"
                 type="number"
@@ -357,31 +350,27 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
               {errors.quantityOrdered && <p className="text-sm text-destructive">{errors.quantityOrdered.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="ord-unit">Unit</Label>
-              <Controller
-                name="quantityUnit"
-                control={control}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="ord-unit"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {quantityUnitOptions.map((o) => (
-                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
+              <Label htmlFor="ord-load-size">Load Size (yd) *</Label>
+              <Input
+                id="ord-load-size"
+                type="number"
+                min={1}
+                max={12}
+                step="any"
+                {...register("loadSize", { required: "Required", valueAsNumber: true })}
               />
+              {errors.loadSize && <p className="text-sm text-destructive">{errors.loadSize.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="ord-load-size">Load Size</Label>
-              <Input id="ord-load-size" type="number" min={0} step="any" placeholder="e.g. 10" {...register("loadSize")} />
-            </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="ord-spacing">Load Spacing (min)</Label>
-              <Input id="ord-spacing" type="number" min={1} max={240} placeholder="e.g. 15" {...register("loadSpacingMin")} />
+              <Label htmlFor="ord-spacing">Spacing (min) *</Label>
+              <Input
+                id="ord-spacing"
+                type="number"
+                min={5}
+                max={240}
+                {...register("loadSpacingMin", { required: "Required", valueAsNumber: true })}
+              />
+              {errors.loadSpacingMin && <p className="text-sm text-destructive">{errors.loadSpacingMin.message}</p>}
             </div>
           </div>
         </div>
@@ -450,7 +439,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
         </div>
       </div>
 
-      <DialogFooter>
+      <SheetFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>
@@ -459,7 +448,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
             ? (order ? "Saving..." : "Creating...")
             : (order ? "Save Changes" : "Create Order")}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }

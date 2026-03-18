@@ -17,6 +17,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -308,13 +315,13 @@ export function OrderDetailPage() {
         </Tabs>
       </div>
 
-      {/* Edit dialog */}
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Order</DialogTitle>
-            <DialogDescription>Update order details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit sheet */}
+      <Sheet open={editOpen} onOpenChange={setEditOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Order</SheetTitle>
+            <SheetDescription>Update order details.</SheetDescription>
+          </SheetHeader>
           <OrderForm
             key={order.id}
             order={order}
@@ -326,8 +333,8 @@ export function OrderDetailPage() {
             onSubmit={handleUpdate}
             onCancel={() => setEditOpen(false)}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Cancel dialog */}
       <Dialog open={cancelOpen} onOpenChange={(open) => { if (!open) { setCancelOpen(false); setCancelReason("dispatcher_decision"); } }}>
@@ -384,7 +391,6 @@ export function OrderDetailPage() {
           load={selectedLoad}
           defaultPlantId={defaultPlantId}
           plants={plants}
-          workers={workers}
           timezone={timezone}
           onSubmit={handleDispatchLoad}
         />
