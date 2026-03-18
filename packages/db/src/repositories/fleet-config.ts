@@ -6,12 +6,23 @@ import { requireDatabase, type DatabaseClients } from "../client";
 import { trucks } from "../schema";
 import { mapTruck, type ListOptions } from "./mappers";
 
+export interface TruckLiveStatusUpdate {
+  status?: string;
+  currentTicketId?: string | null;
+  drumLoadedYd?: number;
+  drumTimeMin?: number;
+  driverId?: string | null;
+  driverHoursRemaining?: number;
+  lastDispatchUpdate?: Date;
+}
+
 export interface FleetConfigRepository {
   getById(truckId: string, tenantId: string): Promise<Truck | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Truck[]>;
   listByPlant(plantId: string): Promise<Truck[]>;
   create(id: string, tenantId: string, data: TruckCreateInput): Promise<Truck>;
   update(truckId: string, tenantId: string, data: TruckUpdateInput): Promise<Truck | null>;
+  updateLiveStatus(truckId: string, tenantId: string, data: TruckLiveStatusUpdate): Promise<Truck | null>;
   softDelete(truckId: string, tenantId: string): Promise<boolean>;
 }
 
@@ -121,6 +132,24 @@ export function createFleetConfigRepository(clients: DatabaseClients): FleetConf
       const [row] = await db
         .update(trucks)
         .set({ ...data, updatedAt: new Date() })
+        .where(and(eq(trucks.id, truckId), eq(trucks.tenantId, tenantId), isNull(trucks.deletedAt)))
+        .returning();
+      return row ? mapTruck(row) : null;
+    },
+
+    async updateLiveStatus(truckId, tenantId, data) {
+      const db = requireDatabase(clients);
+      const setData: Record<string, unknown> = { updatedAt: new Date() };
+      if (data.status !== undefined) setData.status = data.status;
+      if (data.currentTicketId !== undefined) setData.currentTicketId = data.currentTicketId;
+      if (data.drumLoadedYd !== undefined) setData.drumLoadedYd = data.drumLoadedYd;
+      if (data.drumTimeMin !== undefined) setData.drumTimeMin = data.drumTimeMin;
+      if (data.driverId !== undefined) setData.driverId = data.driverId;
+      if (data.driverHoursRemaining !== undefined) setData.driverHoursRemaining = data.driverHoursRemaining;
+      if (data.lastDispatchUpdate !== undefined) setData.lastDispatchUpdate = data.lastDispatchUpdate;
+      const [row] = await db
+        .update(trucks)
+        .set(setData)
         .where(and(eq(trucks.id, truckId), eq(trucks.tenantId, tenantId), isNull(trucks.deletedAt)))
         .returning();
       return row ? mapTruck(row) : null;

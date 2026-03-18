@@ -1,20 +1,18 @@
 import type { DriverAssignmentViewModel, DriverProfileViewModel } from "@dcop/types";
 
-import { SCHEDULE_WEEK_DATES } from "@/mocks/data";
-
+import { formatDateLabel, formatWeekTitle } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 
 import { WeeklyAssignmentCell } from "./weekly-assignment-cell";
-
-const DAY_HEADERS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 interface WeeklyScheduleProps {
   assignments: DriverAssignmentViewModel[];
   profiles: DriverProfileViewModel[];
   selectedDate: string;
+  weekDates: string[];
 }
 
-export function WeeklySchedule({ assignments, profiles, selectedDate }: WeeklyScheduleProps) {
+export function WeeklySchedule({ assignments, profiles, selectedDate, weekDates }: WeeklyScheduleProps) {
   // Build a lookup: driverId -> date -> assignment
   const lookup = new Map<string, Map<string, DriverAssignmentViewModel>>();
   for (const a of assignments) {
@@ -22,15 +20,20 @@ export function WeeklySchedule({ assignments, profiles, selectedDate }: WeeklySc
     lookup.get(a.driverId)!.set(a.date, a);
   }
 
+  // Day headers from real dates
+  const dayHeaders = weekDates.map((d) => formatDateLabel(d).dayLabel);
+
   // Coverage per day
-  const coverage = SCHEDULE_WEEK_DATES.map((date) =>
+  const coverage = weekDates.map((date) =>
     assignments.filter((a) => a.date === date && !a.isOff).length,
   );
+
+  const weekTitle = weekDates.length === 7 ? formatWeekTitle(weekDates[0], weekDates[6]) : "";
 
   return (
     <div className="space-y-3 rounded-lg border bg-card p-4">
       <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Week of Mar 10 &ndash; Mar 16
+        {weekTitle}
       </h2>
 
       <div className="overflow-x-auto">
@@ -38,12 +41,12 @@ export function WeeklySchedule({ assignments, profiles, selectedDate }: WeeklySc
           {/* Day headers */}
           <div className="mb-1 grid grid-cols-[140px_repeat(7,1fr)] gap-1 px-1 text-[11px] font-medium text-muted-foreground">
             <span>Driver</span>
-            {DAY_HEADERS.map((d, i) => (
+            {dayHeaders.map((d, i) => (
               <span
-                key={d}
+                key={weekDates[i]}
                 className={cn(
                   "text-center",
-                  SCHEDULE_WEEK_DATES[i] === selectedDate &&
+                  weekDates[i] === selectedDate &&
                     "rounded bg-secondary font-semibold text-foreground",
                 )}
               >
@@ -64,7 +67,7 @@ export function WeeklySchedule({ assignments, profiles, selectedDate }: WeeklySc
                   <span className="flex items-center truncate text-sm font-medium text-foreground">
                     {profile.name}
                   </span>
-                  {SCHEDULE_WEEK_DATES.map((date) => (
+                  {weekDates.map((date) => (
                     <WeeklyAssignmentCell
                       key={date}
                       assignment={driverMap?.get(date)}

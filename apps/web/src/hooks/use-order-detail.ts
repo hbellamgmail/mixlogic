@@ -1,6 +1,6 @@
 import type {
   Additive, Customer, Job, Mix, Order, OrderCreateInput, OrderDetailViewModel,
-  Plant, Ticket, TicketListViewModel, Truck, UiTone, Worker,
+  Plant, Ticket, TicketCreateInput, TicketListViewModel, Truck, UiTone, Worker,
 } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
@@ -249,6 +249,18 @@ export function useOrderDetail(orderId: string) {
       utils.order.list.invalidate();
     },
   });
+  const createTicketMut = trpc.ticket.create.useMutation({
+    onSuccess: () => {
+      utils.ticket.listByOrder.invalidate({ orderId });
+      utils.order.getById.invalidate({ orderId });
+    },
+  });
+  const createTicketBatchMut = trpc.ticket.createBatch.useMutation({
+    onSuccess: () => {
+      utils.ticket.listByOrder.invalidate({ orderId });
+      utils.order.getById.invalidate({ orderId });
+    },
+  });
 
   // Lookups
   const customerLookup = new Map<string, Customer>();
@@ -301,6 +313,8 @@ export function useOrderDetail(orderId: string) {
     mixes: mixesQuery.data ?? [],
     additives: additivesQuery.data ?? [],
     plants: plantsQuery.data ?? [],
+    trucks: trucksQuery.data ?? [],
+    workers: workersQuery.data ?? [],
     isLoading:
       orderQuery.isLoading || ticketsQuery.isLoading || customersQuery.isLoading ||
       jobsQuery.isLoading || mixesQuery.isLoading,
@@ -309,5 +323,8 @@ export function useOrderDetail(orderId: string) {
     cancelOrder: (reason: string) => cancelMut.mutateAsync({ orderId, reason }),
     holdOrder: (reason: string) => holdMut.mutateAsync({ orderId, reason }),
     resumeOrder: () => resumeMut.mutateAsync({ orderId }),
+    timezone: tz,
+    createTicket: (input: TicketCreateInput) => createTicketMut.mutateAsync(input),
+    createTicketBatch: (tickets: TicketCreateInput[]) => createTicketBatchMut.mutateAsync({ tickets }),
   };
 }

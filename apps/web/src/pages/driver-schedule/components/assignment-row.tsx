@@ -1,23 +1,26 @@
-import type { DriverAssignmentViewModel, SchedulePlantName, ScheduleStartTime } from "@dcop/types";
-import { ArrowRight } from "lucide-react";
+import type { DriverAssignmentViewModel } from "@dcop/types";
+import { ArrowRight, MoreHorizontal } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const START_TIMES: ScheduleStartTime[] = ["4:00 AM", "5:00 AM", "6:00 AM", "7:00 AM"];
-const PLANTS: SchedulePlantName[] = ["North Yard", "River Batch", "South Gate"];
-
 interface AssignmentRowProps {
   assignment: DriverAssignmentViewModel;
-  onUpdate: (id: string, updates: Partial<DriverAssignmentViewModel>) => void;
+  plants: { id: string; name: string }[];
+  startTimeOptions: { value: string; label: string }[];
+  offReasonOptions: { value: string; label: string }[];
+  onUpdate: (id: string, updates: { startTime?: string; deadheadPlantId?: string; assignedPlantId?: string }) => void;
+  onToggleOff: (id: string, offReason: string) => void;
 }
 
-export function AssignmentRow({ assignment, onUpdate }: AssignmentRowProps) {
+export function AssignmentRow({ assignment, plants, startTimeOptions, offReasonOptions, onUpdate, onToggleOff }: AssignmentRowProps) {
   return (
     <div className="flex items-center gap-3 px-2 py-2 text-sm">
       {/* Avatar + Name */}
@@ -32,12 +35,12 @@ export function AssignmentRow({ assignment, onUpdate }: AssignmentRowProps) {
       <span className="w-16 shrink-0">
         <DropdownMenu>
           <DropdownMenuTrigger className="cursor-pointer text-xs text-foreground hover:text-info">
-            {assignment.startTime}
+            {assignment.startTimeLabel}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            {START_TIMES.map((time) => (
-              <DropdownMenuItem key={time} onClick={() => onUpdate(assignment.id, { startTime: time })}>
-                {time}
+            {startTimeOptions.map((opt) => (
+              <DropdownMenuItem key={opt.value} onClick={() => onUpdate(assignment.id, { startTime: opt.value })}>
+                {opt.label}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -48,12 +51,12 @@ export function AssignmentRow({ assignment, onUpdate }: AssignmentRowProps) {
       <span className="w-24 shrink-0">
         <DropdownMenu>
           <DropdownMenuTrigger className="cursor-pointer truncate text-xs text-muted-foreground hover:text-foreground">
-            {assignment.deadheadPlant}
+            {assignment.deadheadPlantName}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            {PLANTS.map((plant) => (
-              <DropdownMenuItem key={plant} onClick={() => onUpdate(assignment.id, { deadheadPlant: plant })}>
-                {plant}
+            {plants.map((plant) => (
+              <DropdownMenuItem key={plant.id} onClick={() => onUpdate(assignment.id, { deadheadPlantId: plant.id })}>
+                {plant.name}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -67,12 +70,12 @@ export function AssignmentRow({ assignment, onUpdate }: AssignmentRowProps) {
       <span className="w-24 shrink-0">
         <DropdownMenu>
           <DropdownMenuTrigger className="cursor-pointer truncate text-xs text-foreground hover:text-info">
-            {assignment.assignedPlant}
+            {assignment.assignedPlantName}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            {PLANTS.map((plant) => (
-              <DropdownMenuItem key={plant} onClick={() => onUpdate(assignment.id, { assignedPlant: plant })}>
-                {plant}
+            {plants.map((plant) => (
+              <DropdownMenuItem key={plant.id} onClick={() => onUpdate(assignment.id, { assignedPlantId: plant.id })}>
+                {plant.name}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -84,6 +87,24 @@ export function AssignmentRow({ assignment, onUpdate }: AssignmentRowProps) {
         {assignment.isModified && (
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-info" title="Modified from default" />
         )}
+      </span>
+
+      {/* Actions menu */}
+      <span className="w-6 shrink-0">
+        <DropdownMenu>
+          <DropdownMenuTrigger className="cursor-pointer text-muted-foreground hover:text-foreground">
+            <MoreHorizontal className="h-4 w-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Mark Off</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {offReasonOptions.map((opt) => (
+              <DropdownMenuItem key={opt.value} onClick={() => onToggleOff(assignment.id, opt.value)}>
+                {opt.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </span>
     </div>
   );

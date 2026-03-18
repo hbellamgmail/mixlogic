@@ -17,4 +17,7 @@ export * from "./repositories/customer-config";
 export * from "./repositories/job-config";
 export * from "./repositories/order-config";
 export * from "./repositories/ticket-config";
+export * from "./repositories/schedule-assignment";
+export * from "./repositories/plant-staffing-demand";
+export * from "./repositories/shift-template";
 export * from "./schema";

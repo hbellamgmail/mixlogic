@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 interface UnassignedPoolProps {
   drivers: DriverProfileViewModel[];
   onAssign: (driverId: string) => void;
+  isAssigning?: boolean;
 }
 
-export function UnassignedPool({ drivers, onAssign }: UnassignedPoolProps) {
+export function UnassignedPool({ drivers, onAssign, isAssigning }: UnassignedPoolProps) {
   return (
     <div>
       {/* Group header */}
@@ -30,11 +31,12 @@ export function UnassignedPool({ drivers, onAssign }: UnassignedPoolProps) {
                 <AvatarFallback className="text-[10px]">{d.initials}</AvatarFallback>
               </Avatar>
               <span className="font-medium text-muted-foreground">{d.name}</span>
-              <span className="text-xs text-muted-foreground">{d.homePlant}</span>
+              <span className="text-xs text-muted-foreground">{d.homePlantName}</span>
               <Button
                 variant="outline"
                 size="sm"
                 className="ml-auto h-7 text-xs"
+                disabled={isAssigning}
                 onClick={() => onAssign(d.id)}
               >
                 Assign

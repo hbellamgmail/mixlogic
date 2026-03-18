@@ -18,6 +18,9 @@ import {
   createJobConfigRepository,
   createOrderConfigRepository,
   createTicketConfigRepository,
+  createScheduleAssignmentRepository,
+  createPlantStaffingDemandRepository,
+  createShiftTemplateRepository,
   type AreaRepository,
   type DatabaseClients,
   type DispatcherRepository,
@@ -38,6 +41,9 @@ import {
   type JobConfigRepository,
   type OrderConfigRepository,
   type TicketConfigRepository,
+  type ScheduleAssignmentRepository,
+  type PlantStaffingDemandRepository,
+  type ShiftTemplateRepository,
 } from "@dcop/db";
 
 import type { TenantMembership, User } from "@dcop/types";
@@ -70,6 +76,9 @@ export interface Context {
     job: JobConfigRepository;
     order: OrderConfigRepository;
     ticket: TicketConfigRepository;
+    scheduleAssignment: ScheduleAssignmentRepository;
+    plantStaffingDemand: PlantStaffingDemandRepository;
+    shiftTemplate: ShiftTemplateRepository;
   };
   state: ApiRuntimeState;
 }
@@ -102,6 +111,9 @@ export async function createContext(args: {
     job: createJobConfigRepository(args.clients),
     order: createOrderConfigRepository(args.clients),
     ticket: createTicketConfigRepository(args.clients),
+    scheduleAssignment: createScheduleAssignmentRepository(args.clients),
+    plantStaffingDemand: createPlantStaffingDemandRepository(args.clients),
+    shiftTemplate: createShiftTemplateRepository(args.clients),
   };
 
   // Dev-mode mock auth: resolve user from x-dev-user-email header

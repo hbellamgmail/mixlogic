@@ -23,8 +23,6 @@ import type {
   PlantViewModel,
   QuickLinkViewModel,
   ScheduleDaySummaryViewModel,
-  SchedulePlantName,
-  ScheduleStartTime,
   ShiftContextViewModel,
   SiloViewModel,
   SuggestionViewModel,
@@ -796,19 +794,22 @@ export const mockDecisionLog: DecisionLogEntryViewModel[] = [
 /*  Driver schedule mock data (scheduling tool)                        */
 /* ------------------------------------------------------------------ */
 
+type MockPlantName = "North Yard" | "River Batch" | "South Gate";
+type MockStartTime = "4:00 AM" | "5:00 AM" | "6:00 AM" | "7:00 AM";
+
 export const mockDriverProfiles: DriverProfileViewModel[] = [
-  { id: "drv-1",  name: "M. Ortega",   initials: "MO", homePlant: "North Yard",  defaultStartTime: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-2",  name: "K. Patino",   initials: "KP", homePlant: "North Yard",  defaultStartTime: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-3",  name: "C. Torres",   initials: "CT", homePlant: "South Gate",  defaultStartTime: "5:00 AM", hoursRemaining: 1.8, hoursLimit: 11, hosWarning: true },
-  { id: "drv-4",  name: "R. Mills",    initials: "RM", homePlant: "River Batch", defaultStartTime: "5:00 AM", hoursRemaining: 1.5, hoursLimit: 11, hosWarning: true },
-  { id: "drv-5",  name: "D. Hsu",      initials: "DH", homePlant: "South Gate",  defaultStartTime: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-6",  name: "S. Kim",      initials: "SK", homePlant: "North Yard",  defaultStartTime: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-7",  name: "A. Reyes",    initials: "AR", homePlant: "River Batch", defaultStartTime: "4:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-8",  name: "P. Vasquez",  initials: "PV", homePlant: "South Gate",  defaultStartTime: "7:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-9",  name: "J. Lewis",    initials: "JL", homePlant: "North Yard",  defaultStartTime: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-10", name: "W. Brooks",   initials: "WB", homePlant: "River Batch", defaultStartTime: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-11", name: "L. Martinez", initials: "LM", homePlant: "River Batch", defaultStartTime: "7:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
-  { id: "drv-12", name: "N. Foster",   initials: "NF", homePlant: "North Yard",  defaultStartTime: "4:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-1",  name: "M. Ortega",   initials: "MO", homePlantId: "plt-1", homePlantName: "North Yard",  defaultStartTime: "05:00", defaultStartTimeLabel: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-2",  name: "K. Patino",   initials: "KP", homePlantId: "plt-1", homePlantName: "North Yard",  defaultStartTime: "06:00", defaultStartTimeLabel: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-3",  name: "C. Torres",   initials: "CT", homePlantId: "plt-3", homePlantName: "South Gate",  defaultStartTime: "05:00", defaultStartTimeLabel: "5:00 AM", hoursRemaining: 1.8, hoursLimit: 11, hosWarning: true },
+  { id: "drv-4",  name: "R. Mills",    initials: "RM", homePlantId: "plt-2", homePlantName: "River Batch", defaultStartTime: "05:00", defaultStartTimeLabel: "5:00 AM", hoursRemaining: 1.5, hoursLimit: 11, hosWarning: true },
+  { id: "drv-5",  name: "D. Hsu",      initials: "DH", homePlantId: "plt-3", homePlantName: "South Gate",  defaultStartTime: "05:00", defaultStartTimeLabel: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-6",  name: "S. Kim",      initials: "SK", homePlantId: "plt-1", homePlantName: "North Yard",  defaultStartTime: "06:00", defaultStartTimeLabel: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-7",  name: "A. Reyes",    initials: "AR", homePlantId: "plt-2", homePlantName: "River Batch", defaultStartTime: "04:00", defaultStartTimeLabel: "4:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-8",  name: "P. Vasquez",  initials: "PV", homePlantId: "plt-3", homePlantName: "South Gate",  defaultStartTime: "07:00", defaultStartTimeLabel: "7:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-9",  name: "J. Lewis",    initials: "JL", homePlantId: "plt-1", homePlantName: "North Yard",  defaultStartTime: "06:00", defaultStartTimeLabel: "6:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-10", name: "W. Brooks",   initials: "WB", homePlantId: "plt-2", homePlantName: "River Batch", defaultStartTime: "05:00", defaultStartTimeLabel: "5:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-11", name: "L. Martinez", initials: "LM", homePlantId: "plt-2", homePlantName: "River Batch", defaultStartTime: "07:00", defaultStartTimeLabel: "7:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
+  { id: "drv-12", name: "N. Foster",   initials: "NF", homePlantId: "plt-1", homePlantName: "North Yard",  defaultStartTime: "04:00", defaultStartTimeLabel: "4:00 AM", hoursRemaining: 11, hoursLimit: 11, hosWarning: false },
 ];
 
 export const SCHEDULE_WEEK_DATES = [
@@ -816,18 +817,44 @@ export const SCHEDULE_WEEK_DATES = [
   "2026-03-14", "2026-03-15", "2026-03-16",
 ];
 
+const MOCK_PLANT_IDS: Record<MockPlantName, string> = {
+  "North Yard": "plt-1",
+  "River Batch": "plt-2",
+  "South Gate": "plt-3",
+};
+
 interface DaySlot {
-  startTime: ScheduleStartTime;
-  deadheadPlant: SchedulePlantName;
-  assignedPlant: SchedulePlantName;
+  startTime: string;
+  startTimeLabel: string;
+  deadheadPlantId: string;
+  deadheadPlantName: string;
+  assignedPlantId: string;
+  assignedPlantName: string;
+}
+
+function to24(t: MockStartTime): string {
+  const match = t.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
+  if (!match) return t;
+  let h = parseInt(match[1], 10);
+  if (match[3] === "PM" && h !== 12) h += 12;
+  if (match[3] === "AM" && h === 12) h = 0;
+  return `${String(h).padStart(2, "0")}:${match[2]}`;
 }
 
 function slot(
-  startTime: ScheduleStartTime,
-  plant: SchedulePlantName,
-  deadhead?: SchedulePlantName,
+  startTime: MockStartTime,
+  plant: MockPlantName,
+  deadhead?: MockPlantName,
 ): DaySlot {
-  return { startTime, deadheadPlant: deadhead ?? plant, assignedPlant: plant };
+  const dh = deadhead ?? plant;
+  return {
+    startTime: to24(startTime),
+    startTimeLabel: startTime,
+    deadheadPlantId: MOCK_PLANT_IDS[dh],
+    deadheadPlantName: dh,
+    assignedPlantId: MOCK_PLANT_IDS[plant],
+    assignedPlantName: plant,
+  };
 }
 
 function makeAssignments(
@@ -837,65 +864,55 @@ function makeAssignments(
   return SCHEDULE_WEEK_DATES.map((date, i) => {
     const s = week[i];
     const isOff = s === "off" || s === null;
-    const startTime = isOff ? profile.defaultStartTime : s.startTime;
-    const deadhead = isOff ? profile.homePlant : s.deadheadPlant;
-    const assigned = isOff ? profile.homePlant : s.assignedPlant;
     return {
       id: `asgn-${profile.id}-${date}`,
       driverId: profile.id,
       driverName: profile.name,
       driverInitials: profile.initials,
       date,
-      startTime,
-      deadheadPlant: deadhead,
-      assignedPlant: assigned,
+      startTime: isOff ? profile.defaultStartTime : s.startTime,
+      startTimeLabel: isOff ? profile.defaultStartTimeLabel : s.startTimeLabel,
+      deadheadPlantId: isOff ? profile.homePlantId : s.deadheadPlantId,
+      deadheadPlantName: isOff ? profile.homePlantName : s.deadheadPlantName,
+      assignedPlantId: isOff ? profile.homePlantId : s.assignedPlantId,
+      assignedPlantName: isOff ? profile.homePlantName : s.assignedPlantName,
       isOff,
-      isModified: !isOff && (deadhead !== profile.homePlant || assigned !== profile.homePlant),
+      offReason: isOff ? "rest_day" : null,
+      offReasonLabel: isOff ? "Rest Day" : null,
+      isModified: !isOff && s ? (s.deadheadPlantId !== profile.homePlantId || s.assignedPlantId !== profile.homePlantId) : false,
     };
   });
 }
 
 const p = mockDriverProfiles;
-const n = (t: ScheduleStartTime): DaySlot => slot(t, "North Yard");
-const r = (t: ScheduleStartTime): DaySlot => slot(t, "River Batch");
-const s = (t: ScheduleStartTime): DaySlot => slot(t, "South Gate");
+const n = (t: MockStartTime): DaySlot => slot(t, "North Yard");
+const r = (t: MockStartTime): DaySlot => slot(t, "River Batch");
+const s = (t: MockStartTime): DaySlot => slot(t, "South Gate");
 
 export const mockDriverAssignments: DriverAssignmentViewModel[] = [
-  // M. Ortega — North Yard, Mon-Sat, 5 AM
   ...makeAssignments(p[0],  [n("5:00 AM"), n("5:00 AM"), n("5:00 AM"), n("5:00 AM"), n("5:00 AM"), n("5:00 AM"), "off"]),
-  // K. Patino — North Yard, Mon-Fri, 6 AM
   ...makeAssignments(p[1],  [n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), "off", "off"]),
-  // C. Torres — South Gate, Mon-Thu + Sat, OFF Friday
   ...makeAssignments(p[2],  [s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), "off", s("5:00 AM"), "off"]),
-  // R. Mills — River Batch, Mon/Wed-Fri, Tue+Sat off. Fri deadheads to North Yard!
   ...makeAssignments(p[3],  [r("5:00 AM"), "off", r("5:00 AM"), r("5:00 AM"), slot("5:00 AM", "North Yard", "River Batch"), "off", "off"]),
-  // D. Hsu — South Gate, Mon-Fri, 5 AM
   ...makeAssignments(p[4],  [s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), s("5:00 AM"), "off", "off"]),
-  // S. Kim — North Yard, Mon-Tue/Thu-Sat, Wed off, 6 AM
   ...makeAssignments(p[5],  [n("6:00 AM"), n("6:00 AM"), "off", n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), "off"]),
-  // A. Reyes — River Batch, Mon-Fri, 4 AM
   ...makeAssignments(p[6],  [r("4:00 AM"), r("4:00 AM"), r("4:00 AM"), r("4:00 AM"), r("4:00 AM"), "off", "off"]),
-  // P. Vasquez — South Gate, Mon-Fri, 7 AM
   ...makeAssignments(p[7],  [s("7:00 AM"), s("7:00 AM"), s("7:00 AM"), s("7:00 AM"), s("7:00 AM"), "off", "off"]),
-  // J. Lewis — North Yard, Mon-Fri, 6 AM
   ...makeAssignments(p[8],  [n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), n("6:00 AM"), "off", "off"]),
-  // W. Brooks — River Batch, Mon-Sat, 5 AM
   ...makeAssignments(p[9],  [r("5:00 AM"), r("5:00 AM"), r("5:00 AM"), r("5:00 AM"), r("5:00 AM"), r("5:00 AM"), "off"]),
-  // L. Martinez — River Batch, Mon-Tue/Thu-Fri, Wed off. Fri reassigned to South Gate!
   ...makeAssignments(p[10], [r("7:00 AM"), r("7:00 AM"), "off", r("7:00 AM"), slot("7:00 AM", "South Gate", "River Batch"), "off", "off"]),
-  // N. Foster — North Yard, Mon-Fri, 4 AM
   ...makeAssignments(p[11], [n("4:00 AM"), n("4:00 AM"), n("4:00 AM"), n("4:00 AM"), n("4:00 AM"), "off", "off"]),
 ];
 
 /** Plant demand per day — keyed by ISO date string. */
-export const mockPlantDemand: Record<string, { plantName: SchedulePlantName; driversNeeded: number }[]> = {
-  "2026-03-10": [{ plantName: "North Yard", driversNeeded: 7 }, { plantName: "River Batch", driversNeeded: 4 }, { plantName: "South Gate", driversNeeded: 5 }],
-  "2026-03-11": [{ plantName: "North Yard", driversNeeded: 7 }, { plantName: "River Batch", driversNeeded: 4 }, { plantName: "South Gate", driversNeeded: 5 }],
-  "2026-03-12": [{ plantName: "North Yard", driversNeeded: 6 }, { plantName: "River Batch", driversNeeded: 3 }, { plantName: "South Gate", driversNeeded: 5 }],
-  "2026-03-13": [{ plantName: "North Yard", driversNeeded: 8 }, { plantName: "River Batch", driversNeeded: 4 }, { plantName: "South Gate", driversNeeded: 5 }],
-  "2026-03-14": [{ plantName: "North Yard", driversNeeded: 8 }, { plantName: "River Batch", driversNeeded: 4 }, { plantName: "South Gate", driversNeeded: 6 }],
-  "2026-03-15": [{ plantName: "North Yard", driversNeeded: 4 }, { plantName: "River Batch", driversNeeded: 2 }, { plantName: "South Gate", driversNeeded: 3 }],
-  "2026-03-16": [{ plantName: "North Yard", driversNeeded: 0 }, { plantName: "River Batch", driversNeeded: 0 }, { plantName: "South Gate", driversNeeded: 0 }],
+export const mockPlantDemand: Record<string, { plantId: string; plantName: string; driversNeeded: number }[]> = {
+  "2026-03-10": [{ plantId: "plt-1", plantName: "North Yard", driversNeeded: 7 }, { plantId: "plt-2", plantName: "River Batch", driversNeeded: 4 }, { plantId: "plt-3", plantName: "South Gate", driversNeeded: 5 }],
+  "2026-03-11": [{ plantId: "plt-1", plantName: "North Yard", driversNeeded: 7 }, { plantId: "plt-2", plantName: "River Batch", driversNeeded: 4 }, { plantId: "plt-3", plantName: "South Gate", driversNeeded: 5 }],
+  "2026-03-12": [{ plantId: "plt-1", plantName: "North Yard", driversNeeded: 6 }, { plantId: "plt-2", plantName: "River Batch", driversNeeded: 3 }, { plantId: "plt-3", plantName: "South Gate", driversNeeded: 5 }],
+  "2026-03-13": [{ plantId: "plt-1", plantName: "North Yard", driversNeeded: 8 }, { plantId: "plt-2", plantName: "River Batch", driversNeeded: 4 }, { plantId: "plt-3", plantName: "South Gate", driversNeeded: 5 }],
+  "2026-03-14": [{ plantId: "plt-1", plantName: "North Yard", driversNeeded: 8 }, { plantId: "plt-2", plantName: "River Batch", driversNeeded: 4 }, { plantId: "plt-3", plantName: "South Gate", driversNeeded: 6 }],
+  "2026-03-15": [{ plantId: "plt-1", plantName: "North Yard", driversNeeded: 4 }, { plantId: "plt-2", plantName: "River Batch", driversNeeded: 2 }, { plantId: "plt-3", plantName: "South Gate", driversNeeded: 3 }],
+  "2026-03-16": [{ plantId: "plt-1", plantName: "North Yard", driversNeeded: 0 }, { plantId: "plt-2", plantName: "River Batch", driversNeeded: 0 }, { plantId: "plt-3", plantName: "South Gate", driversNeeded: 0 }],
 };
 
 export function computePlantCoverage(
@@ -903,13 +920,13 @@ export function computePlantCoverage(
   date: string,
 ): PlantCoverageViewModel[] {
   const demand = mockPlantDemand[date] ?? [];
-  return demand.map(({ plantName, driversNeeded }) => {
+  return demand.map(({ plantId, plantName, driversNeeded }) => {
     const driversAssigned = assignments.filter(
-      (a) => a.date === date && !a.isOff && a.assignedPlant === plantName,
+      (a) => a.date === date && !a.isOff && a.assignedPlantId === plantId,
     ).length;
     const gap = driversAssigned - driversNeeded;
     const tone: UiTone = gap >= 0 ? "success" : gap >= -1 ? "warning" : "danger";
-    return { plantName, driversNeeded, driversAssigned, gap, tone };
+    return { plantId, plantName, driversNeeded, driversAssigned, gap, tone };
   });
 }
 

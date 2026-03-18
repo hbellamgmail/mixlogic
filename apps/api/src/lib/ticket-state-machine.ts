@@ -1,0 +1,121 @@
+import type { Ticket } from "@dcop/types";
+import type { TruckLiveStatusUpdate } from "@dcop/db";
+
+// ---------------------------------------------------------------------------
+// 1. Allowed status transitions
+// ---------------------------------------------------------------------------
+
+export type TicketStatus = Ticket["status"];
+
+/**
+ * Map of each ticket status to the set of statuses it may transition to.
+ * Any transition not listed here is rejected.
+ */
+export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
+  will_call:  ["scheduled", "on_hold", "cancelled"],
+  on_hold:    ["scheduled", "cancelled"],
+  scheduled:  ["assigned", "on_hold", "cancelled"],
+  assigned:   ["batching", "scheduled", "cancelled"],   // can unassign back to scheduled
+  batching:   ["loaded", "cancelled"],
+  loaded:     ["in_transit", "cancelled"],
+  in_transit: ["at_site", "returning"],                  // returning = rejected en route
+  at_site:    ["pouring", "returning"],                  // returning = rejected at site
+  pouring:    ["returning", "completed"],
+  returning:  ["completed"],
+  completed:  ["void"],
+  rejected:   ["void"],
+  cancelled:  ["void"],
+  void:       [],
+};
+
+export function isValidTransition(from: TicketStatus, to: TicketStatus): boolean {
+  return (TICKET_TRANSITIONS[from] ?? []).includes(to);
+}
+
+// ---------------------------------------------------------------------------
+// 2. Auto-timestamps per transition
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the timestamp fields that should be set when transitioning to `toStatus`.
+ * All timestamps are set to `now`.
+ */
+export function getTransitionTimestamps(
+  toStatus: TicketStatus,
+  now: Date = new Date(),
+): Record<string, Date | null> {
+  switch (toStatus) {
+    case "assigned":
+      return { assignedTime: now };
+    case "batching":
+      return { batchStartTime: now };
+    case "loaded":
+      return { batchEndTime: now };
+    case "in_transit":
+      return { departPlantTime: now };
+    case "at_site":
+      return { arriveAtSiteTime: now };
+    case "pouring":
+      return { startPourTime: now };
+    case "returning":
+      return { endPourTime: now, departSiteTime: now };
+    case "completed":
+      return { returnPlantTime: now };
+    case "cancelled":
+      return { cancelledAt: now };
+    default:
+      return {};
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Truck status sync — derive truck update from ticket transition
+// ---------------------------------------------------------------------------
+
+const TICKET_TO_TRUCK_STATUS: Partial<Record<TicketStatus, string>> = {
+  assigned:   "idle",       // truck reserved but not yet loading
+  batching:   "loading",
+  loaded:     "loading",
+  in_transit: "en_route",
+  at_site:    "at_site",
+  pouring:    "at_site",
+  returning:  "returning",
+  completed:  "at_plant",   // truck available again
+  cancelled:  "at_plant",   // release the truck
+};
+
+/**
+ * Derives the partial truck update that should be applied when a ticket
+ * transitions to `toStatus`. Returns `null` if no truck update is needed.
+ */
+export function getTruckSyncUpdate(
+  ticket: Pick<Ticket, "id" | "truckId" | "driverId" | "quantityYd">,
+  toStatus: TicketStatus,
+): TruckLiveStatusUpdate | null {
+  if (!ticket.truckId) return null;
+
+  const truckStatus = TICKET_TO_TRUCK_STATUS[toStatus];
+  if (!truckStatus) return null;
+
+  const isTerminal = toStatus === "completed" || toStatus === "cancelled";
+
+  return {
+    status: truckStatus,
+    currentTicketId: isTerminal ? null : ticket.id,
+    drumLoadedYd: isTerminal ? 0 : (toStatus === "loaded" || toStatus === "in_transit" ? ticket.quantityYd : undefined),
+    driverId: isTerminal ? null : ticket.driverId,
+    lastDispatchUpdate: new Date(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 4. Determine initial ticket status on create
+// ---------------------------------------------------------------------------
+
+/**
+ * If a driver is assigned at ticket creation time, the ticket starts as
+ * "assigned" rather than "scheduled".
+ */
+export function determineInitialStatus(driverId?: string | null): TicketStatus {
+  return driverId ? "assigned" : "scheduled";
+}

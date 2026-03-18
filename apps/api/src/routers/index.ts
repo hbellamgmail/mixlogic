@@ -18,6 +18,7 @@ import { additiveRouter } from "./additive";
 import { customerRouter } from "./customer";
 import { jobRouter } from "./job";
 import { orderRouter } from "./order";
+import { scheduleRouter } from "./schedule";
 
 export const appRouter = router({
   system: systemRouter,
@@ -38,6 +39,7 @@ export const appRouter = router({
   customer: customerRouter,
   job: jobRouter,
   order: orderRouter,
+  schedule: scheduleRouter,
 });
 
 export type AppRouter = typeof appRouter;

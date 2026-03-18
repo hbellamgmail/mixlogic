@@ -11,6 +11,7 @@ import { PlantOpsPage } from "@/pages/plant-ops/plant-ops-page";
 import { PlantDashboardPage } from "@/pages/plant-ops/plant-dashboard-page";
 
 import { DriverSchedulePage } from "@/pages/driver-schedule/driver-schedule-page";
+import { DispatchBoardPage } from "@/pages/dispatch-board/dispatch-board-page";
 
 /* Management */
 import { OrdersPage } from "@/pages/orders/orders-page";
@@ -45,6 +46,7 @@ export function App() {
       {/* Operations */}
       <Route path="/" element={<OverviewPage />} />
       <Route path="/dispatch" element={<DispatchPage />} />
+      <Route path="/dispatch-board" element={<DispatchBoardPage />} />
       <Route path="/plant-ops" element={<PlantOpsPage />} />
       <Route path="/plant-ops/:id" element={<PlantDashboardPage />} />
 

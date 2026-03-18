@@ -56,8 +56,8 @@ export const ticketCreateSchema = z.object({
   plantMixId: z.string().nullable().optional(),
 
   // Load info
-  loadNumber: z.number().int().min(1).nullable().optional(),
-  totalLoads: z.number().int().min(1).nullable().optional(),
+  loadNumber: z.number().int().min(1),
+  totalLoads: z.number().int().min(1),
   quantityYd: z.number().min(0),
   quantityOrdered: z.number().min(0).nullable().optional(),
   quantityUnit: quantityUnitSchema.default("yd"),
@@ -187,7 +187,56 @@ export const ticketAdditiveCreateSchema = z.object({
   notes: z.string().max(2000).nullable().optional(),
 });
 
-export type TicketCreateInput = z.infer<typeof ticketCreateSchema>;
+/** Allowed ticket status transitions — same map used by backend state machine. */
+export const TICKET_TRANSITIONS: Record<string, readonly string[]> = {
+  will_call:  ["scheduled", "on_hold", "cancelled"],
+  on_hold:    ["scheduled", "cancelled"],
+  scheduled:  ["assigned", "on_hold", "cancelled"],
+  assigned:   ["batching", "scheduled", "cancelled"],
+  batching:   ["loaded", "cancelled"],
+  loaded:     ["in_transit", "cancelled"],
+  in_transit: ["at_site", "returning"],
+  at_site:    ["pouring", "returning"],
+  pouring:    ["returning", "completed"],
+  returning:  ["completed"],
+  completed:  ["void"],
+  rejected:   ["void"],
+  cancelled:  ["void"],
+  void:       [],
+};
+
+/** Human-readable labels for ticket statuses. */
+export const TICKET_STATUS_LABELS: Record<string, string> = {
+  will_call:  "Will Call",
+  on_hold:    "On Hold",
+  scheduled:  "Scheduled",
+  assigned:   "Assigned",
+  batching:   "Batching",
+  loaded:     "Loaded",
+  in_transit: "In Transit",
+  at_site:    "At Site",
+  pouring:    "Pouring",
+  returning:  "Returning",
+  completed:  "Completed",
+  rejected:   "Rejected",
+  cancelled:  "Cancelled",
+  void:       "Void",
+};
+
+export const ticketTransitionSchema = z.object({
+  ticketId: z.string(),
+  toStatus: ticketStatusSchema,
+  driverId: z.string().optional(),
+  cancelReason: z.enum([
+    "customer_request", "credit_hold", "weather",
+    "plant_breakdown", "truck_unavailable", "dispatcher_decision",
+    "duplicate", "other",
+  ]).optional(),
+  cancelChargeType: z.enum(["none", "partial", "full"]).optional(),
+});
+
+export type TicketCreateInput = z.input<typeof ticketCreateSchema>;
 export type TicketUpdateInput = z.infer<typeof ticketUpdateSchema>;
+export type TicketTransitionInput = z.infer<typeof ticketTransitionSchema>;
 export type TicketExtraCreateInput = z.infer<typeof ticketExtraCreateSchema>;
 export type TicketAdditiveCreateInput = z.infer<typeof ticketAdditiveCreateSchema>;

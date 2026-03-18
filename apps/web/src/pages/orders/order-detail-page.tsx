@@ -1,5 +1,6 @@
-import type { OrderCreateInput } from "@dcop/types";
-import { useState } from "react";
+import type { OrderCreateInput, PlannedLoad, TicketCreateInput } from "@dcop/types";
+import { computeLoadPlan } from "@dcop/types";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Pencil, Pause, Play, XCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -40,7 +41,9 @@ import {
 import { useOrderDetail } from "@/hooks/use-order-detail";
 import { OrderForm } from "./components/order-form";
 import { OrderOverviewTab } from "./components/order-overview-tab";
-import { OrderTicketsTab } from "./components/order-tickets-tab";
+import { OrderLoadScheduleTab } from "./components/order-load-schedule-tab";
+import { DispatchLoadDialog } from "./components/dispatch-load-dialog";
+import { DispatchAllDialog } from "./components/dispatch-all-dialog";
 
 type CancelReasonValue = (typeof orderCancelReasons)[number]["value"];
 
@@ -56,12 +59,17 @@ export function OrderDetailPage() {
     mixes,
     additives,
     plants,
+    trucks,
+    workers,
+    timezone,
     isLoading,
     error,
     updateOrder,
     cancelOrder,
     holdOrder,
     resumeOrder,
+    createTicket,
+    createTicketBatch,
   } = useOrderDetail(orderId);
 
   const [editOpen, setEditOpen] = useState(false);
@@ -69,6 +77,28 @@ export function OrderDetailPage() {
   const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
   const [holdOpen, setHoldOpen] = useState(false);
   const [holdReason, setHoldReason] = useState("");
+  const [dispatchLoadOpen, setDispatchLoadOpen] = useState(false);
+  const [dispatchAllOpen, setDispatchAllOpen] = useState(false);
+  const [selectedLoad, setSelectedLoad] = useState<PlannedLoad | null>(null);
+
+  // Compute load plan from order fields + existing tickets
+  const loadPlan = useMemo(() => {
+    if (!order) return null;
+    return computeLoadPlan(
+      {
+        quantityOrdered: order.quantityOrdered,
+        loadSize: order.loadSize,
+        loadSpacingMin: order.loadSpacingMin,
+        requestedTime: order.requestedTime,
+      },
+      tickets.map((t) => ({
+        id: t.id,
+        ticketNumber: t.ticketNumber,
+        loadNumber: t.loadNumber,
+        status: t.status as any,
+      })),
+    );
+  }, [order, tickets]);
 
   async function handleUpdate(values: OrderCreateInput) {
     try {
@@ -112,6 +142,24 @@ export function OrderDetailPage() {
     }
   }
 
+  async function handleDispatchLoad(input: TicketCreateInput) {
+    try {
+      await createTicket(input);
+      toast.success("Load dispatched.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to dispatch load.");
+    }
+  }
+
+  async function handleDispatchAll(ticketInputs: TicketCreateInput[]) {
+    try {
+      await createTicketBatch(ticketInputs);
+      toast.success(`${ticketInputs.length} loads dispatched.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to dispatch loads.");
+    }
+  }
+
   if (isLoading) {
     return (
       <AppShell>
@@ -130,7 +178,7 @@ export function OrderDetailPage() {
     );
   }
 
-  if (!order) {
+  if (!order || !loadPlan) {
     return (
       <AppShell>
         <div className="flex flex-col items-center justify-center gap-3 py-20 text-muted-foreground">
@@ -141,13 +189,7 @@ export function OrderDetailPage() {
     );
   }
 
-  const loadsCompleted = tickets.filter((t) => t.status === "completed").length;
-  const expectedLoads = order.loadSize && order.loadSize > 0
-    ? Math.ceil(order.quantityOrdered / order.loadSize)
-    : null;
-  const loadsRemaining = expectedLoads != null
-    ? Math.max(0, expectedLoads - loadsCompleted)
-    : Math.max(0, tickets.length - loadsCompleted);
+  const loadsCompleted = loadPlan.loads.filter((l) => l.status === "completed").length;
 
   return (
     <AppShell>
@@ -225,8 +267,8 @@ export function OrderDetailPage() {
             { label: "Qty Delivered", value: `${order.quantityDelivered} ${order.quantityUnit}` },
             { label: "Fill %", value: order.fillPctLabel },
             { label: "Loads Completed", value: loadsCompleted },
-            { label: "Loads Remaining", value: loadsRemaining },
-            { label: "Total Tickets", value: tickets.length },
+            { label: "Loads Remaining", value: loadPlan.remainingCount },
+            { label: "Total Loads", value: loadPlan.totalLoads },
           ]}
         />
 
@@ -234,15 +276,25 @@ export function OrderDetailPage() {
         <Tabs defaultValue="overview">
           <TabsList>
             <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="tickets">Tickets ({tickets.length})</TabsTrigger>
+            <TabsTrigger value="schedule">Load Schedule ({loadPlan.totalLoads})</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
             <OrderOverviewTab order={order} />
           </TabsContent>
 
-          <TabsContent value="tickets">
-            <OrderTicketsTab order={order} tickets={tickets} />
+          <TabsContent value="schedule">
+            <OrderLoadScheduleTab
+              order={order}
+              tickets={tickets}
+              loadPlan={loadPlan}
+              timezone={timezone}
+              onDispatchLoad={(load) => {
+                setSelectedLoad(load);
+                setDispatchLoadOpen(true);
+              }}
+              onDispatchAll={() => setDispatchAllOpen(true)}
+            />
           </TabsContent>
         </Tabs>
       </div>
@@ -310,6 +362,36 @@ export function OrderDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Dispatch single load dialog */}
+      {selectedLoad && (
+        <DispatchLoadDialog
+          open={dispatchLoadOpen}
+          onOpenChange={(open) => {
+            setDispatchLoadOpen(open);
+            if (!open) setSelectedLoad(null);
+          }}
+          order={order}
+          load={selectedLoad}
+          plants={plants}
+          trucks={trucks}
+          workers={workers}
+          timezone={timezone}
+          onSubmit={handleDispatchLoad}
+        />
+      )}
+
+      {/* Dispatch all dialog */}
+      <DispatchAllDialog
+        open={dispatchAllOpen}
+        onOpenChange={setDispatchAllOpen}
+        order={order}
+        loadPlan={loadPlan}
+        plants={plants}
+        trucks={trucks}
+        workers={workers}
+        onSubmit={handleDispatchAll}
+      />
     </AppShell>
   );
 }

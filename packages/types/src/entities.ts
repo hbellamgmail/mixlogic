@@ -207,7 +207,7 @@ export interface Ticket {
   mixId: string;
   plantMixId: string | null;
 
-  // C. Load info
+  // C. Load info — required on create (see ticketCreateSchema), nullable in DB for legacy rows
   loadNumber: number | null;
   totalLoads: number | null;
   quantityYd: number;
@@ -1132,4 +1132,78 @@ export interface TenantMembership {
   status: MembershipStatus;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Schedule types & entities                                           */
+/* ------------------------------------------------------------------ */
+
+export type ScheduleAssignmentStatus = "scheduled" | "confirmed" | "completed" | "no_show" | "cancelled";
+export type ScheduleSource = "template" | "manual" | "copilot";
+export type OffReason = "pto" | "sick" | "personal" | "rest_day" | "bereavement" | "jury_duty" | "union_leave" | "suspension" | "unscheduled";
+export type StaffingDemandSource = "manual" | "forecast" | "copilot";
+export type StaffingWorkerType = "driver" | "batch_operator" | "mechanic" | "yard_worker" | "dispatcher";
+
+export interface ScheduleAssignment {
+  id: string;
+  tenantId: string;
+  workerId: string;
+  date: string;
+  isOff: boolean;
+  offReason: OffReason | null;
+  startTime: string | null;
+  endTime: string | null;
+  deadheadPlantId: string | null;
+  assignedPlantId: string | null;
+  reportPlantId: string | null;
+  truckId: string | null;
+  status: ScheduleAssignmentStatus;
+  source: ScheduleSource;
+  shiftTemplateId: string | null;
+  notes: string | null;
+  createdByUserId: string | null;
+  confirmedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface PlantStaffingDemand {
+  id: string;
+  tenantId: string;
+  plantId: string;
+  date: string;
+  workerType: StaffingWorkerType;
+  workersNeeded: number;
+  source: StaffingDemandSource;
+  notes: string | null;
+  createdByUserId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ShiftTemplate {
+  id: string;
+  tenantId: string;
+  name: string;
+  description: string | null;
+  workerType: string;
+  plantId: string | null;
+  effectiveStart: string;
+  effectiveEnd: string | null;
+  isActive: boolean;
+  createdByUserId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface ShiftTemplateDay {
+  id: string;
+  shiftTemplateId: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string | null;
+  deadheadPlantId: string | null;
+  assignedPlantId: string | null;
 }

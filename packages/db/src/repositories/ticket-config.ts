@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, notInArray } from "drizzle-orm";
 
 import type {
   Ticket,
@@ -24,6 +24,7 @@ export interface TicketConfigRepository {
   update(ticketId: string, tenantId: string, data: TicketUpdateInput): Promise<Ticket | null>;
   softDelete(ticketId: string, tenantId: string): Promise<boolean>;
 
+  listByDriverAndDate(tenantId: string, driverId: string, startOfDay: Date, endOfDay: Date): Promise<Ticket[]>;
   ticketCountsByOrderIds(tenantId: string, orderIds: string[]): Promise<Record<string, number>>;
 
   // Join table operations
@@ -190,6 +191,24 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
         .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
         .returning();
       return !!row;
+    },
+
+    async listByDriverAndDate(tenantId, driverId, startOfDay, endOfDay) {
+      const db = requireDatabase(clients);
+      const terminalStatuses = ["cancelled", "void"];
+      const rows = await db
+        .select()
+        .from(tickets)
+        .where(and(
+          eq(tickets.tenantId, tenantId),
+          eq(tickets.driverId, driverId),
+          gte(tickets.scheduledTime, startOfDay),
+          lt(tickets.scheduledTime, endOfDay),
+          isNull(tickets.deletedAt),
+          notInArray(tickets.status, terminalStatuses),
+        ))
+        .orderBy(asc(tickets.scheduledTime));
+      return rows.map(mapTicket);
     },
 
     async ticketCountsByOrderIds(tenantId, orderIds) {

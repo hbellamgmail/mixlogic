@@ -1,0 +1,190 @@
+import type { OrderDetailViewModel, TicketListViewModel, PlannedLoad, LoadPlanResult, Plant, Truck, Worker } from "@dcop/types";
+import { Link } from "react-router-dom";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import { formatTime } from "@/lib/format";
+import { plannedLoadStatusBadgeVariant, plannedLoadStatusLabel, ticketStatusBadgeVariant } from "@/lib/status-maps";
+import { capitalize } from "@/lib/format";
+
+interface OrderLoadScheduleTabProps {
+  order: OrderDetailViewModel;
+  tickets: TicketListViewModel[];
+  loadPlan: LoadPlanResult;
+  timezone?: string | null;
+  onDispatchLoad: (load: PlannedLoad) => void;
+  onDispatchAll: () => void;
+}
+
+export function OrderLoadScheduleTab({
+  order,
+  tickets,
+  loadPlan,
+  timezone,
+  onDispatchLoad,
+  onDispatchAll,
+}: OrderLoadScheduleTabProps) {
+  const fillPct = order.quantityOrdered > 0
+    ? Math.min(100, Math.round((order.quantityDelivered / order.quantityOrdered) * 100))
+    : 0;
+
+  const isTerminal = order.status === "cancelled" || order.status === "completed" || order.status === "invoiced";
+
+  // Tickets that have no loadNumber (created outside the load schedule)
+  const unmatchedTickets = tickets.filter(
+    (t) => t.loadNumber == null || t.loadNumber < 1 || t.loadNumber > loadPlan.totalLoads,
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Progress summary */}
+      <Card className="p-4">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">
+            {order.quantityDelivered} / {order.quantityOrdered} {order.quantityUnit} delivered
+          </span>
+          <span className="font-medium">{fillPct}%</span>
+        </div>
+        <div className="mt-2 h-2 rounded-full bg-muted">
+          <div
+            className="h-2 rounded-full bg-primary transition-all"
+            style={{ width: `${fillPct}%` }}
+          />
+        </div>
+        <div className="mt-2 flex items-center justify-between">
+          <p className="text-xs text-muted-foreground">
+            {loadPlan.dispatchedCount} of {loadPlan.totalLoads} loads dispatched
+            {" \u2022 "}
+            {loadPlan.effectiveLoadSize} {order.quantityUnit}/load
+            {" \u2022 "}
+            {loadPlan.effectiveSpacing} min spacing
+          </p>
+          {!isTerminal && loadPlan.remainingCount > 0 && (
+            <Button size="sm" onClick={onDispatchAll}>
+              Dispatch All ({loadPlan.remainingCount})
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      {/* Load schedule table */}
+      <Card>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-16">Load</TableHead>
+              <TableHead className="text-right">Qty</TableHead>
+              <TableHead>Arrive Time</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Ticket #</TableHead>
+              <TableHead className="hidden sm:table-cell">Truck</TableHead>
+              <TableHead className="hidden md:table-cell">Driver</TableHead>
+              <TableHead className="w-24" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loadPlan.loads.map((load) => {
+              const matchedTicket = load.ticketId
+                ? tickets.find((t) => t.id === load.ticketId)
+                : null;
+
+              return (
+                <TableRow key={load.loadNumber}>
+                  <TableCell className="font-medium">
+                    {load.loadNumber}/{load.totalLoads}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {load.quantityYd} {order.quantityUnit}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {formatTime(load.plannedArriveTime, timezone)}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={plannedLoadStatusBadgeVariant[load.status]}>
+                      {plannedLoadStatusLabel[load.status]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    {matchedTicket ? (
+                      <Link to={`/tickets/${matchedTicket.id}`} className="font-medium hover:underline">
+                        {matchedTicket.ticketNumber}
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground">{"\u2014"}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell text-muted-foreground">
+                    {matchedTicket?.truckNumber ?? "\u2014"}
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell text-muted-foreground">
+                    {matchedTicket?.driverName ?? "\u2014"}
+                  </TableCell>
+                  <TableCell>
+                    {load.status === "planned" && !isTerminal ? (
+                      <Button variant="outline" size="sm" onClick={() => onDispatchLoad(load)}>
+                        Dispatch
+                      </Button>
+                    ) : load.ticketId ? (
+                      <Button variant="ghost" size="sm" asChild>
+                        <Link to={`/tickets/${load.ticketId}`}>View</Link>
+                      </Button>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </Card>
+
+      {/* Unmatched tickets */}
+      {unmatchedTickets.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium text-muted-foreground">
+            Other Tickets ({unmatchedTickets.length})
+          </h3>
+          <Card>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Ticket #</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="hidden sm:table-cell">Truck</TableHead>
+                  <TableHead className="hidden md:table-cell">Driver</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {unmatchedTickets.map((t) => (
+                  <TableRow key={t.id}>
+                    <TableCell>
+                      <Link to={`/tickets/${t.id}`} className="font-medium hover:underline">
+                        {t.ticketNumber}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {t.quantityYd} {t.quantityUnit}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={ticketStatusBadgeVariant[t.status]}>{capitalize(t.status)}</Badge>
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell text-muted-foreground">
+                      {t.truckNumber}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell text-muted-foreground">
+                      {t.driverName ?? "\u2014"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

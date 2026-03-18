@@ -1,5 +1,5 @@
 import type {
-  Customer, Job, Mix, Order, Plant, Ticket, TicketCreateInput, TicketUpdateInput,
+  Customer, Job, Mix, Order, Plant, Ticket, TicketUpdateInput,
   TicketListViewModel, TicketStatusPhase, UiTone, Worker,
 } from "@dcop/types";
 import { useMemo } from "react";
@@ -178,10 +178,7 @@ export function useTickets() {
   const workersQuery = trpc.worker.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
 
-  // Mutations
-  const createMut = trpc.ticket.create.useMutation({
-    onSuccess: () => utils.ticket.listToday.invalidate(),
-  });
+  // Mutations (ticket creation is only available via useOrderDetail hook)
   const updateMut = trpc.ticket.update.useMutation({
     onSuccess: () => utils.ticket.listToday.invalidate(),
   });
@@ -266,7 +263,6 @@ export function useTickets() {
       ticketsQuery.error || ordersQuery.error || customersQuery.error ||
       jobsQuery.error || plantsQuery.error || trucksQuery.error ||
       workersQuery.error || mixesQuery.error,
-    addTicket: (input: TicketCreateInput) => createMut.mutateAsync(input),
     updateTicket: (ticketId: string, input: TicketUpdateInput) =>
       updateMut.mutateAsync({ ticketId, ...input }),
     cancelTicket: (ticketId: string, reason: "customer_request" | "credit_hold" | "weather" | "plant_breakdown" | "truck_unavailable" | "dispatcher_decision" | "duplicate" | "other") =>

@@ -47,6 +47,22 @@ export const billingStatusBadgeVariant: Record<string, "secondary" | "info" | "s
   write_off: "danger",
 };
 
+export const plannedLoadStatusBadgeVariant: Record<string, "secondary" | "info" | "success" | "danger"> = {
+  planned: "secondary",
+  dispatched: "info",
+  in_progress: "info",
+  completed: "success",
+  cancelled: "danger",
+};
+
+export const plannedLoadStatusLabel: Record<string, string> = {
+  planned: "Planned",
+  dispatched: "Dispatched",
+  in_progress: "In Progress",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
 /** Shared cancel reasons for orders (matches ticket cancelReasonSchema). */
 export const orderCancelReasons = [
   { value: "customer_request", label: "Customer Request" },

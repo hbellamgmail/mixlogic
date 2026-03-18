@@ -58,6 +58,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Overview", to: "/", icon: LayoutDashboard },
       { label: "Dispatch", to: "/dispatch", icon: Gauge },
+      { label: "Dispatch Board", to: "/dispatch-board", icon: Truck },
       { label: "Plant Ops", to: "/plant-ops", icon: Factory },
       { label: "Driver Schedule", to: "/driver-schedule", icon: CalendarClock },
       { label: "Copilot", to: "/copilot", icon: Bot },
@@ -114,6 +115,7 @@ const bottomNav: NavDef[] = [
 const routeLabels: Record<string, string> = {
   "/": "Overview",
   "/dispatch": "Dispatch",
+  "/dispatch-board": "Dispatch Board",
   "/plant-ops": "Plant Ops",
 
   "/driver-schedule": "Driver Schedule",

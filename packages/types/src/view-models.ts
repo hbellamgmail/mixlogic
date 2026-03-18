@@ -541,17 +541,17 @@ export interface DecisionLogEntryViewModel {
 /*  Driver schedule view-models (scheduling tool)                      */
 /* ------------------------------------------------------------------ */
 
-export type SchedulePlantName = "North Yard" | "River Batch" | "South Gate";
-
-export type ScheduleStartTime = "4:00 AM" | "5:00 AM" | "6:00 AM" | "7:00 AM";
-
 /** Driver profile — identity + defaults for scheduling. */
 export interface DriverProfileViewModel {
   id: string;
   name: string;
   initials: string;
-  homePlant: SchedulePlantName;
-  defaultStartTime: ScheduleStartTime;
+  homePlantId: string;
+  homePlantName: string;
+  /** HH:mm 24-hour format */
+  defaultStartTime: string;
+  /** Human-readable e.g. "5:00 AM" */
+  defaultStartTimeLabel: string;
   hoursRemaining: number;
   hoursLimit: number;
   hosWarning: boolean;
@@ -565,20 +565,28 @@ export interface DriverAssignmentViewModel {
   driverInitials: string;
   /** ISO date string: "2026-03-14" */
   date: string;
-  startTime: ScheduleStartTime;
+  /** HH:mm 24-hour format */
+  startTime: string;
+  /** Human-readable e.g. "5:00 AM" */
+  startTimeLabel: string;
   /** Where the driver physically reports. */
-  deadheadPlant: SchedulePlantName;
+  deadheadPlantId: string;
+  deadheadPlantName: string;
   /** Where the driver runs loads from. */
-  assignedPlant: SchedulePlantName;
+  assignedPlantId: string;
+  assignedPlantName: string;
   /** Driver is off for the day. */
   isOff: boolean;
+  offReason: string | null;
+  offReasonLabel: string | null;
   /** True when deadhead or assigned differs from driver's homePlant. */
   isModified: boolean;
 }
 
 /** Demand vs. supply per plant per day. */
 export interface PlantCoverageViewModel {
-  plantName: SchedulePlantName;
+  plantId: string;
+  plantName: string;
   driversNeeded: number;
   driversAssigned: number;
   gap: number;

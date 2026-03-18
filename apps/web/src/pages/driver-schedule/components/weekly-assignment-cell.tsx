@@ -2,18 +2,15 @@ import type { DriverAssignmentViewModel } from "@dcop/types";
 
 import { cn } from "@/lib/utils";
 
-const PLANT_ABBR: Record<string, string> = {
-  "North Yard": "North",
-  "River Batch": "River",
-  "South Gate": "South",
-};
-
 interface WeeklyAssignmentCellProps {
   assignment: DriverAssignmentViewModel | undefined;
   isSelectedDate: boolean;
 }
 
 export function WeeklyAssignmentCell({ assignment, isSelectedDate }: WeeklyAssignmentCellProps) {
+  // Abbreviate plant name: first word (e.g. "North Yard" → "North")
+  const plantAbbr = assignment?.assignedPlantName.split(" ")[0] ?? "";
+
   return (
     <div
       className={cn(
@@ -28,7 +25,7 @@ export function WeeklyAssignmentCell({ assignment, isSelectedDate }: WeeklyAssig
       ) : (
         <>
           <span className="text-xs font-medium text-foreground">
-            {assignment.startTime.replace(":00 ", "")}
+            {assignment.startTimeLabel.replace(":00 ", " ")}
           </span>
           <span
             className={cn(
@@ -36,7 +33,7 @@ export function WeeklyAssignmentCell({ assignment, isSelectedDate }: WeeklyAssig
               assignment.isModified ? "text-info" : "text-muted-foreground",
             )}
           >
-            {PLANT_ABBR[assignment.assignedPlant] ?? assignment.assignedPlant}
+            {plantAbbr}
           </span>
         </>
       )}

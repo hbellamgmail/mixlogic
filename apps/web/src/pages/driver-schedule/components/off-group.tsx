@@ -6,9 +6,10 @@ import { Badge } from "@/components/ui/badge";
 interface OffGroupProps {
   assignments: DriverAssignmentViewModel[];
   onToggleOff: (id: string) => void;
+  isTogglingOff?: boolean;
 }
 
-export function OffGroup({ assignments, onToggleOff }: OffGroupProps) {
+export function OffGroup({ assignments, onToggleOff, isTogglingOff }: OffGroupProps) {
   if (assignments.length === 0) return null;
 
   return (
@@ -31,8 +32,12 @@ export function OffGroup({ assignments, onToggleOff }: OffGroupProps) {
             </Avatar>
             <span className="font-medium text-muted-foreground">{a.driverName}</span>
             <Badge variant="secondary">OFF</Badge>
+            {a.offReasonLabel && (
+              <span className="text-xs text-muted-foreground">{a.offReasonLabel}</span>
+            )}
             <button
-              className="ml-auto text-xs text-info hover:underline"
+              className="ml-auto text-xs text-info hover:underline disabled:opacity-50"
+              disabled={isTogglingOff}
               onClick={() => onToggleOff(a.id)}
             >
               Assign

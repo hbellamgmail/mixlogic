@@ -3,6 +3,7 @@ import {
   ticketUpdateSchema,
   ticketExtraCreateSchema,
   ticketAdditiveCreateSchema,
+  ticketStatusSchema,
 } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -10,6 +11,75 @@ import { z } from "zod";
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
 import { generateId, generateNumber } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
+import {
+  isValidTransition,
+  getTransitionTimestamps,
+  getTruckSyncUpdate,
+  determineInitialStatus,
+  TICKET_TRANSITIONS,
+} from "../lib/ticket-state-machine";
+
+/** Terminal ticket statuses — a ticket in one of these states won't change further. */
+const TERMINAL_TICKET_STATUSES = new Set(["completed", "cancelled", "void"]);
+
+/** Statuses that mean the order is actively being worked on. */
+const ACTIVE_TICKET_STATUSES = new Set([
+  "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning",
+]);
+
+/**
+ * Derives and applies the correct order status based on the current state of
+ * all tickets belonging to that order. Called as a side-effect after any ticket
+ * status change (create, transition, cancel).
+ *
+ * Rules:
+ *  - Any ticket in an active status → order "in_progress"
+ *  - All tickets terminal + quantityDelivered >= quantityOrdered → order "completed"
+ *  - All tickets cancelled/void (none completed) → order "cancelled"
+ *  - At least one ticket exists but none active → order stays "scheduled"
+ */
+async function syncOrderStatus(
+  orderId: string,
+  tenantId: string,
+  repos: { order: { getById: Function; update: Function }; ticket: { listByOrder: Function } },
+) {
+  const order = await repos.order.getById(orderId, tenantId);
+  if (!order) return;
+
+  // Don't auto-transition orders that are on_hold, invoiced, or already cancelled
+  if (["on_hold", "invoiced"].includes(order.status)) return;
+
+  const tickets = await repos.ticket.listByOrder(orderId, tenantId);
+  if (tickets.length === 0) return; // no tickets yet, nothing to derive
+
+  const hasActive = tickets.some((t: { status: string }) => ACTIVE_TICKET_STATUSES.has(t.status));
+  const allTerminal = tickets.every((t: { status: string }) => TERMINAL_TICKET_STATUSES.has(t.status));
+  const hasCompleted = tickets.some((t: { status: string }) => t.status === "completed");
+  const hasScheduled = tickets.some((t: { status: string }) => t.status === "scheduled" || t.status === "will_call" || t.status === "on_hold");
+
+  let newStatus: string | null = null;
+
+  if (hasActive) {
+    // At least one ticket is being worked on
+    if (order.status !== "in_progress") newStatus = "in_progress";
+  } else if (allTerminal) {
+    if (hasCompleted && order.quantityDelivered >= order.quantityOrdered) {
+      // All done, quantity met
+      if (order.status !== "completed") newStatus = "completed";
+    } else if (!hasCompleted) {
+      // All tickets cancelled/void, none completed
+      if (order.status !== "cancelled") newStatus = "cancelled";
+    }
+    // If has completed but quantity not met, leave as-is (may need more loads)
+  } else if (hasScheduled && !hasActive) {
+    // Tickets exist but none active yet
+    if (order.status === "draft" || order.status === "confirmed") newStatus = "scheduled";
+  }
+
+  if (newStatus) {
+    await repos.order.update(orderId, tenantId, { status: newStatus });
+  }
+}
 
 export const ticketRouter = router({
   // -- Existing live-state queries (dispatcher repo) --
@@ -38,6 +108,140 @@ export const ticketRouter = router({
     .input(z.object({ status: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.ticket.listByStatus(ctx.tenantId, input.status)),
+
+  // -- Driver hours (computed from tickets) --
+
+  getDriverHoursToday: authedProcedure
+    .input(z.object({ driverId: z.string(), date: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const dayStart = new Date(input.date + "T00:00:00Z");
+      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+      const tickets = await ctx.repositories.ticket.listByDriverAndDate(
+        ctx.tenantId, input.driverId, dayStart, dayEnd,
+      );
+
+      const now = new Date();
+      let totalMinutes = 0;
+      let tripsCompleted = 0;
+      let currentTicketId: string | null = null;
+
+      for (const t of tickets) {
+        if (t.status === "completed" && t.assignedTime && t.returnPlantTime) {
+          totalMinutes += (t.returnPlantTime.getTime() - t.assignedTime.getTime()) / 60000;
+          tripsCompleted++;
+        } else if (t.assignedTime && !t.returnPlantTime && t.status !== "completed") {
+          totalMinutes += (now.getTime() - t.assignedTime.getTime()) / 60000;
+          currentTicketId = t.id;
+        }
+      }
+
+      const driver = await ctx.repositories.worker.getById(input.driverId, ctx.tenantId);
+      const hoursLimit = driver?.hoursDailyLimit ?? 11;
+      const hoursUsed = totalMinutes / 60;
+
+      return {
+        hoursUsed: Math.round(hoursUsed * 100) / 100,
+        hoursRemaining: Math.round((hoursLimit - hoursUsed) * 100) / 100,
+        hoursLimit,
+        tripsCompleted,
+        currentTicketId,
+      };
+    }),
+
+  // -- Status transition (state machine) --
+
+  transition: dispatcherProcedure
+    .input(z.object({
+      ticketId: z.string(),
+      toStatus: ticketStatusSchema,
+      // Optional fields for specific transitions
+      driverId: z.string().optional(),
+      cancelReason: z.enum([
+        "customer_request", "credit_hold", "weather",
+        "plant_breakdown", "truck_unavailable", "dispatcher_decision",
+        "duplicate", "other",
+      ]).optional(),
+      cancelChargeType: z.enum(["none", "partial", "full"]).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+
+      // Validate transition
+      if (!isValidTransition(ticket!.status, input.toStatus)) {
+        const allowed = TICKET_TRANSITIONS[ticket!.status];
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Cannot transition from "${ticket!.status}" to "${input.toStatus}". Allowed: ${allowed.join(", ") || "none"}.`,
+        });
+      }
+
+      const now = new Date();
+      const timestamps = getTransitionTimestamps(input.toStatus, now);
+
+      // Build the update payload
+      const updateData: Record<string, unknown> = {
+        status: input.toStatus,
+        ...timestamps,
+      };
+
+      // Set driver if assigning
+      if (input.toStatus === "assigned" && input.driverId) {
+        updateData.driverId = input.driverId;
+        updateData.assignedTime = now;
+      }
+
+      // Set cancel fields
+      if (input.toStatus === "cancelled") {
+        updateData.cancelledBy = ctx.user?.id ?? null;
+        if (input.cancelReason) updateData.cancelReason = input.cancelReason;
+        if (input.cancelChargeType) updateData.cancelChargeType = input.cancelChargeType;
+      }
+
+      // Update ticket
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+
+      // Sync truck status
+      const truckUpdate = getTruckSyncUpdate(
+        { id: ticket!.id, truckId: ticket!.truckId, driverId: input.driverId ?? ticket!.driverId, quantityYd: ticket!.quantityYd },
+        input.toStatus,
+      );
+      if (truckUpdate && ticket!.truckId) {
+        await ctx.repositories.truck.updateLiveStatus(ticket!.truckId, ctx.tenantId, truckUpdate);
+      }
+
+      // On completion: update order's quantityDelivered
+      if (input.toStatus === "completed") {
+        const deliveredQty = ticket!.quantityDischarged ?? ticket!.quantityYd;
+        // Sum all completed tickets for this order
+        const orderTickets = await ctx.repositories.ticket.listByOrder(ticket!.orderId, ctx.tenantId);
+        const totalDelivered = orderTickets.reduce((sum, t) => {
+          if (t.id === ticket!.id) {
+            // Use the current ticket's qty (it was just completed)
+            return sum + deliveredQty;
+          }
+          if (t.status === "completed") {
+            return sum + (t.quantityDischarged ?? t.quantityYd);
+          }
+          return sum;
+        }, 0);
+        // Update ticket's cumulativeDelivered
+        await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+          quantityDischarged: deliveredQty,
+          cumulativeDelivered: totalDelivered,
+        });
+        // Update order's quantityDelivered
+        await ctx.repositories.order.update(ticket!.orderId, ctx.tenantId, {
+          quantityDelivered: totalDelivered,
+        });
+      }
+
+      // Sync order status based on all ticket states
+      await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
+
+      return updated;
+    }),
 
   create: dispatcherProcedure
     .input(ticketCreateSchema)
@@ -73,6 +277,15 @@ export const ticketRouter = router({
         if (!driver) {
           throw new TRPCError({ code: "BAD_REQUEST", message: `Driver ${input.driverId} not found.` });
         }
+        // Warn if driver is not scheduled today (soft validation — does not block)
+        const ticketDate = new Date(input.scheduledTime).toISOString().split("T")[0];
+        if (ticketDate) {
+          const assignments = await ctx.repositories.scheduleAssignment.listByDate(ctx.tenantId, ticketDate);
+          const driverAssignment = assignments.find((a) => a.workerId === input.driverId && !a.isOff);
+          if (!driverAssignment) {
+            // Log warning but don't block — dispatcher may override
+          }
+        }
       }
       if (input.jobId) {
         const job = await ctx.repositories.job.getById(input.jobId, ctx.tenantId);
@@ -80,13 +293,105 @@ export const ticketRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${input.jobId} not found.` });
         }
       }
+
+      // Auto-determine initial status: assigned if driver is set, scheduled otherwise
+      const initialStatus = determineInitialStatus(input.driverId);
+
       const id = generateId("tkt");
       const ticketNumber = generateNumber("TKT");
+      const now = new Date();
       try {
-        return await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, input);
+        let created = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
+          ...input,
+          status: initialStatus,
+        });
+
+        // If assigned, set assignedTime and sync truck
+        if (initialStatus === "assigned") {
+          created = (await ctx.repositories.ticket.update(id, ctx.tenantId, { assignedTime: now })) ?? created;
+          const truckSync = getTruckSyncUpdate(
+            { id, truckId: input.truckId, driverId: input.driverId ?? null, quantityYd: input.quantityYd },
+            "assigned",
+          );
+          if (truckSync) {
+            await ctx.repositories.truck.updateLiveStatus(input.truckId, ctx.tenantId, truckSync);
+          }
+        }
+
+        // Sync order status (e.g. draft/confirmed → scheduled, or → in_progress if assigned)
+        await syncOrderStatus(input.orderId, ctx.tenantId, ctx.repositories);
+
+        return created;
       } catch (err) {
         handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
       }
+    }),
+
+  createBatch: dispatcherProcedure
+    .input(z.object({ tickets: z.array(ticketCreateSchema).min(1).max(50) }))
+    .mutation(async ({ ctx, input }) => {
+      // Collect unique FK IDs for batch validation
+      const orderIds = new Set<string>();
+      const customerIds = new Set<string>();
+      const plantIds = new Set<string>();
+      const truckIds = new Set<string>();
+      const mixIds = new Set<string>();
+      const driverIds = new Set<string>();
+      const jobIds = new Set<string>();
+
+      for (const t of input.tickets) {
+        orderIds.add(t.orderId);
+        customerIds.add(t.customerId);
+        plantIds.add(t.plantId);
+        truckIds.add(t.truckId);
+        mixIds.add(t.mixId);
+        if (t.driverId) driverIds.add(t.driverId);
+        if (t.jobId) jobIds.add(t.jobId);
+      }
+
+      // Validate all unique FKs
+      for (const oid of orderIds) {
+        const order = await ctx.repositories.order.getById(oid, ctx.tenantId);
+        if (!order) throw new TRPCError({ code: "BAD_REQUEST", message: `Order ${oid} not found.` });
+      }
+      for (const cid of customerIds) {
+        const customer = await ctx.repositories.customer.getById(cid, ctx.tenantId);
+        if (!customer) throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${cid} not found.` });
+      }
+      for (const pid of plantIds) {
+        const plant = await ctx.repositories.plant.getById(pid, ctx.tenantId);
+        if (!plant) throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${pid} not found.` });
+      }
+      for (const tid of truckIds) {
+        const truck = await ctx.repositories.truck.getById(tid, ctx.tenantId);
+        if (!truck) throw new TRPCError({ code: "BAD_REQUEST", message: `Truck ${tid} not found.` });
+      }
+      for (const mid of mixIds) {
+        const mix = await ctx.repositories.mix.getById(mid, ctx.tenantId);
+        if (!mix) throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${mid} not found.` });
+      }
+      for (const did of driverIds) {
+        const driver = await ctx.repositories.worker.getById(did, ctx.tenantId);
+        if (!driver) throw new TRPCError({ code: "BAD_REQUEST", message: `Driver ${did} not found.` });
+      }
+      for (const jid of jobIds) {
+        const job = await ctx.repositories.job.getById(jid, ctx.tenantId);
+        if (!job) throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${jid} not found.` });
+      }
+
+      // Create all tickets
+      const created = [];
+      for (const t of input.tickets) {
+        const id = generateId("tkt");
+        const ticketNumber = generateNumber("TKT");
+        try {
+          const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, t);
+          created.push(ticket);
+        } catch (err) {
+          handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
+        }
+      }
+      return created;
     }),
 
   update: dispatcherProcedure
@@ -138,6 +443,8 @@ export const ticketRouter = router({
       chargeType: z.enum(["none", "partial", "full"]).default("none"),
     }))
     .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         status: "cancelled",
         cancelledAt: new Date(),
@@ -145,7 +452,8 @@ export const ticketRouter = router({
         cancelReason: input.reason,
         cancelChargeType: input.chargeType,
       });
-      if (!updated) throwNotFound("Ticket", input.ticketId);
+      // Sync order status (may complete or cancel order if all tickets are terminal)
+      await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       return updated;
     }),
 
@@ -155,6 +463,8 @@ export const ticketRouter = router({
       reason: z.string().max(2000),
     }))
     .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         status: "void",
         billingStatus: "not_billable",
@@ -162,7 +472,8 @@ export const ticketRouter = router({
         voidedBy: ctx.user?.id ?? null,
         voidReason: input.reason,
       });
-      if (!updated) throwNotFound("Ticket", input.ticketId);
+      // Sync order status (may complete or cancel order if all tickets are terminal)
+      await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       return updated;
     }),
 

@@ -1,0 +1,159 @@
+import type { TicketStatus } from "./entities";
+
+/* ------------------------------------------------------------------ */
+/*  Types                                                              */
+/* ------------------------------------------------------------------ */
+
+export type PlannedLoadStatus =
+  | "planned"
+  | "dispatched"
+  | "in_progress"
+  | "completed"
+  | "cancelled";
+
+export interface PlannedLoad {
+  loadNumber: number;
+  totalLoads: number;
+  quantityYd: number;
+  /** When the truck should arrive at the job site. */
+  plannedArriveTime: Date;
+  /** Derived status based on the matching ticket (if any). */
+  status: PlannedLoadStatus;
+  /** Ticket ID if this load has been dispatched. */
+  ticketId: string | null;
+  /** Ticket number if dispatched. */
+  ticketNumber: string | null;
+  /** Raw ticket status if dispatched. */
+  ticketStatus: TicketStatus | null;
+}
+
+export interface LoadPlanInput {
+  quantityOrdered: number;
+  loadSize: number | null;
+  loadSpacingMin: number | null;
+  requestedTime: Date;
+}
+
+export interface LoadPlanTicketInfo {
+  id: string;
+  ticketNumber: string;
+  loadNumber: number | null;
+  status: TicketStatus;
+}
+
+export interface LoadPlanResult {
+  loads: PlannedLoad[];
+  totalLoads: number;
+  totalQuantity: number;
+  effectiveLoadSize: number;
+  effectiveSpacing: number;
+  dispatchedCount: number;
+  remainingCount: number;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Defaults                                                           */
+/* ------------------------------------------------------------------ */
+
+export const DEFAULT_LOAD_SIZE_YD = 10;
+export const DEFAULT_LOAD_SPACING_MIN = 15;
+
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                            */
+/* ------------------------------------------------------------------ */
+
+const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
+  "completed",
+]);
+
+const CANCELLED_STATUSES: ReadonlySet<string> = new Set([
+  "cancelled", "void", "rejected",
+]);
+
+const DISPATCHED_ONLY_STATUSES: ReadonlySet<string> = new Set([
+  "scheduled", "assigned",
+]);
+
+function deriveLoadStatus(ticketStatus: TicketStatus): PlannedLoadStatus {
+  if (TERMINAL_STATUSES.has(ticketStatus)) return "completed";
+  if (CANCELLED_STATUSES.has(ticketStatus)) return "cancelled";
+  if (DISPATCHED_ONLY_STATUSES.has(ticketStatus)) return "dispatched";
+  return "in_progress";
+}
+
+function addMinutes(date: Date, minutes: number): Date {
+  return new Date(date.getTime() + minutes * 60_000);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Core function                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Compute a load schedule from an order's fields and its existing tickets.
+ *
+ * Pure function — no DB, no side effects. Safe to run on both server and client.
+ */
+export function computeLoadPlan(
+  input: LoadPlanInput,
+  tickets: LoadPlanTicketInfo[],
+): LoadPlanResult {
+  const effectiveLoadSize = Math.max(1, input.loadSize ?? DEFAULT_LOAD_SIZE_YD);
+  const effectiveSpacing = input.loadSpacingMin ?? DEFAULT_LOAD_SPACING_MIN;
+  const totalLoads = Math.ceil(input.quantityOrdered / effectiveLoadSize);
+
+  // Build ticket lookup by loadNumber (first non-cancelled wins)
+  const ticketByLoad = new Map<number, LoadPlanTicketInfo>();
+  for (const t of tickets) {
+    if (t.loadNumber == null) continue;
+    if (ticketByLoad.has(t.loadNumber)) {
+      // Prefer non-cancelled ticket
+      const existing = ticketByLoad.get(t.loadNumber)!;
+      if (CANCELLED_STATUSES.has(existing.status) && !CANCELLED_STATUSES.has(t.status)) {
+        ticketByLoad.set(t.loadNumber, t);
+      }
+    } else {
+      ticketByLoad.set(t.loadNumber, t);
+    }
+  }
+
+  let dispatchedCount = 0;
+  const loads: PlannedLoad[] = [];
+
+  for (let i = 1; i <= totalLoads; i++) {
+    const isLast = i === totalLoads;
+    const quantityYd = isLast
+      ? input.quantityOrdered - effectiveLoadSize * (totalLoads - 1)
+      : effectiveLoadSize;
+
+    const plannedArriveTime = addMinutes(input.requestedTime, (i - 1) * effectiveSpacing);
+
+    const matchedTicket = ticketByLoad.get(i) ?? null;
+    const status: PlannedLoadStatus = matchedTicket
+      ? deriveLoadStatus(matchedTicket.status)
+      : "planned";
+
+    if (status !== "planned") dispatchedCount++;
+
+    loads.push({
+      loadNumber: i,
+      totalLoads,
+      quantityYd,
+      plannedArriveTime,
+      status,
+      ticketId: matchedTicket?.id ?? null,
+      ticketNumber: matchedTicket?.ticketNumber ?? null,
+      ticketStatus: matchedTicket?.status ?? null,
+    });
+  }
+
+  return {
+    loads,
+    totalLoads,
+    totalQuantity: input.quantityOrdered,
+    effectiveLoadSize,
+    effectiveSpacing,
+    dispatchedCount,
+    remainingCount: totalLoads - dispatchedCount,
+  };
+}
