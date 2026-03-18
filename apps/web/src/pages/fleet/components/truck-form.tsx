@@ -62,7 +62,7 @@ type TruckFormValues = Omit<
   TruckCreateInput,
   "registrationExpiry" | "dotInspectionExpiry" | "insuranceExpiry" | "lastPreventiveMaintenanceDate"
 > & {
-  driverId?: string | null;
+  defaultDriverId?: string | null;
   registrationExpiry?: string;
   dotInspectionExpiry?: string;
   insuranceExpiry?: string;
@@ -106,7 +106,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
       transmissionType: truck?.transmissionType ?? undefined,
       fuelType: truck?.fuelType ?? undefined,
       homePlantId: truck?.homePlantId ?? plants[0]?.id ?? "",
-      driverId: truck?.driverId ?? null,
+      defaultDriverId: truck?.defaultDriverId ?? null,
       assignmentType: truck?.assignmentType ?? "dedicated",
       currentPlantId: truck?.currentPlantId ?? undefined,
       ownershipType: truck?.ownershipType ?? "owned",
@@ -327,9 +327,9 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
             {errors.homePlantId && <p className="text-sm text-destructive">{errors.homePlantId.message}</p>}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="truck-driver">Driver</Label>
+            <Label htmlFor="truck-driver">Default Driver</Label>
             <Controller
-              name="driverId"
+              name="defaultDriverId"
               control={control}
               render={({ field }) => (
                 <Select value={field.value ?? "__none"} onValueChange={(v) => field.onChange(v === "__none" ? null : v)}>

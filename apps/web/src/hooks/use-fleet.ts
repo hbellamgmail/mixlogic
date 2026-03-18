@@ -55,6 +55,7 @@ function mapTruckToViewModel(
 ): FleetConfigViewModel {
   const homePlant = plantLookup.get(truck.homePlantId);
   const currentPlant = truck.currentPlantId ? plantLookup.get(truck.currentPlantId) : null;
+  const defaultDriver = truck.defaultDriverId ? workerLookup.get(truck.defaultDriverId) : null;
   const driver = truck.driverId ? workerLookup.get(truck.driverId) : null;
   const pm = computePmStatus(truck.odometer, truck.nextPreventiveMaintenanceMiles);
 
@@ -80,6 +81,8 @@ function mapTruckToViewModel(
     currentPlantName: currentPlant?.name ?? null,
     assignmentType: truck.assignmentType,
     ownershipType: truck.ownershipType,
+    defaultDriverId: truck.defaultDriverId,
+    defaultDriverName: defaultDriver ? `${defaultDriver.firstName} ${defaultDriver.lastName}` : null,
     driverId: truck.driverId,
     driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
     vin: truck.vin,

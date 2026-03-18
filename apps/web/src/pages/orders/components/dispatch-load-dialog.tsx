@@ -1,4 +1,4 @@
-import type { OrderDetailViewModel, PlannedLoad, Truck, Worker, TicketCreateInput } from "@dcop/types";
+import type { OrderDetailViewModel, PlannedLoad, Truck, TicketCreateInput } from "@dcop/types";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,6 @@ interface DispatchLoadDialogProps {
   load: PlannedLoad;
   defaultPlantId: string | null;
   plants: { id: string; name: string }[];
-  workers: Worker[];
   timezone?: string | null;
   onSubmit: (input: TicketCreateInput) => Promise<void>;
 }
@@ -30,7 +29,6 @@ export function DispatchLoadDialog({
   load,
   defaultPlantId,
   plants,
-  workers,
   timezone,
   onSubmit,
 }: DispatchLoadDialogProps) {
@@ -57,11 +55,17 @@ export function DispatchLoadDialog({
     setTruckId("");
   }, [plantId]);
 
-  // Derive driver from selected truck
-  const selectedTruck = availableTrucks.find((t) => t.id === truckId);
-  const autoDriver = selectedTruck?.driverId
-    ? workers.find((w) => w.id === selectedTruck.driverId)
-    : null;
+  // Resolve driver for the selected truck via the resolution chain
+  // (schedule override → default driver → null)
+  const ticketDate = load.plannedArriveTime instanceof Date
+    ? load.plannedArriveTime.toISOString().split("T")[0]
+    : new Date(load.plannedArriveTime).toISOString().split("T")[0];
+
+  const resolvedDriverQuery = trpc.truck.resolveDriver.useQuery(
+    { truckId, date: ticketDate },
+    { enabled: !!truckId },
+  );
+  const resolvedDriver = resolvedDriverQuery.data ?? null;
 
   async function handleSubmit() {
     if (!plantId || !truckId) return;
@@ -74,7 +78,7 @@ export function DispatchLoadDialog({
         mixId: order.mixId,
         plantId,
         truckId,
-        driverId: selectedTruck?.driverId ?? undefined,
+        driverId: resolvedDriver?.id ?? undefined,
         loadNumber: load.loadNumber,
         totalLoads: load.totalLoads,
         quantityYd: load.quantityYd,
@@ -165,18 +169,20 @@ export function DispatchLoadDialog({
             )}
           </div>
 
-          {/* Driver — auto-filled from truck, read-only */}
+          {/* Driver — auto-resolved from schedule or default driver */}
           <div className="space-y-1.5">
             <label className="text-sm font-medium">Driver</label>
             <div className="rounded-md border bg-muted/50 px-3 py-2 text-sm">
-              {autoDriver
-                ? `${autoDriver.firstName} ${autoDriver.lastName}`
-                : truckId
-                  ? "No driver assigned to this truck"
-                  : "\u2014"}
+              {resolvedDriverQuery.isLoading && truckId
+                ? "Resolving driver..."
+                : resolvedDriver
+                  ? `${resolvedDriver.firstName} ${resolvedDriver.lastName}`
+                  : truckId
+                    ? "No driver assigned"
+                    : "\u2014"}
             </div>
             <p className="text-xs text-muted-foreground">
-              Auto-filled from truck assignment.
+              Auto-resolved from daily schedule or default truck driver.
             </p>
           </div>
         </div>

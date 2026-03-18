@@ -216,6 +216,7 @@ export const trucks = pgTable(
 
     // E. Assignment (config)
     homePlantId: text("home_plant_id").notNull(),
+    defaultDriverId: text("default_driver_id"),
     assignmentType: text("assignment_type").notNull().default("dedicated"),
     currentPlantId: text("current_plant_id"),
     ownershipType: text("ownership_type").notNull().default("owned"),

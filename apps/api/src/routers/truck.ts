@@ -6,6 +6,7 @@ import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
+import { resolveDriverForTruck } from "../lib/resolve-driver";
 
 export const truckRouter = router({
   list: authedProcedure.query(({ ctx }) =>
@@ -30,6 +31,20 @@ export const truckRouter = router({
       return allTrucks.filter(
         (t) => t.homePlantId === input.plantId && availableStatuses.has(t.status),
       );
+    }),
+
+  resolveDriver: authedProcedure
+    .input(z.object({
+      truckId: z.string(),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }))
+    .query(async ({ ctx, input }) => {
+      const driverId = await resolveDriverForTruck(
+        input.truckId, input.date, ctx.tenantId, ctx.repositories,
+      );
+      if (!driverId) return null;
+      const worker = await ctx.repositories.worker.getById(driverId, ctx.tenantId);
+      return worker ?? null;
     }),
 
   getById: authedProcedure

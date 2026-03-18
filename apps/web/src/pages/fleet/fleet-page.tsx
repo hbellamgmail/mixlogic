@@ -91,7 +91,7 @@ export function FleetPage() {
           t.truckNumber.toLowerCase().includes(q) ||
           t.name.toLowerCase().includes(q) ||
           (t.vin && t.vin.toLowerCase().includes(q)) ||
-          (t.driverName && t.driverName.toLowerCase().includes(q)),
+          (t.defaultDriverName && t.defaultDriverName.toLowerCase().includes(q)),
       );
     }
     return result;
@@ -264,7 +264,7 @@ export function FleetPage() {
                     </TableCell>
                     <TableCell className="text-muted-foreground">{truck.homePlantName}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {truck.driverName ?? <span className="text-muted-foreground/50">Unassigned</span>}
+                      {truck.defaultDriverName ?? <span className="text-muted-foreground/50">Unassigned</span>}
                     </TableCell>
                     <TableCell>{renderComplianceBadge(truck.dotComplianceStatus)}</TableCell>
                     <TableCell>{renderComplianceBadge(truck.registrationComplianceStatus)}</TableCell>

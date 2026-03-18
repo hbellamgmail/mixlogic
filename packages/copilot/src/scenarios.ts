@@ -214,6 +214,7 @@ function createBaseTruck(tenantId: string, now: Date): Truck {
     transmissionType: "automatic",
     fuelType: "diesel",
     homePlantId: "plant-north",
+    defaultDriverId: null,
     assignmentType: "dedicated",
     currentPlantId: null,
     ownershipType: "owned",

@@ -92,6 +92,7 @@ export function createFleetConfigRepository(clients: DatabaseClients): FleetConf
           registrationExpiry: data.registrationExpiry ?? null,
           // Assignment
           homePlantId: data.homePlantId,
+          defaultDriverId: data.defaultDriverId ?? null,
           assignmentType: data.assignmentType ?? "dedicated",
           currentPlantId: data.currentPlantId ?? null,
           ownershipType: data.ownershipType ?? "owned",

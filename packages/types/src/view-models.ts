@@ -267,7 +267,9 @@ export interface FleetConfigViewModel {
   assignmentType: TruckAssignmentType;
   ownershipType: TruckOwnershipType;
 
-  // Driver (current assignment — managed by dispatcher)
+  // Driver
+  defaultDriverId: string | null;
+  defaultDriverName: string | null;
   driverId: string | null;
   driverName: string | null;
 
