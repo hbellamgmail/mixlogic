@@ -25,6 +25,9 @@ export interface PlannedLoad {
   ticketNumber: string | null;
   /** Raw ticket status if dispatched. */
   ticketStatus: TicketStatus | null;
+  /** If this load had a cancelled/voided ticket, reference it for display. */
+  cancelledTicketId: string | null;
+  cancelledTicketNumber: string | null;
 }
 
 export interface LoadPlanInput {
@@ -102,18 +105,17 @@ export function computeLoadPlan(
   const effectiveSpacing = input.loadSpacingMin ?? DEFAULT_LOAD_SPACING_MIN;
   const totalLoads = Math.ceil(input.quantityOrdered / effectiveLoadSize);
 
-  // Build ticket lookup by loadNumber (first non-cancelled wins)
-  const ticketByLoad = new Map<number, LoadPlanTicketInfo>();
+  // Build two maps: active tickets and cancelled tickets by loadNumber.
+  // Cancelled/voided loads become re-dispatchable ("planned") with history.
+  const activeByLoad = new Map<number, LoadPlanTicketInfo>();
+  const cancelledByLoad = new Map<number, LoadPlanTicketInfo>();
+
   for (const t of tickets) {
     if (t.loadNumber == null) continue;
-    if (ticketByLoad.has(t.loadNumber)) {
-      // Prefer non-cancelled ticket
-      const existing = ticketByLoad.get(t.loadNumber)!;
-      if (CANCELLED_STATUSES.has(existing.status) && !CANCELLED_STATUSES.has(t.status)) {
-        ticketByLoad.set(t.loadNumber, t);
-      }
+    if (CANCELLED_STATUSES.has(t.status)) {
+      cancelledByLoad.set(t.loadNumber, t);
     } else {
-      ticketByLoad.set(t.loadNumber, t);
+      activeByLoad.set(t.loadNumber, t);
     }
   }
 
@@ -128,9 +130,11 @@ export function computeLoadPlan(
 
     const plannedArriveTime = addMinutes(input.requestedTime, (i - 1) * effectiveSpacing);
 
-    const matchedTicket = ticketByLoad.get(i) ?? null;
-    const status: PlannedLoadStatus = matchedTicket
-      ? deriveLoadStatus(matchedTicket.status)
+    const activeTicket = activeByLoad.get(i) ?? null;
+    const cancelledTicket = !activeTicket ? (cancelledByLoad.get(i) ?? null) : null;
+
+    const status: PlannedLoadStatus = activeTicket
+      ? deriveLoadStatus(activeTicket.status)
       : "planned";
 
     if (status !== "planned") dispatchedCount++;
@@ -141,9 +145,11 @@ export function computeLoadPlan(
       quantityYd,
       plannedArriveTime,
       status,
-      ticketId: matchedTicket?.id ?? null,
-      ticketNumber: matchedTicket?.ticketNumber ?? null,
-      ticketStatus: matchedTicket?.status ?? null,
+      ticketId: activeTicket?.id ?? null,
+      ticketNumber: activeTicket?.ticketNumber ?? null,
+      ticketStatus: activeTicket?.status ?? null,
+      cancelledTicketId: cancelledTicket?.id ?? null,
+      cancelledTicketNumber: cancelledTicket?.ticketNumber ?? null,
     });
   }
 

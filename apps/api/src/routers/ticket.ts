@@ -4,6 +4,7 @@ import {
   ticketExtraCreateSchema,
   ticketAdditiveCreateSchema,
   ticketStatusSchema,
+  checkDispatchDate,
 } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -18,6 +19,7 @@ import {
   determineInitialStatus,
   TICKET_TRANSITIONS,
 } from "../lib/ticket-state-machine";
+import { resolveDriverForTruck } from "../lib/resolve-driver";
 
 /** Terminal ticket statuses — a ticket in one of these states won't change further. */
 const TERMINAL_TICKET_STATUSES = new Set(["completed", "cancelled", "void"]);
@@ -79,6 +81,26 @@ async function syncOrderStatus(
   if (newStatus) {
     await repos.order.update(orderId, tenantId, { status: newStatus });
   }
+}
+
+/**
+ * Recalculate order.quantityDelivered from completed tickets, excluding a
+ * ticket that is being voided/cancelled. Called when voiding or cancelling a
+ * previously-completed ticket.
+ */
+async function recalcDelivered(
+  orderId: string,
+  tenantId: string,
+  excludeTicketId: string,
+  repos: { order: { update: Function }; ticket: { listByOrder: Function } },
+) {
+  const orderTickets = await repos.ticket.listByOrder(orderId, tenantId);
+  const total = orderTickets.reduce((sum: number, t: { id: string; status: string; quantityDischarged: number | null; quantityYd: number }) => {
+    if (t.id === excludeTicketId) return sum;
+    if (t.status === "completed") return sum + (t.quantityDischarged ?? t.quantityYd);
+    return sum;
+  }, 0);
+  await repos.order.update(orderId, tenantId, { quantityDelivered: total });
 }
 
 /**
@@ -212,6 +234,12 @@ export const ticketRouter = router({
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
       if (!order) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Order ${input.orderId} not found.` });
+      }
+
+      // Block dispatch for past-dated orders
+      const dateCheck = checkDispatchDate(order.deliveryDate);
+      if (dateCheck.result === "block") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: dateCheck.message });
       }
 
       // Resolve default plant via chain: order → job → customer → first plant
@@ -359,6 +387,14 @@ export const ticketRouter = router({
         });
       }
 
+      // If transitioning a completed ticket to cancelled/void, recalculate quantityDelivered
+      if (
+        ticket!.status === "completed" &&
+        (input.toStatus === "cancelled" || input.toStatus === "void")
+      ) {
+        await recalcDelivered(ticket!.orderId, ctx.tenantId, ticket!.id, ctx.repositories);
+      }
+
       // Sync order status based on all ticket states
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
 
@@ -373,6 +409,13 @@ export const ticketRouter = router({
       if (!order) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Order ${input.orderId} not found.` });
       }
+
+      // Block dispatch for past-dated orders
+      const dateCheck = checkDispatchDate(order.deliveryDate);
+      if (dateCheck.result === "block") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: dateCheck.message });
+      }
+
       // Validate customerId FK
       const customer = await ctx.repositories.customer.getById(input.customerId, ctx.tenantId);
       if (!customer) {
@@ -420,10 +463,13 @@ export const ticketRouter = router({
       }
 
       // Auto-determine initial status: assigned if truck+driver set, scheduled otherwise
-      // Auto-fill driver from truck when truckId provided but driverId not
+      // Resolve driver via chain: explicit input → schedule override → truck default driver
       let effectiveDriverId = input.driverId ?? null;
-      if (input.truckId && !effectiveDriverId && truck?.driverId) {
-        effectiveDriverId = truck.driverId;
+      if (input.truckId && !effectiveDriverId) {
+        const ticketDate = new Date(input.scheduledTime).toISOString().split("T")[0];
+        effectiveDriverId = await resolveDriverForTruck(
+          input.truckId, ticketDate, ctx.tenantId, ctx.repositories,
+        );
       }
       const initialStatus = determineInitialStatus(input.truckId, effectiveDriverId);
 
@@ -583,6 +629,10 @@ export const ticketRouter = router({
         cancelReason: input.reason,
         cancelChargeType: input.chargeType,
       });
+      // If cancelling a completed ticket, recalculate order's quantityDelivered
+      if (ticket!.status === "completed") {
+        await recalcDelivered(ticket!.orderId, ctx.tenantId, ticket!.id, ctx.repositories);
+      }
       // Sync order status (may complete or cancel order if all tickets are terminal)
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       return updated;
@@ -603,6 +653,10 @@ export const ticketRouter = router({
         voidedBy: ctx.user?.id ?? null,
         voidReason: input.reason,
       });
+      // If voiding a completed ticket, recalculate order's quantityDelivered
+      if (ticket!.status === "completed") {
+        await recalcDelivered(ticket!.orderId, ctx.tenantId, ticket!.id, ctx.repositories);
+      }
       // Sync order status (may complete or cancel order if all tickets are terminal)
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       return updated;

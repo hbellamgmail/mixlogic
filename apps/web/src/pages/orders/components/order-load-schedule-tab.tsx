@@ -34,6 +34,10 @@ export function OrderLoadScheduleTab({
 
   const isTerminal = order.status === "cancelled" || order.status === "completed" || order.status === "invoiced";
 
+  // Block dispatch for past-dated orders
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const isPastDeliveryDate = order.deliveryDate < todayStr;
+
   // Tickets that have no loadNumber (created outside the load schedule)
   const unmatchedTickets = tickets.filter(
     (t) => t.loadNumber == null || t.loadNumber < 1 || t.loadNumber > loadPlan.totalLoads,
@@ -64,9 +68,12 @@ export function OrderLoadScheduleTab({
             {loadPlan.effectiveSpacing} min spacing
           </p>
           {!isTerminal && loadPlan.remainingCount > 0 && (
-            <Button size="sm" onClick={onQueueAll}>
+            <Button size="sm" onClick={onQueueAll} disabled={isPastDeliveryDate}>
               Queue All ({loadPlan.remainingCount})
             </Button>
+          )}
+          {isPastDeliveryDate && !isTerminal && (
+            <span className="text-xs text-muted-foreground">Dispatch disabled — past delivery date</span>
           )}
         </div>
       </Card>
@@ -113,6 +120,10 @@ export function OrderLoadScheduleTab({
                       <Link to={`/tickets/${matchedTicket.id}`} className="font-medium hover:underline">
                         {matchedTicket.ticketNumber}
                       </Link>
+                    ) : load.cancelledTicketId ? (
+                      <span className="text-xs text-muted-foreground line-through">
+                        #{load.cancelledTicketNumber}
+                      </span>
                     ) : (
                       <span className="text-muted-foreground">{"\u2014"}</span>
                     )}
@@ -124,7 +135,7 @@ export function OrderLoadScheduleTab({
                     {matchedTicket?.driverName ?? "\u2014"}
                   </TableCell>
                   <TableCell>
-                    {load.status === "planned" && !isTerminal ? (
+                    {load.status === "planned" && !isTerminal && !isPastDeliveryDate ? (
                       <Button variant="outline" size="sm" onClick={() => onDispatchLoad(load)}>
                         Dispatch
                       </Button>
