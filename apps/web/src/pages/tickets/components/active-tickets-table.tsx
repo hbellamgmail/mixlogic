@@ -1,6 +1,6 @@
 import type { TicketListViewModel, TicketStatusPhase } from "@dcop/types";
 import { Link } from "react-router-dom";
-import { MoreHorizontal, Pencil, XCircle, Ban, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, XCircle, Ban } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,7 +48,6 @@ interface ActiveTicketsTableProps {
   onEdit: (ticket: TicketListViewModel) => void;
   onCancel: (ticket: TicketListViewModel) => void;
   onVoid: (ticket: TicketListViewModel) => void;
-  onDelete: (ticket: TicketListViewModel) => void;
 }
 
 export function ActiveTicketsTable({
@@ -56,7 +55,6 @@ export function ActiveTicketsTable({
   onEdit,
   onCancel,
   onVoid,
-  onDelete,
 }: ActiveTicketsTableProps) {
   // Group by phase
   const grouped = new Map<TicketStatusPhase, TicketListViewModel[]>();
@@ -162,13 +160,6 @@ export function ActiveTicketsTable({
                                 Void
                               </DropdownMenuItem>
                             )}
-                            <DropdownMenuItem
-                              onClick={() => onDelete(ticket)}
-                              className="text-destructive focus:text-destructive"
-                            >
-                              <Trash2 className="mr-2 h-4 w-4" />
-                              Delete
-                            </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>

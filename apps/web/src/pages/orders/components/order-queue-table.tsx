@@ -1,6 +1,6 @@
 import type { OrderListViewModel } from "@dcop/types";
 import { Link } from "react-router-dom";
-import { MoreHorizontal, Pencil, Pause, Play, XCircle, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Pause, Play, XCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -55,7 +54,6 @@ interface OrderQueueTableProps {
   onCancel: (order: OrderListViewModel) => void;
   onHold: (order: OrderListViewModel) => void;
   onResume: (order: OrderListViewModel) => void;
-  onDelete: (order: OrderListViewModel) => void;
 }
 
 export function OrderQueueTable({
@@ -64,7 +62,6 @@ export function OrderQueueTable({
   onCancel,
   onHold,
   onResume,
-  onDelete,
 }: OrderQueueTableProps) {
   const { tenantSettings } = useTenantSettings();
   const tz = tenantSettings?.timezone ?? null;
@@ -179,14 +176,6 @@ export function OrderQueueTable({
                                 Cancel
                               </DropdownMenuItem>
                             )}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            className="text-destructive focus:text-destructive"
-                            onClick={() => onDelete(o)}
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>

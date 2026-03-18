@@ -68,15 +68,12 @@ export function OrdersPage() {
     cancelOrder,
     holdOrder,
     resumeOrder,
-    deleteOrder,
   } = useQueueOrders(dateRange.startDate, dateRange.endDate);
 
   const [addOpen, setAddOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<OrderListViewModel | null>(null);
-  const [deletingOrder, setDeletingOrder] = useState<OrderListViewModel | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState<OrderListViewModel | null>(null);
   const [holdingOrder, setHoldingOrder] = useState<OrderListViewModel | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [filters, setFilters] = useState<FilterState>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
@@ -230,20 +227,6 @@ export function OrdersPage() {
     }
   }
 
-  async function handleConfirmDelete() {
-    if (!deletingOrder) return;
-    setIsDeleting(true);
-    try {
-      await deleteOrder(deletingOrder.id);
-      setDeletingOrder(null);
-      toast.success("Order deleted.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete order.");
-    } finally {
-      setIsDeleting(false);
-    }
-  }
-
   if (isLoading) {
     return (
       <AppShell>
@@ -345,7 +328,6 @@ export function OrdersPage() {
                   onCancel={setCancellingOrder}
                   onHold={setHoldingOrder}
                   onResume={handleResume}
-                  onDelete={setDeletingOrder}
                 />
               )}
             </div>
@@ -460,23 +442,6 @@ export function OrdersPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete confirmation dialog */}
-      <Dialog open={!!deletingOrder} onOpenChange={(open) => { if (!open) setDeletingOrder(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete Order</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete order <strong>{deletingOrder?.orderNumber}</strong>? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeletingOrder(null)} disabled={isDeleting}>Cancel</Button>
-            <Button variant="destructive" onClick={handleConfirmDelete} disabled={isDeleting}>
-              {isDeleting ? "Deleting..." : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </AppShell>
   );
 }

@@ -50,7 +50,6 @@ export function TicketsPage() {
     error,
     cancelTicket,
     voidTicket,
-    deleteTicket,
   } = useTickets();
 
   const [filters, setFilters] = useState<FilterState>({});
@@ -63,10 +62,6 @@ export function TicketsPage() {
   // Void dialog state
   const [voidingTicket, setVoidingTicket] = useState<TicketListViewModel | null>(null);
   const [voidReason, setVoidReason] = useState("");
-
-  // Delete dialog state
-  const [deletingTicket, setDeletingTicket] = useState<TicketListViewModel | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // Edit — navigate to detail page
   const [editingTicket, setEditingTicket] = useState<TicketListViewModel | null>(null);
@@ -210,20 +205,6 @@ export function TicketsPage() {
     }
   }
 
-  async function handleConfirmDelete() {
-    if (!deletingTicket) return;
-    setIsDeleting(true);
-    try {
-      await deleteTicket(deletingTicket.id);
-      setDeletingTicket(null);
-      toast.success("Ticket deleted.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete ticket.");
-    } finally {
-      setIsDeleting(false);
-    }
-  }
-
   if (isLoading) {
     return (
       <AppShell>
@@ -307,7 +288,6 @@ export function TicketsPage() {
                   onEdit={setEditingTicket}
                   onCancel={setCancellingTicket}
                   onVoid={setVoidingTicket}
-                  onDelete={setDeletingTicket}
                 />
               )}
             </div>
@@ -403,32 +383,6 @@ export function TicketsPage() {
             </Button>
             <Button variant="destructive" onClick={handleConfirmVoid}>
               Void Ticket
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete dialog */}
-      <Dialog
-        open={!!deletingTicket}
-        onOpenChange={(open) => {
-          if (!open) setDeletingTicket(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete Ticket</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete ticket{" "}
-              <strong>{deletingTicket?.ticketNumber}</strong>? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeletingTicket(null)} disabled={isDeleting}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleConfirmDelete} disabled={isDeleting}>
-              {isDeleting ? "Deleting..." : "Delete"}
             </Button>
           </DialogFooter>
         </DialogContent>
