@@ -1,9 +1,11 @@
 import type { FleetSidebarSummaryViewModel, FleetSidebarTruckViewModel } from "@dcop/types";
 import { useDraggable } from "@dnd-kit/core";
-import { Truck } from "lucide-react";
+import { Truck, UserPlus } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+import type { DriverOption } from "./driver-picker-popover";
+import { DriverPickerPopover } from "./driver-picker-popover";
 import { FleetSummaryBar } from "./fleet-summary-bar";
 
 const toneDot: Record<string, string> = {
@@ -41,7 +43,15 @@ function groupTrucks(trucks: FleetSidebarTruckViewModel[]): FleetGroup[] {
 
 const DRAGGABLE_STAGES = new Set(["idle", "at_plant"]);
 
-function TruckRow({ truck }: { truck: FleetSidebarTruckViewModel }) {
+function TruckRow({
+  truck,
+  availableDrivers,
+  onAssignDriver,
+}: {
+  truck: FleetSidebarTruckViewModel;
+  availableDrivers: DriverOption[];
+  onAssignDriver: (truckId: string, driverId: string | null) => void;
+}) {
   const isDraggable = DRAGGABLE_STAGES.has(truck.stage);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: truck.id,
@@ -54,20 +64,64 @@ function TruckRow({ truck }: { truck: FleetSidebarTruckViewModel }) {
       ref={setNodeRef}
       {...(isDraggable ? { ...attributes, ...listeners } : {})}
       className={cn(
-        "flex items-center gap-2 rounded px-2 py-1 transition-colors hover:bg-muted/50",
+        "flex items-center gap-1.5 rounded px-2 py-1 transition-colors hover:bg-muted/50",
         isDraggable && "cursor-grab active:cursor-grabbing",
         isDragging && "opacity-40",
       )}
     >
+      {/* Status dot */}
       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", toneDot[truck.tone])} />
-      <span className="text-xs font-medium text-foreground">{truck.name}</span>
+
+      {/* Truck number */}
+      <span className="shrink-0 text-xs font-medium text-foreground">{truck.name}</span>
+
+      {/* Driver name or "No driver" picker */}
+      {truck.driverName ? (
+        <DriverPickerPopover
+          truckId={truck.id}
+          currentDriverId={truck.driverId}
+          drivers={availableDrivers}
+          onSelect={onAssignDriver}
+        >
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="min-w-0 truncate text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            title={truck.driverName}
+          >
+            {truck.driverName}
+          </button>
+        </DriverPickerPopover>
+      ) : (
+        <DriverPickerPopover
+          truckId={truck.id}
+          currentDriverId={null}
+          drivers={availableDrivers}
+          onSelect={onAssignDriver}
+        >
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-dashed border-warning/40 px-1 py-0.5 text-[10px] text-warning transition-colors hover:border-warning hover:text-warning"
+          >
+            <UserPlus className="h-2.5 w-2.5" />
+            No driver
+          </button>
+        </DriverPickerPopover>
+      )}
+
+      {/* DOT warning */}
       {truck.dotWarning && (
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" title="Approaching DOT hours limit" />
       )}
+
+      {/* Assigned job code */}
       {truck.assignedJobCode && (
         <span className="text-[11px] text-muted-foreground">{truck.assignedJobCode}</span>
       )}
-      <span className="ml-auto text-[11px] text-muted-foreground">{truck.metricLabel}</span>
+
+      {/* Metric label (pushed to the right) */}
+      <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{truck.metricLabel}</span>
     </div>
   );
 }
@@ -78,7 +132,7 @@ export function TruckDragOverlay({ truck }: { truck: FleetSidebarTruckViewModel 
     <div className="flex items-center gap-2 rounded border bg-card px-3 py-1.5 shadow-lg">
       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", toneDot[truck.tone])} />
       <span className="text-xs font-medium text-foreground">{truck.name}</span>
-      <span className="text-[11px] text-muted-foreground">{truck.driverInitial}</span>
+      <span className="text-[11px] text-muted-foreground">{truck.driverName ?? truck.driverInitial}</span>
     </div>
   );
 }
@@ -86,9 +140,11 @@ export function TruckDragOverlay({ truck }: { truck: FleetSidebarTruckViewModel 
 interface FleetSidebarProps {
   trucks: FleetSidebarTruckViewModel[];
   summary?: FleetSidebarSummaryViewModel;
+  availableDrivers: DriverOption[];
+  onAssignDriver: (truckId: string, driverId: string | null) => void;
 }
 
-export function FleetSidebar({ trucks, summary }: FleetSidebarProps) {
+export function FleetSidebar({ trucks, summary, availableDrivers, onAssignDriver }: FleetSidebarProps) {
   const groups = groupTrucks(trucks);
 
   return (
@@ -113,7 +169,12 @@ export function FleetSidebar({ trucks, summary }: FleetSidebarProps) {
               {group.label} ({group.trucks.length})
             </p>
             {group.trucks.map((truck) => (
-              <TruckRow key={truck.id} truck={truck} />
+              <TruckRow
+                key={truck.id}
+                truck={truck}
+                availableDrivers={availableDrivers}
+                onAssignDriver={onAssignDriver}
+              />
             ))}
           </div>
         ))}

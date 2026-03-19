@@ -439,24 +439,24 @@ export const mockDispatchJobs: DispatchJobViewModel[] = [
 
 export const mockFleetSidebar: FleetSidebarTruckViewModel[] = [
   // Available / Idle
-  { id: "truck-440", name: "T-440", driverInitial: "J.L.", stage: "idle", tone: "warning", assignedJobCode: null, metricLabel: "Idle 22m" },
-  { id: "truck-612", name: "T-612", driverInitial: "S.K.", stage: "idle", tone: "warning", assignedJobCode: null, metricLabel: "Idle 8m" },
+  { id: "truck-440", name: "T-440", driverInitial: "J.L.", driverName: "JL Lopez", driverId: "drv-1", stage: "idle", tone: "warning", assignedJobCode: null, metricLabel: "Idle 22m" },
+  { id: "truck-612", name: "T-612", driverInitial: "S.K.", driverName: null, driverId: null, stage: "idle", tone: "warning", assignedJobCode: null, metricLabel: "Idle 8m" },
   // En route
-  { id: "truck-214", name: "T-214", driverInitial: "M.O.", stage: "in_transit", tone: "info", assignedJobCode: "J-2041", metricLabel: "ETA 10:03", dotWarning: true },
-  { id: "truck-275", name: "T-275", driverInitial: "A.R.", stage: "in_transit", tone: "info", assignedJobCode: "J-1987", metricLabel: "ETA 10:18" },
+  { id: "truck-214", name: "T-214", driverInitial: "M.O.", driverName: "MO Ortiz", driverId: "drv-3", stage: "in_transit", tone: "info", assignedJobCode: "J-2041", metricLabel: "ETA 10:03", dotWarning: true },
+  { id: "truck-275", name: "T-275", driverInitial: "A.R.", driverName: "AR Reyes", driverId: "drv-4", stage: "in_transit", tone: "info", assignedJobCode: "J-1987", metricLabel: "ETA 10:18" },
   // Loading
-  { id: "truck-118", name: "T-118", driverInitial: "K.P.", stage: "loading", tone: "success", assignedJobCode: "J-2041", metricLabel: "Drum 0m" },
+  { id: "truck-118", name: "T-118", driverInitial: "K.P.", driverName: "KP Patel", driverId: "drv-5", stage: "loading", tone: "success", assignedJobCode: "J-2041", metricLabel: "Drum 0m" },
   // At plant
-  { id: "truck-129", name: "T-129", driverInitial: "P.V.", stage: "at_plant", tone: "neutral", assignedJobCode: "J-2058", metricLabel: "Queue 3" },
-  { id: "truck-501", name: "T-501", driverInitial: "D.H.", stage: "at_plant", tone: "neutral", assignedJobCode: "J-2058", metricLabel: "Held" },
-  { id: "truck-312", name: "T-312", driverInitial: "L.M.", stage: "at_plant", tone: "neutral", assignedJobCode: "J-1987", metricLabel: "Queued" },
+  { id: "truck-129", name: "T-129", driverInitial: "P.V.", driverName: "PV Vasquez", driverId: "drv-6", stage: "at_plant", tone: "neutral", assignedJobCode: "J-2058", metricLabel: "Queue 3" },
+  { id: "truck-501", name: "T-501", driverInitial: "D.H.", driverName: null, driverId: null, stage: "at_plant", tone: "neutral", assignedJobCode: "J-2058", metricLabel: "Held" },
+  { id: "truck-312", name: "T-312", driverInitial: "L.M.", driverName: "LM Martinez", driverId: "drv-8", stage: "at_plant", tone: "neutral", assignedJobCode: "J-1987", metricLabel: "Queued" },
   // At site
-  { id: "truck-307", name: "T-307", driverInitial: "R.M.", stage: "at_site", tone: "success", assignedJobCode: "J-1987", metricLabel: "On site 12m", dotWarning: true },
+  { id: "truck-307", name: "T-307", driverInitial: "R.M.", driverName: "RM Murray", driverId: "drv-9", stage: "at_site", tone: "success", assignedJobCode: "J-1987", metricLabel: "On site 12m", dotWarning: true },
   // Returning
-  { id: "truck-188", name: "T-188", driverInitial: "C.T.", stage: "returning", tone: "neutral", assignedJobCode: "J-2015", metricLabel: "Return 10:40" },
-  { id: "truck-611", name: "T-611", driverInitial: "W.B.", stage: "returning", tone: "neutral", assignedJobCode: "J-1964", metricLabel: "Return 10:52" },
+  { id: "truck-188", name: "T-188", driverInitial: "C.T.", driverName: "CT Taylor", driverId: "drv-10", stage: "returning", tone: "neutral", assignedJobCode: "J-2015", metricLabel: "Return 10:40" },
+  { id: "truck-611", name: "T-611", driverInitial: "W.B.", driverName: "WB Brown", driverId: "drv-11", stage: "returning", tone: "neutral", assignedJobCode: "J-1964", metricLabel: "Return 10:52" },
   // Down
-  { id: "truck-099", name: "T-099", driverInitial: "N.F.", stage: "down", tone: "danger", assignedJobCode: null, metricLabel: "Mech issue" },
+  { id: "truck-099", name: "T-099", driverInitial: "N.F.", driverName: "NF Fisher", driverId: "drv-12", stage: "down", tone: "danger", assignedJobCode: null, metricLabel: "Mech issue" },
 ];
 
 /* ------------------------------------------------------------------ */

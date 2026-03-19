@@ -38,6 +38,8 @@ export function DispatchPage() {
     plants,
     isLoading,
     dispatchLoad,
+    availableDrivers,
+    assignDriver,
   } = useDispatchJobs();
 
   // Plant filter
@@ -210,7 +212,12 @@ export function DispatchPage() {
 
           {/* Fleet sidebar */}
           <div className="hidden w-56 shrink-0 lg:block xl:w-64">
-            <FleetSidebar trucks={filteredFleet} summary={fleetSidebarSummary} />
+            <FleetSidebar
+              trucks={filteredFleet}
+              summary={fleetSidebarSummary}
+              availableDrivers={availableDrivers}
+              onAssignDriver={assignDriver}
+            />
           </div>
         </div>
         )}

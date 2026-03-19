@@ -4,11 +4,8 @@ import type { FleetConfigRepository, ScheduleAssignmentRepository } from "@dcop/
  * Resolves the driver for a truck on a given date using the resolution chain:
  *
  * 1. Schedule override for today — a non-off schedule assignment with truckId matching
- * 2. Default driver on truck — trucks.defaultDriverId (long-lived config)
+ * 2. Driver assigned to truck — trucks.driverId
  * 3. null — no driver resolved; dispatcher must pick manually
- *
- * This does NOT consult trucks.driverId (live operational state), which tracks
- * who is physically in the truck during an active delivery.
  */
 export async function resolveDriverForTruck(
   truckId: string,
@@ -24,7 +21,7 @@ export async function resolveDriverForTruck(
   const scheduled = assignments.find((a) => a.truckId === truckId && !a.isOff);
   if (scheduled) return scheduled.workerId;
 
-  // 2. Truck's default driver
+  // 2. Truck's assigned driver
   const truck = await repos.truck.getById(truckId, tenantId);
-  return truck?.defaultDriverId ?? null;
+  return truck?.driverId ?? null;
 }

@@ -268,8 +268,6 @@ export interface FleetConfigViewModel {
   ownershipType: TruckOwnershipType;
 
   // Driver
-  defaultDriverId: string | null;
-  defaultDriverName: string | null;
   driverId: string | null;
   driverName: string | null;
 
@@ -380,6 +378,10 @@ export interface FleetSidebarTruckViewModel {
   id: string;
   name: string;
   driverInitial: string;
+  /** Full driver display name, e.g. "J. Smith", or null if unassigned */
+  driverName: string | null;
+  /** Resolved driver worker ID, or null if unassigned */
+  driverId: string | null;
   stage: TicketStage | "idle" | "down";
   tone: UiTone;
   assignedJobCode: string | null;

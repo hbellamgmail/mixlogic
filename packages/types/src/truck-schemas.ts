@@ -45,7 +45,7 @@ export const truckCreateSchema = z.object({
 
   // Assignment (required plant + defaults)
   homePlantId: z.string().min(1),
-  defaultDriverId: z.string().nullable().optional(),
+  driverId: z.string().nullable().optional(),
   assignmentType: truckAssignmentTypeSchema.default("dedicated"),
   currentPlantId: z.string().nullable().optional(),
   ownershipType: truckOwnershipTypeSchema.default("owned"),

@@ -163,7 +163,6 @@ export interface Truck {
 
   // E. Assignment (config)
   homePlantId: string;
-  defaultDriverId: string | null;
   assignmentType: TruckAssignmentType;
   currentPlantId: string | null;
   ownershipType: TruckOwnershipType;

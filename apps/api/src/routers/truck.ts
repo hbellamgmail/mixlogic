@@ -7,6 +7,8 @@ import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 import { resolveDriverForTruck } from "../lib/resolve-driver";
+import { getTruckSyncUpdate } from "../lib/ticket-state-machine";
+import { syncOrderStatus } from "../lib/sync-order-status";
 
 export const truckRouter = router({
   list: authedProcedure.query(({ ctx }) =>
@@ -83,6 +85,41 @@ export const truckRouter = router({
       try {
         const updated = await ctx.repositories.truck.update(truckId, ctx.tenantId, data);
         if (!updated) throwNotFound("Truck", truckId);
+
+        // When a driver is assigned, auto-promote any "scheduled" tickets on
+        // this truck to "assigned" so they become batchable.
+        if (data.driverId) {
+          const scheduledTickets = await ctx.repositories.ticket.listScheduledByTruck(truckId, ctx.tenantId);
+          const now = new Date();
+          const affectedOrderIds = new Set<string>();
+
+          for (const ticket of scheduledTickets) {
+            if (ticket.driverId) continue; // already has a driver, skip
+
+            await ctx.repositories.ticket.update(ticket.id, ctx.tenantId, {
+              driverId: data.driverId,
+              status: "assigned",
+              assignedTime: now,
+            });
+
+            // Sync truck live status for the first promoted ticket
+            const truckSync = getTruckSyncUpdate(
+              { id: ticket.id, truckId, driverId: data.driverId, quantityYd: ticket.quantityYd },
+              "assigned",
+            );
+            if (truckSync) {
+              await ctx.repositories.truck.updateLiveStatus(truckId, ctx.tenantId, truckSync);
+            }
+
+            affectedOrderIds.add(ticket.orderId);
+          }
+
+          // Sync order status for all affected orders
+          for (const orderId of affectedOrderIds) {
+            await syncOrderStatus(orderId, ctx.tenantId, ctx.repositories);
+          }
+        }
+
         return updated;
       } catch (err) {
         handleUniqueConstraint(err, "A truck with this number or external ID already exists.");

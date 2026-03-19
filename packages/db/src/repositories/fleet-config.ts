@@ -92,7 +92,7 @@ export function createFleetConfigRepository(clients: DatabaseClients): FleetConf
           registrationExpiry: data.registrationExpiry ?? null,
           // Assignment
           homePlantId: data.homePlantId,
-          defaultDriverId: data.defaultDriverId ?? null,
+          driverId: data.driverId ?? null,
           assignmentType: data.assignmentType ?? "dedicated",
           currentPlantId: data.currentPlantId ?? null,
           ownershipType: data.ownershipType ?? "owned",
@@ -118,7 +118,6 @@ export function createFleetConfigRepository(clients: DatabaseClients): FleetConf
           heading: 0,
           drumLoadedYd: 0,
           drumTimeMin: 0,
-          driverId: null,
           driverHoursRemaining: 0,
           currentTicketId: null,
           lastGpsUpdate: new Date(),

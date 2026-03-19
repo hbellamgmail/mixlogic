@@ -24,6 +24,7 @@ export interface TicketConfigRepository {
   update(ticketId: string, tenantId: string, data: TicketUpdateInput): Promise<Ticket | null>;
   softDelete(ticketId: string, tenantId: string): Promise<boolean>;
 
+  listScheduledByTruck(truckId: string, tenantId: string): Promise<Ticket[]>;
   listByDriverAndDate(tenantId: string, driverId: string, startOfDay: Date, endOfDay: Date): Promise<Ticket[]>;
   ticketCountsByOrderIds(tenantId: string, orderIds: string[]): Promise<Record<string, number>>;
 
@@ -191,6 +192,21 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
         .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
         .returning();
       return !!row;
+    },
+
+    async listScheduledByTruck(truckId, tenantId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(tickets)
+        .where(and(
+          eq(tickets.truckId, truckId),
+          eq(tickets.tenantId, tenantId),
+          eq(tickets.status, "scheduled"),
+          isNull(tickets.deletedAt),
+        ))
+        .orderBy(asc(tickets.scheduledTime));
+      return rows.map(mapTicket);
     },
 
     async listByDriverAndDate(tenantId, driverId, startOfDay, endOfDay) {

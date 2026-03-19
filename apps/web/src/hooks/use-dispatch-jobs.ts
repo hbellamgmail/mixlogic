@@ -71,6 +71,9 @@ const STAGE_TONE: Record<TicketStage | "idle" | "down", UiTone> = {
   down: "danger",
 };
 
+/** Truck stages where driver reassignment is allowed */
+const REASSIGNABLE_STAGES = new Set(["idle", "at_plant", "down"]);
+
 const ACTIVE_TICKET_STATUSES = new Set([
   "scheduled", "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning",
 ]);
@@ -402,7 +405,8 @@ export function useDispatchJobs() {
 
   const fleetSidebar = useMemo((): FleetSidebarTruckViewModel[] => {
     return ((trucksQuery.data ?? []) as Truck[]).map((truck) => {
-      const driver = truck.driverId ? workerMap.get(truck.driverId) : null;
+      const resolvedDriverId = truck.driverId ?? null;
+      const driver = resolvedDriverId ? workerMap.get(resolvedDriverId) : null;
       const stage = TRUCK_STATUS_TO_STAGE[truck.status] ?? "idle";
       const tone = STAGE_TONE[stage];
 
@@ -440,6 +444,8 @@ export function useDispatchJobs() {
         id: truck.id,
         name: truck.truckNumber,
         driverInitial: driver?.initials ?? "—",
+        driverName: driver ? `${driver.initials} ${driver.lastName}` : null,
+        driverId: resolvedDriverId,
         stage,
         tone,
         assignedJobCode,
@@ -461,6 +467,92 @@ export function useDispatchJobs() {
       dotWarningCount: trucks.filter((t) => t.dotWarning).length,
     };
   }, [fleetSidebar]);
+
+  // ── Available drivers (for fleet sidebar picker) ─────────────────────
+
+  const availableDrivers = useMemo(() => {
+    const allDrivers = ((workersQuery.data ?? []) as Worker[]).filter(
+      (w) => w.workerType === "driver" && w.status === "active",
+    );
+    const allTrucks = (trucksQuery.data ?? []) as Truck[];
+    // Build driver→truck lookup using driverId
+    const driverToTruck = new Map<string, Truck>();
+    for (const t of allTrucks) {
+      if (t.driverId) driverToTruck.set(t.driverId, t);
+    }
+    return allDrivers.map((d) => {
+      const truck = driverToTruck.get(d.id);
+      const stage = truck ? (TRUCK_STATUS_TO_STAGE[truck.status] ?? "idle") : null;
+      const isActive = stage != null && !REASSIGNABLE_STAGES.has(stage);
+      return {
+        id: d.id,
+        name: `${d.firstName} ${d.lastName}`,
+        initials: d.initials,
+        assigned: !!truck,
+        assignedTruckName: truck?.truckNumber ?? null,
+        /** True when driver is on an active truck (loading, en_route, etc.) — cannot reassign */
+        locked: isActive,
+      };
+    });
+  }, [workersQuery.data, trucksQuery.data]);
+
+  // ── Assign driver mutation ──────────────────────────────────────────
+
+  const updateTruckMut = trpc.truck.update.useMutation({
+    onSuccess: () => {
+      utils.truck.listLive.invalidate();
+      utils.truck.list.invalidate();
+      // Driver assignment may auto-promote scheduled tickets to assigned
+      utils.ticket.listToday.invalidate();
+      utils.ticket.listByStatus.invalidate();
+      utils.order.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message ?? "Failed to assign driver."),
+  });
+
+  const assignDriver = useCallback(
+    async (truckId: string, driverId: string | null) => {
+      const allTrucks = (trucksQuery.data ?? []) as Truck[];
+      const targetTruck = truckMap.get(truckId);
+
+      // Guard: target truck must be idle, at_plant, or down
+      if (targetTruck) {
+        const targetStage = TRUCK_STATUS_TO_STAGE[targetTruck.status] ?? "idle";
+        if (!REASSIGNABLE_STAGES.has(targetStage)) {
+          toast.error(`Cannot reassign driver — ${targetTruck.truckNumber} is ${targetStage.replace("_", " ")}.`);
+          return;
+        }
+      }
+
+      // Guard: if driver is already on an active truck, block
+      if (driverId) {
+        const oldTruck = allTrucks.find(
+          (t) => t.driverId === driverId && t.id !== truckId,
+        );
+        if (oldTruck) {
+          const oldStage = TRUCK_STATUS_TO_STAGE[oldTruck.status] ?? "idle";
+          if (!REASSIGNABLE_STAGES.has(oldStage)) {
+            const driverW = workerMap.get(driverId);
+            toast.error(
+              `${driverW?.firstName ?? "Driver"} is actively on ${oldTruck.truckNumber} (${oldStage.replace("_", " ")}). Cannot reassign.`,
+            );
+            return;
+          }
+          // Auto-unassign from the old idle/at_plant/down truck
+          await updateTruckMut.mutateAsync({ truckId: oldTruck.id, driverId: null });
+        }
+      }
+
+      await updateTruckMut.mutateAsync({ truckId, driverId });
+      const driver = driverId ? workerMap.get(driverId) : null;
+      if (driver && targetTruck) {
+        toast.success(`${driver.firstName} ${driver.lastName} → ${targetTruck.truckNumber}`);
+      } else if (!driverId && targetTruck) {
+        toast.success(`Driver removed from ${targetTruck.truckNumber}`);
+      }
+    },
+    [updateTruckMut, workerMap, truckMap, trucksQuery.data],
+  );
 
   // ── Plant capacity ───────────────────────────────────────────────────
 
@@ -594,6 +686,9 @@ export function useDispatchJobs() {
     error: ordersQuery.error || ticketsQuery.error || trucksQuery.error,
     dispatchLoad,
     isDispatching: createTicketMut.isPending,
+    availableDrivers,
+    assignDriver,
+    isAssigningDriver: updateTruckMut.isPending,
   };
 }
 

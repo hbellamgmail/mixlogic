@@ -41,7 +41,6 @@ export function mapTruck(row: typeof trucks.$inferSelect): Truck {
     transmissionType: row.transmissionType as Truck["transmissionType"],
     fuelType: row.fuelType as Truck["fuelType"],
     homePlantId: row.homePlantId,
-    defaultDriverId: row.defaultDriverId,
     assignmentType: row.assignmentType as Truck["assignmentType"],
     currentPlantId: row.currentPlantId,
     ownershipType: row.ownershipType as Truck["ownershipType"],
