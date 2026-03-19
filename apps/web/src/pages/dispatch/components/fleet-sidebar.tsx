@@ -1,4 +1,5 @@
 import type { FleetSidebarSummaryViewModel, FleetSidebarTruckViewModel } from "@dcop/types";
+import { useDraggable } from "@dnd-kit/core";
 import { Truck } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -38,9 +39,26 @@ function groupTrucks(trucks: FleetSidebarTruckViewModel[]): FleetGroup[] {
     .filter((g) => g.trucks.length > 0);
 }
 
+const DRAGGABLE_STAGES = new Set(["idle", "at_plant"]);
+
 function TruckRow({ truck }: { truck: FleetSidebarTruckViewModel }) {
+  const isDraggable = DRAGGABLE_STAGES.has(truck.stage);
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: truck.id,
+    data: truck,
+    disabled: !isDraggable,
+  });
+
   return (
-    <div className="flex items-center gap-2 rounded px-2 py-1 transition-colors hover:bg-muted/50">
+    <div
+      ref={setNodeRef}
+      {...(isDraggable ? { ...attributes, ...listeners } : {})}
+      className={cn(
+        "flex items-center gap-2 rounded px-2 py-1 transition-colors hover:bg-muted/50",
+        isDraggable && "cursor-grab active:cursor-grabbing",
+        isDragging && "opacity-40",
+      )}
+    >
       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", toneDot[truck.tone])} />
       <span className="text-xs font-medium text-foreground">{truck.name}</span>
       {truck.dotWarning && (
@@ -50,6 +68,17 @@ function TruckRow({ truck }: { truck: FleetSidebarTruckViewModel }) {
         <span className="text-[11px] text-muted-foreground">{truck.assignedJobCode}</span>
       )}
       <span className="ml-auto text-[11px] text-muted-foreground">{truck.metricLabel}</span>
+    </div>
+  );
+}
+
+/** Floating overlay shown while dragging a truck. */
+export function TruckDragOverlay({ truck }: { truck: FleetSidebarTruckViewModel }) {
+  return (
+    <div className="flex items-center gap-2 rounded border bg-card px-3 py-1.5 shadow-lg">
+      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", toneDot[truck.tone])} />
+      <span className="text-xs font-medium text-foreground">{truck.name}</span>
+      <span className="text-[11px] text-muted-foreground">{truck.driverInitial}</span>
     </div>
   );
 }

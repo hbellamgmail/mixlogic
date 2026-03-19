@@ -34,8 +34,9 @@ export function OrderLoadScheduleTab({
 
   const isTerminal = order.status === "cancelled" || order.status === "completed" || order.status === "invoiced";
 
-  // Block dispatch for past-dated orders
-  const todayStr = new Date().toISOString().slice(0, 10);
+  // Block dispatch for past-dated orders (use local date, not UTC)
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const isPastDeliveryDate = order.deliveryDate < todayStr;
 
   // Tickets that have no loadNumber (created outside the load schedule)
