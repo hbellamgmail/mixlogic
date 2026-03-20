@@ -2,6 +2,7 @@ import type { ServerType } from "@hono/node-server";
 import type { Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 
+import { nudgeBus } from "./lib/event-bus";
 import type { ApiRuntimeState } from "./state";
 
 interface ConnectedClient {
@@ -102,6 +103,18 @@ export function setupRealtimeServer(server: ServerType, state: ApiRuntimeState, 
       });
     }
   }, 30_000);
+
+  // Fan out invalidation nudges to all clients for the affected tenant
+  nudgeBus.onInvalidate((event) => {
+    for (const [, client] of clients) {
+      if (client.tenantId === event.tenantId) {
+        sendJson(client.ws, {
+          type: "invalidate",
+          resources: event.resources,
+        });
+      }
+    }
+  });
 
   wss.on("close", () => {
     clearInterval(heartbeat);

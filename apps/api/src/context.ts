@@ -50,6 +50,7 @@ import {
 
 import type { TenantMembership, User } from "@dcop/types";
 import type { ApiEnv } from "./config";
+import { type InvalidateResource, nudgeBus } from "./lib/event-bus";
 import type { ApiRuntimeState } from "./state";
 
 export interface Context {
@@ -84,6 +85,8 @@ export interface Context {
     sequence: SequenceRepository;
   };
   state: ApiRuntimeState;
+  /** Publish cache invalidation nudge to all connected clients for this tenant. */
+  publish: (resources: InvalidateResource[]) => void;
 }
 
 export async function createContext(args: {
@@ -140,5 +143,6 @@ export async function createContext(args: {
     clients: args.clients,
     repositories,
     state: args.state,
+    publish: (resources) => nudgeBus.publish({ tenantId, resources }),
   };
 }

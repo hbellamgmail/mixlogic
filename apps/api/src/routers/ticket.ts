@@ -4,6 +4,9 @@ import {
   ticketExtraCreateSchema,
   ticketAdditiveCreateSchema,
   ticketStatusSchema,
+  billingStatusSchema,
+  rejectReasonSchema,
+  rejectFaultSchema,
   checkDispatchDate,
 } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
@@ -232,6 +235,7 @@ export const ticketRouter = router({
       // Sync order status (draft/confirmed → scheduled)
       await syncOrderStatus(input.orderId, ctx.tenantId, ctx.repositories);
 
+      ctx.publish(["tickets", "orders"]);
       return created;
     }),
 
@@ -277,6 +281,17 @@ export const ticketRouter = router({
           code: "BAD_REQUEST",
           message: "Cannot assign a ticket without a truck. Assign a truck first.",
         });
+      }
+
+      // Guard: prevent double-dispatch — reject if truck is already on another load
+      if (input.toStatus === "assigned" && ticket!.truckId) {
+        const truck = await ctx.repositories.truck.getById(ticket!.truckId, ctx.tenantId);
+        if (truck?.currentTicketId) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `Truck ${truck.truckNumber} was just dispatched on another load. Refresh and try again.`,
+          });
+        }
       }
 
       // Guard: cannot dispatch if order is on hold or unreleased will-call
@@ -364,6 +379,7 @@ export const ticketRouter = router({
       // Sync order status based on all ticket states
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
 
+      ctx.publish(["tickets", "trucks", "orders"]);
       return updated;
     }),
 
@@ -477,6 +493,7 @@ export const ticketRouter = router({
         // Sync order status (e.g. draft/confirmed → scheduled, or → in_progress if assigned)
         await syncOrderStatus(input.orderId, ctx.tenantId, ctx.repositories);
 
+        ctx.publish(["tickets", "trucks", "orders"]);
         return created;
       } catch (err) {
         handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
@@ -547,6 +564,7 @@ export const ticketRouter = router({
           handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
         }
       }
+      ctx.publish(["tickets", "orders"]);
       return created;
     }),
 
@@ -582,6 +600,7 @@ export const ticketRouter = router({
       try {
         const updated = await ctx.repositories.ticket.update(ticketId, ctx.tenantId, data);
         if (!updated) throwNotFound("Ticket", ticketId);
+        ctx.publish(["tickets"]);
         return updated;
       } catch (err) {
         handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
@@ -614,6 +633,7 @@ export const ticketRouter = router({
       }
       // Sync order status (may complete or cancel order if all tickets are terminal)
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
+      ctx.publish(["tickets", "orders"]);
       return updated;
     }),
 
@@ -645,6 +665,7 @@ export const ticketRouter = router({
       }
       // Sync order status (may complete or cancel order if all tickets are terminal)
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
+      ctx.publish(["tickets", "orders"]);
       return updated;
     }),
 
@@ -662,10 +683,12 @@ export const ticketRouter = router({
       if (ticket!.status !== "scheduled" && ticket!.status !== "assigned") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Only scheduled or assigned tickets can be held." });
       }
-      return ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         heldAt: new Date(),
         ...(input.reason ? { notes: input.reason } : {}),
       });
+      ctx.publish(["tickets"]);
+      return updated;
     }),
 
   resume: dispatcherProcedure
@@ -676,8 +699,55 @@ export const ticketRouter = router({
       if (!ticket!.heldAt) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket is not on hold." });
       }
-      return ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         heldAt: null,
+      });
+      ctx.publish(["tickets"]);
+      return updated;
+    }),
+
+  reject: dispatcherProcedure
+    .input(z.object({
+      ticketId: z.string(),
+      reason: rejectReasonSchema,
+      fault: rejectFaultSchema,
+      notes: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+      const eligible = ["at_site", "pouring", "returning"];
+      if (!eligible.includes(ticket!.status)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Cannot reject a ticket in "${ticket!.status}" status. Eligible: ${eligible.join(", ")}.`,
+        });
+      }
+      if (ticket!.rejectedAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket has already been rejected." });
+      }
+      // Rejection is a flag — billing defaults to not_billable unless customer at fault
+      const billingStatus = input.fault === "customer" ? "ready_to_bill" : "not_billable";
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+        rejectedAt: new Date(),
+        rejectReason: input.reason,
+        rejectFault: input.fault,
+        rejectNotes: input.notes ?? null,
+        billingStatus,
+      });
+      return updated;
+    }),
+
+  updateBillingStatus: dispatcherProcedure
+    .input(z.object({
+      ticketId: z.string(),
+      billingStatus: billingStatusSchema,
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+      return ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+        billingStatus: input.billingStatus,
       });
     }),
 

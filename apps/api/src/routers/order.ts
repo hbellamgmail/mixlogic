@@ -103,7 +103,9 @@ export const orderRouter = router({
       const seq = await ctx.repositories.sequence.nextVal(ctx.tenantId, "order");
       const orderNumber = String(seq);
       try {
-        return await ctx.repositories.order.create(id, ctx.tenantId, orderNumber, input);
+        const created = await ctx.repositories.order.create(id, ctx.tenantId, orderNumber, input);
+        ctx.publish(["orders"]);
+        return created;
       } catch (err) {
         handleUniqueConstraint(err, "An order with this order number or external ID already exists.");
       }
@@ -148,6 +150,7 @@ export const orderRouter = router({
       try {
         const updated = await ctx.repositories.order.update(orderId, ctx.tenantId, data);
         if (!updated) throwNotFound("Order", orderId);
+        ctx.publish(["orders"]);
         return updated;
       } catch (err) {
         handleUniqueConstraint(err, "An order with this order number or external ID already exists.");
@@ -162,6 +165,7 @@ export const orderRouter = router({
         cancelReason: input.reason,
       });
       if (!updated) throwNotFound("Order", input.orderId);
+      ctx.publish(["orders", "tickets"]);
       return updated;
     }),
 
@@ -177,6 +181,7 @@ export const orderRouter = router({
         heldAt: new Date(),
         holdReason: input.reason,
       });
+      ctx.publish(["orders"]);
       return updated;
     }),
 
@@ -192,6 +197,7 @@ export const orderRouter = router({
         heldAt: null,
         holdReason: null,
       });
+      ctx.publish(["orders"]);
       return updated;
     }),
 
@@ -211,6 +217,7 @@ export const orderRouter = router({
         releasedAt: new Date(),
       });
 
+      ctx.publish(["orders"]);
       return { released: true };
     }),
 
@@ -219,6 +226,7 @@ export const orderRouter = router({
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.order.softDelete(input.orderId, ctx.tenantId);
       if (!deleted) throwNotFound("Order", input.orderId);
+      ctx.publish(["orders"]);
       return { success: true };
     }),
 });

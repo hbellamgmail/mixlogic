@@ -370,6 +370,8 @@ export interface DispatchJobViewModel {
   siteAddress: string;
   priority: UiTone;
   stageLabel: string;
+  /** Human-readable reason behind the stageLabel (shown as subtitle on the job card) */
+  stageReason?: string;
   urgencyLabel?: string;
   orders: DispatchOrderViewModel[];
   /** Copilot suggestions related to this job */

@@ -66,7 +66,9 @@ export const truckRouter = router({
       }
       const id = generateId("truck");
       try {
-        return await ctx.repositories.truck.create(id, ctx.tenantId, input);
+        const created = await ctx.repositories.truck.create(id, ctx.tenantId, input);
+        ctx.publish(["trucks"]);
+        return created;
       } catch (err) {
         handleUniqueConstraint(err, "A truck with this number or external ID already exists.");
       }
@@ -120,6 +122,7 @@ export const truckRouter = router({
           }
         }
 
+        ctx.publish(["trucks", "tickets", "orders"]);
         return updated;
       } catch (err) {
         handleUniqueConstraint(err, "A truck with this number or external ID already exists.");
@@ -131,6 +134,7 @@ export const truckRouter = router({
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.truck.softDelete(input.truckId, ctx.tenantId);
       if (!deleted) throwNotFound("Truck", input.truckId);
+      ctx.publish(["trucks"]);
       return { success: true };
     }),
 });

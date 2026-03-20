@@ -186,6 +186,18 @@ export function useTickets() {
   const deleteMut = trpc.ticket.delete.useMutation({
     onSuccess: () => utils.ticket.listToday.invalidate(),
   });
+  const transitionMut = trpc.ticket.transition.useMutation({
+    onSuccess: () => {
+      utils.ticket.listToday.invalidate();
+      utils.order.list.invalidate();
+    },
+  });
+  const holdMut = trpc.ticket.hold.useMutation({
+    onSuccess: () => utils.ticket.listToday.invalidate(),
+  });
+  const resumeMut = trpc.ticket.resume.useMutation({
+    onSuccess: () => utils.ticket.listToday.invalidate(),
+  });
 
   // Lookup maps (memoized to avoid rebuilding on every render)
   const orderLookup = useMemo(() => {
@@ -266,5 +278,11 @@ export function useTickets() {
       voidMut.mutateAsync({ ticketId, reason }),
     deleteTicket: (ticketId: string) =>
       deleteMut.mutateAsync({ ticketId }),
+    transitionTicket: (ticketId: string, toStatus: string) =>
+      transitionMut.mutateAsync({ ticketId, toStatus }),
+    holdTicket: (ticketId: string, reason?: string) =>
+      holdMut.mutateAsync({ ticketId, reason }),
+    resumeTicket: (ticketId: string) =>
+      resumeMut.mutateAsync({ ticketId }),
   };
 }

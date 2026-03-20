@@ -67,6 +67,11 @@ export function JobCard({ job, expanded, onToggle, onReleaseOrder, compact }: Jo
           <p className="mt-0.5 text-xs text-muted-foreground">
             {job.siteAddress} &middot; {totalOrders} {totalOrders === 1 ? "order" : "orders"} &middot; {totalTickets} tickets
           </p>
+          {job.stageReason && (
+            <p className={cn("mt-0.5 text-xs italic", job.priority === "danger" ? "text-danger/80" : "text-warning/80")}>
+              {job.stageReason}
+            </p>
+          )}
         </div>
         {job.urgencyLabel && (
           <span className={cn("shrink-0 text-xs font-medium", job.priority === "danger" ? "text-danger" : "text-warning")}>

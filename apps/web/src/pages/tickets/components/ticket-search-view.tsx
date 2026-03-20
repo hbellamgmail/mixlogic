@@ -140,7 +140,12 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
                   <TableCell>{t.plantName}</TableCell>
                   <TableCell className="text-right">{t.quantityYd} {t.quantityUnit}</TableCell>
                   <TableCell>
-                    <Badge variant={statusBadgeVariant[t.status] ?? "secondary"}>{capitalize(t.status)}</Badge>
+                    <div className="flex items-center gap-1">
+                      <Badge variant={statusBadgeVariant[t.status] ?? "secondary"}>{capitalize(t.status)}</Badge>
+                      {t.heldAt && <Badge variant="outline" className="border-warning text-warning text-[10px] px-1">Held</Badge>}
+                      {t.rejectedAt && <Badge variant="destructive" className="text-[10px] px-1">Rej</Badge>}
+                      {t.voidedAt && <Badge variant="secondary" className="text-[10px] px-1">Void</Badge>}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Badge variant={billingBadgeVariant[t.billingStatus] ?? "secondary"}>{capitalize(t.billingStatus)}</Badge>

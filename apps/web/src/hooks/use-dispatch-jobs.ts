@@ -23,12 +23,13 @@ import type {
 import { formatAddress, formatTime, localDateStr } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { useRealtimeInvalidation } from "./use-realtime-invalidation";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const REFETCH_INTERVAL = 30_000; // 30s auto-refresh
+const FALLBACK_POLL_INTERVAL = 30_000; // Polling fallback when WebSocket is disconnected
 
 /** Map ticket status → TicketStage for the dispatch jobs view */
 const STATUS_TO_STAGE: Record<string, TicketStage> = {
@@ -84,6 +85,11 @@ const TERMINAL_ORDER_STATUSES = new Set(["completed", "cancelled", "invoiced"]);
 export function useDispatchJobs() {
   const utils = trpc.useUtils();
   const today = useMemo(() => localDateStr(), []);
+  const { isConnected: realtimeConnected } = useRealtimeInvalidation();
+
+  // When WebSocket is connected, no polling needed — nudges trigger refetch.
+  // When disconnected, fall back to periodic polling.
+  const refetchInterval = realtimeConnected ? false as const : FALLBACK_POLL_INTERVAL;
 
   // ── Mutations ────────────────────────────────────────────────────────
   const createTicketMut = trpc.ticket.create.useMutation({
@@ -105,13 +111,13 @@ export function useDispatchJobs() {
   });
 
   // ── Queries ──────────────────────────────────────────────────────────
-  const ordersQuery = trpc.order.listByDate.useQuery({ deliveryDate: today }, { refetchInterval: REFETCH_INTERVAL });
-  const ticketsQuery = trpc.ticket.listToday.useQuery(undefined, { refetchInterval: REFETCH_INTERVAL });
+  const ordersQuery = trpc.order.listByDate.useQuery({ deliveryDate: today }, { refetchInterval });
+  const ticketsQuery = trpc.ticket.listToday.useQuery(undefined, { refetchInterval });
   const scheduledTicketsQuery = trpc.ticket.listByStatus.useQuery(
     { status: "scheduled" },
-    { refetchInterval: REFETCH_INTERVAL },
+    { refetchInterval },
   );
-  const trucksQuery = trpc.truck.listLive.useQuery(undefined, { refetchInterval: REFETCH_INTERVAL });
+  const trucksQuery = trpc.truck.listLive.useQuery(undefined, { refetchInterval });
   const plantsQuery = trpc.plant.list.useQuery();
   const workersQuery = trpc.worker.list.useQuery();
   const jobsQuery = trpc.job.list.useQuery();
@@ -368,17 +374,43 @@ export function useDispatchJobs() {
           (t) => t.stage !== "queued" && t.stage !== "complete",
         );
 
+        // Collect specific problem tickets for reason strings
+        const needsTruckTickets = allOrderTickets.filter((t) => t.stage === "queued" && t.tone === "danger");
+        const lateTickets = allOrderTickets.filter((t) => t.stage === "queued" && t.tone === "warning");
+
         let priority: UiTone;
         let stageLabel: string;
+        let stageReason: string | undefined;
         if (hasDanger) {
           priority = "danger";
-          stageLabel = "At risk";
+          if (needsTruckTickets.length > 0) {
+            stageLabel = "Needs truck";
+            const codes = needsTruckTickets.map((t) => t.code).join(", ");
+            stageReason = needsTruckTickets.length === 1
+              ? `${codes} has no truck assigned`
+              : `${codes} have no truck assigned`;
+          } else {
+            stageLabel = "Overdue";
+            stageReason = "Dispatched loads are significantly behind schedule";
+          }
         } else if (hasWarning) {
           priority = "warning";
-          stageLabel = "Watch";
+          stageLabel = "Running late";
+          if (lateTickets.length > 0) {
+            const details = lateTickets.map((t) => {
+              const raw = activeOrders.flatMap((o) => ticketsByOrderMap.get(o.id) ?? [])
+                .find((rt) => rt.id === t.id);
+              if (raw?.scheduledTime) {
+                const minLate = Math.round((now - new Date(raw.scheduledTime).getTime()) / 60_000);
+                return `${t.code} ${minLate}min past scheduled`;
+              }
+              return t.code;
+            });
+            stageReason = details.join(", ");
+          }
         } else if (hasActive) {
           priority = "info";
-          stageLabel = "Active";
+          stageLabel = "In progress";
         } else if (allOrderTickets.length === 0) {
           priority = "neutral";
           stageLabel = "Not started";
@@ -396,7 +428,7 @@ export function useDispatchJobs() {
           const overdueTimes = allOrderTickets
             .filter((t) => t.stage === "queued" && t.tone !== "success" && t.tone !== "neutral")
             .map((t) => {
-              const raw = (ticketsByOrderMap.get(activeOrders[0].id) ?? [])
+              const raw = activeOrders.flatMap((o) => ticketsByOrderMap.get(o.id) ?? [])
                 .find((rt) => rt.id === t.id);
               return raw?.scheduledTime ? new Date(raw.scheduledTime).getTime() : null;
             })
@@ -414,6 +446,7 @@ export function useDispatchJobs() {
           id: baseId,
           priority,
           stageLabel,
+          stageReason,
           urgencyLabel,
           orders: mappedActive,
           suggestions: [],
