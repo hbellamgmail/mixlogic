@@ -19,7 +19,6 @@ export const orderPriorityBadgeVariant: Record<string, "secondary" | "warning" |
 };
 
 export const ticketStatusBadgeVariant: Record<string, "secondary" | "info" | "success" | "warning" | "danger"> = {
-  on_hold: "warning",
   scheduled: "info",
   assigned: "info",
   batching: "info",
@@ -29,9 +28,7 @@ export const ticketStatusBadgeVariant: Record<string, "secondary" | "info" | "su
   pouring: "success",
   returning: "info",
   completed: "success",
-  rejected: "danger",
   cancelled: "danger",
-  void: "secondary",
 };
 
 export const billingStatusBadgeVariant: Record<string, "secondary" | "info" | "success" | "warning" | "danger"> = {

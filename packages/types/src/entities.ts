@@ -24,7 +24,6 @@ export type TruckAssignmentType = "dedicated" | "float" | "leased";
 export type TruckOwnershipType = "owned" | "leased" | "rented" | "owner_operator";
 
 export type TicketStatus =
-  | "on_hold"
   | "scheduled"
   | "assigned"
   | "batching"
@@ -34,9 +33,7 @@ export type TicketStatus =
   | "pouring"
   | "returning"
   | "completed"
-  | "rejected"
-  | "cancelled"
-  | "void";
+  | "cancelled";
 
 /* ------------------------------------------------------------------ */
 /*  Order types                                                        */
@@ -218,6 +215,7 @@ export interface Ticket {
   // D. Status
   status: TicketStatus;
   billingStatus: BillingStatus;
+  heldAt: Date | null;
 
   // E. Lifecycle timestamps
   scheduledTime: Date;

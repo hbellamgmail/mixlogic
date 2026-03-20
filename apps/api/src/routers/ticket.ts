@@ -254,6 +254,14 @@ export const ticketRouter = router({
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
 
+      // Block transitions on held tickets (except cancellation)
+      if (ticket!.heldAt && input.toStatus !== "cancelled") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Ticket is on hold. Resume it before transitioning.",
+        });
+      }
+
       // Validate transition
       if (!isValidTransition(ticket!.status, input.toStatus)) {
         const allowed = TICKET_TRANSITIONS[ticket!.status];
@@ -617,8 +625,15 @@ export const ticketRouter = router({
     .mutation(async ({ ctx, input }) => {
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
+      // Void is a flag — only allowed on terminal tickets that aren't already voided
+      if (ticket!.status !== "completed" && ticket!.status !== "cancelled") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only completed or cancelled tickets can be voided." });
+      }
+      if (ticket!.voidedAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket has already been voided." });
+      }
+      // Set void flags — do NOT change operational status
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
-        status: "void",
         billingStatus: "not_billable",
         voidedAt: new Date(),
         voidedBy: ctx.user?.id ?? null,
@@ -631,6 +646,39 @@ export const ticketRouter = router({
       // Sync order status (may complete or cancel order if all tickets are terminal)
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       return updated;
+    }),
+
+  hold: dispatcherProcedure
+    .input(z.object({
+      ticketId: z.string(),
+      reason: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+      if (ticket!.heldAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket is already on hold." });
+      }
+      if (ticket!.status !== "scheduled" && ticket!.status !== "assigned") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only scheduled or assigned tickets can be held." });
+      }
+      return ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+        heldAt: new Date(),
+        ...(input.reason ? { notes: input.reason } : {}),
+      });
+    }),
+
+  resume: dispatcherProcedure
+    .input(z.object({ ticketId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+      if (!ticket!.heldAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket is not on hold." });
+      }
+      return ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+        heldAt: null,
+      });
     }),
 
   delete: dispatcherProcedure

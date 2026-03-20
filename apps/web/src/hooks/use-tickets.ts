@@ -15,8 +15,6 @@ const REF_STALE_TIME = 5 * 60 * 1000; // 5 min for reference data
 /* ------------------------------------------------------------------ */
 
 const ticketStatusToneMap: Record<string, UiTone> = {
-  will_call: "neutral",
-  on_hold: "warning",
   scheduled: "info",
   assigned: "info",
   batching: "info",
@@ -26,9 +24,7 @@ const ticketStatusToneMap: Record<string, UiTone> = {
   pouring: "success",
   returning: "info",
   completed: "success",
-  rejected: "danger",
   cancelled: "danger",
-  void: "neutral",
 };
 
 const billingStatusToneMap: Record<string, UiTone> = {
@@ -43,7 +39,6 @@ const billingStatusToneMap: Record<string, UiTone> = {
 
 function statusToPhase(status: string): TicketStatusPhase {
   switch (status) {
-    case "on_hold":
     case "scheduled":
     case "assigned":
       return "pre_dispatch";
@@ -58,9 +53,7 @@ function statusToPhase(status: string): TicketStatusPhase {
     case "returning":
       return "returning";
     case "completed":
-    case "rejected":
     case "cancelled":
-    case "void":
       return "terminal";
     default:
       return "pre_dispatch";
@@ -115,6 +108,9 @@ function mapTicketToViewModel(
     statusPhase: statusToPhase(ticket.status),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
+    heldAt: ticket.heldAt,
+    rejectedAt: ticket.rejectedAt,
+    voidedAt: ticket.voidedAt,
 
     orderId: ticket.orderId,
     orderNumber: order?.orderNumber ?? "—",

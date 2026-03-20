@@ -30,7 +30,6 @@ const statusTone: Record<string, UiTone> = {
   completed: "success",
   invoiced: "neutral",
   cancelled: "danger",
-  on_hold: "warning",
 };
 
 function fillTone(pct: number): UiTone {

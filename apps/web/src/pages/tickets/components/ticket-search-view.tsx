@@ -80,7 +80,7 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>
-            {["scheduled", "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning", "completed", "cancelled", "void"].map((s) => (
+            {["scheduled", "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning", "completed", "cancelled"].map((s) => (
               <SelectItem key={s} value={s}>{capitalize(s)}</SelectItem>
             ))}
           </SelectContent>

@@ -616,6 +616,7 @@ export const tickets = pgTable(
     // D. Status
     status: text("status").notNull(),
     billingStatus: text("billing_status").notNull().default("unbilled"),
+    heldAt: timestamp("held_at", { withTimezone: true, mode: "date" }),
 
     // E. Lifecycle timestamps
     scheduledTime: timestamp("scheduled_time", { withTimezone: true, mode: "date" }).notNull(),

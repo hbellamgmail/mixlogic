@@ -260,6 +260,7 @@ export function DispatchPage() {
                               expanded={!!expandedMap[job.id]}
                               onToggle={() => toggleJob(job.id)}
                               onReleaseOrder={releaseOrder}
+                              compact
                             />
                           ))}
                         </div>

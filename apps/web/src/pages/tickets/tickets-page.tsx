@@ -89,7 +89,6 @@ export function TicketsPage() {
         key: "status",
         label: "Status",
         options: [
-          { value: "on_hold", label: "On Hold" },
           { value: "scheduled", label: "Scheduled" },
           { value: "assigned", label: "Assigned" },
           { value: "batching", label: "Batching" },
@@ -99,9 +98,7 @@ export function TicketsPage() {
           { value: "pouring", label: "Pouring" },
           { value: "returning", label: "Returning" },
           { value: "completed", label: "Completed" },
-          { value: "rejected", label: "Rejected" },
           { value: "cancelled", label: "Cancelled" },
-          { value: "void", label: "Void" },
         ],
       },
       {

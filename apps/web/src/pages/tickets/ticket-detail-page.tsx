@@ -137,9 +137,7 @@ export function TicketDetailPage() {
 
   const isTerminal =
     ticket.status === "completed" ||
-    ticket.status === "cancelled" ||
-    ticket.status === "void" ||
-    ticket.status === "rejected";
+    ticket.status === "cancelled";
 
   return (
     <AppShell>

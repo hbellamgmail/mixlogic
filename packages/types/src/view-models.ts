@@ -1049,6 +1049,9 @@ export interface TicketListViewModel {
   statusPhase: TicketStatusPhase;
   billingStatus: import("./entities").BillingStatus;
   billingStatusTone: UiTone;
+  heldAt: Date | null;
+  rejectedAt: Date | null;
+  voidedAt: Date | null;
 
   // Relationships (resolved)
   orderId: string;

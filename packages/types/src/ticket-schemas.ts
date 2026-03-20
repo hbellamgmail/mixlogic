@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 export const ticketStatusSchema = z.enum([
-  "on_hold", "scheduled", "assigned",
+  "scheduled", "assigned",
   "batching", "loaded", "in_transit", "at_site",
-  "pouring", "returning", "completed", "rejected",
-  "cancelled", "void",
+  "pouring", "returning", "completed",
+  "cancelled",
 ]);
 
 export const billingStatusSchema = z.enum([
@@ -154,6 +154,9 @@ export const ticketUpdateSchema = z.object({
   voidedBy: z.string().nullable().optional(),
   voidReason: z.string().max(2000).nullable().optional(),
 
+  // Hold
+  heldAt: z.coerce.date().nullable().optional(),
+
   // POD
   customerSignature: z.string().nullable().optional(),
   signedByName: z.string().max(200).nullable().optional(),
@@ -189,8 +192,7 @@ export const ticketAdditiveCreateSchema = z.object({
 
 /** Allowed ticket status transitions — same map used by backend state machine. */
 export const TICKET_TRANSITIONS: Record<string, readonly string[]> = {
-  on_hold:    ["scheduled", "cancelled"],
-  scheduled:  ["assigned", "on_hold", "cancelled"],
+  scheduled:  ["assigned", "cancelled"],
   assigned:   ["batching", "scheduled", "cancelled"],
   batching:   ["loaded", "cancelled"],
   loaded:     ["in_transit", "cancelled"],
@@ -198,15 +200,12 @@ export const TICKET_TRANSITIONS: Record<string, readonly string[]> = {
   at_site:    ["pouring", "returning"],
   pouring:    ["returning", "completed"],
   returning:  ["completed"],
-  completed:  ["void"],
-  rejected:   ["void"],
-  cancelled:  ["void"],
-  void:       [],
+  completed:  [],
+  cancelled:  [],
 };
 
 /** Human-readable labels for ticket statuses. */
 export const TICKET_STATUS_LABELS: Record<string, string> = {
-  on_hold:    "On Hold",
   scheduled:  "Scheduled",
   assigned:   "Assigned",
   batching:   "Batching",
@@ -216,9 +215,7 @@ export const TICKET_STATUS_LABELS: Record<string, string> = {
   pouring:    "Pouring",
   returning:  "Returning",
   completed:  "Completed",
-  rejected:   "Rejected",
   cancelled:  "Cancelled",
-  void:       "Void",
 };
 
 export const ticketTransitionSchema = z.object({

@@ -12,11 +12,11 @@ import { useTenantSettings } from "@/hooks/use-tenant-settings";
 /* ------------------------------------------------------------------ */
 
 const ticketStatusToneMap: Record<string, UiTone> = {
-  will_call: "neutral", on_hold: "warning", scheduled: "neutral",
+  scheduled: "neutral",
   assigned: "info", batching: "info", loaded: "info",
   in_transit: "info", at_site: "success", pouring: "success",
   returning: "info", completed: "success",
-  rejected: "danger", cancelled: "danger", void: "neutral",
+  cancelled: "danger",
 };
 
 const billingStatusToneMap: Record<string, UiTone> = {
@@ -28,12 +28,12 @@ const billingStatusToneMap: Record<string, UiTone> = {
 type TicketStatusPhase = "pre_dispatch" | "at_plant" | "in_transit" | "on_site" | "returning" | "terminal";
 
 const statusPhaseMap: Record<string, TicketStatusPhase> = {
-  will_call: "pre_dispatch", on_hold: "pre_dispatch", scheduled: "pre_dispatch",
+  scheduled: "pre_dispatch",
   assigned: "at_plant", batching: "at_plant", loaded: "at_plant",
   in_transit: "in_transit",
   at_site: "on_site", pouring: "on_site",
   returning: "returning",
-  completed: "terminal", rejected: "terminal", cancelled: "terminal", void: "terminal",
+  completed: "terminal", cancelled: "terminal",
 };
 
 /* ------------------------------------------------------------------ */

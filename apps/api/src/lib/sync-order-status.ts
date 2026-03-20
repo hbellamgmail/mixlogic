@@ -1,5 +1,5 @@
 /** Terminal ticket statuses — a ticket in one of these states won't change further. */
-const TERMINAL_TICKET_STATUSES = new Set(["completed", "cancelled", "void"]);
+const TERMINAL_TICKET_STATUSES = new Set(["completed", "cancelled"]);
 
 /** Statuses that mean the order is actively being worked on. */
 const ACTIVE_TICKET_STATUSES = new Set([
@@ -14,8 +14,11 @@ const ACTIVE_TICKET_STATUSES = new Set([
  * Rules:
  *  - Any ticket in an active status → order "in_progress"
  *  - All tickets terminal + quantityDelivered >= quantityOrdered → order "completed"
- *  - All tickets cancelled/void (none completed) → order "cancelled"
+ *  - All tickets cancelled (none completed non-voided) → order "cancelled"
  *  - Tickets exist but none active, some scheduled → order "scheduled"
+ *
+ * Note: voided tickets (voidedAt set) are excluded from completed count
+ * but still count as terminal for "all done?" check.
  */
 export async function syncOrderStatus(
   orderId: string,
@@ -33,8 +36,11 @@ export async function syncOrderStatus(
 
   const hasActive = tickets.some((t: { status: string }) => ACTIVE_TICKET_STATUSES.has(t.status));
   const allTerminal = tickets.every((t: { status: string }) => TERMINAL_TICKET_STATUSES.has(t.status));
-  const hasCompleted = tickets.some((t: { status: string }) => t.status === "completed");
-  const hasScheduled = tickets.some((t: { status: string }) => t.status === "scheduled" || t.status === "on_hold");
+  // A voided ticket doesn't count as "completed" for order completion purposes
+  const hasCompleted = tickets.some((t: { status: string; voidedAt?: Date | null }) =>
+    t.status === "completed" && !t.voidedAt,
+  );
+  const hasScheduled = tickets.some((t: { status: string }) => t.status === "scheduled");
 
   let newStatus: string | null = null;
 
@@ -46,7 +52,7 @@ export async function syncOrderStatus(
       // All done, quantity met
       if (order.status !== "completed") newStatus = "completed";
     } else if (!hasCompleted) {
-      // All tickets cancelled/void, none completed
+      // All tickets cancelled or voided, none actually completed
       if (order.status !== "cancelled") newStatus = "cancelled";
     }
     // If has completed but quantity not met, leave as-is (may need more loads)

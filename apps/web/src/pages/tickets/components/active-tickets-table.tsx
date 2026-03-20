@@ -65,7 +65,7 @@ export function ActiveTicketsTable({
   }
 
   const isTerminal = (status: string) =>
-    status === "completed" || status === "cancelled" || status === "void" || status === "rejected";
+    status === "completed" || status === "cancelled";
 
   return (
     <div className="space-y-6">

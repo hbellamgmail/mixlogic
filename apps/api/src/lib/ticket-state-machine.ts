@@ -10,21 +10,23 @@ export type TicketStatus = Ticket["status"];
 /**
  * Map of each ticket status to the set of statuses it may transition to.
  * Any transition not listed here is rejected.
+ *
+ * Note: on_hold, rejected, void are no longer statuses — they are flags:
+ *   - Hold:     heldAt timestamp (blocks transitions while set)
+ *   - Rejected: rejectedAt timestamp on completed tickets
+ *   - Void:     voidedAt timestamp + billingStatus: "not_billable"
  */
 export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
-  on_hold:    ["scheduled", "cancelled"],
-  scheduled:  ["assigned", "on_hold", "cancelled"],
+  scheduled:  ["assigned", "cancelled"],
   assigned:   ["batching", "scheduled", "cancelled"],   // can unassign back to scheduled
   batching:   ["loaded", "cancelled"],
   loaded:     ["in_transit", "cancelled"],
-  in_transit: ["at_site", "returning"],                  // returning = rejected en route
-  at_site:    ["pouring", "returning"],                  // returning = rejected at site
+  in_transit: ["at_site", "returning"],                  // returning = load refused en route
+  at_site:    ["pouring", "returning"],                  // returning = load refused at site
   pouring:    ["returning", "completed"],
   returning:  ["completed"],
-  completed:  ["void"],
-  rejected:   ["void"],
-  cancelled:  ["void"],
-  void:       [],
+  completed:  [],
+  cancelled:  [],
 };
 
 export function isValidTransition(from: TicketStatus, to: TicketStatus): boolean {

@@ -32,7 +32,6 @@ const REFETCH_INTERVAL = 30_000; // 30s auto-refresh
 
 /** Map ticket status → TicketStage for the dispatch jobs view */
 const STATUS_TO_STAGE: Record<string, TicketStage> = {
-  on_hold: "queued",
   scheduled: "queued",
   assigned: "queued",
   batching: "at_plant",
@@ -42,9 +41,7 @@ const STATUS_TO_STAGE: Record<string, TicketStage> = {
   pouring: "pouring",
   returning: "returning",
   completed: "complete",
-  rejected: "complete",
   cancelled: "complete",
-  void: "complete",
 };
 
 /** Map truck status → fleet sidebar stage */
@@ -705,7 +702,7 @@ export function useDispatchJobs() {
       // Compute next load number from existing tickets
       const existingTickets = ticketsByOrderMap.get(orderId) ?? [];
       const activeTickets = existingTickets.filter(
-        (t) => t.status !== "cancelled" && t.status !== "void",
+        (t) => t.status !== "cancelled" && !t.voidedAt,
       );
       const loadSize = order.loadSize ?? 10;
       const totalLoads = Math.ceil(order.quantityOrdered / loadSize);

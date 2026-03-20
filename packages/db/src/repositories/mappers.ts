@@ -169,6 +169,7 @@ export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     quantityUnit: (row.quantityUnit ?? "yd") as Ticket["quantityUnit"],
     status: row.status as Ticket["status"],
     billingStatus: (row.billingStatus ?? "unbilled") as Ticket["billingStatus"],
+    heldAt: row.heldAt ?? null,
     scheduledTime: row.scheduledTime,
     assignedTime: row.assignedTime,
     batchStartTime: row.batchStartTime,
