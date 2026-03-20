@@ -361,7 +361,7 @@ export interface DispatchOrderViewModel {
   tickets: DispatchTicketViewModel[];
 }
 
-export type DispatchTimeGroup = "now" | "next_hour" | "later";
+export type DispatchTimeGroup = "now" | "next_hour" | "later" | "completed";
 
 export interface DispatchJobViewModel {
   id: string;

@@ -1,5 +1,6 @@
 import type { DispatchJobViewModel } from "@dcop/types";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 import { CopilotInline } from "./copilot-inline";
@@ -43,7 +44,13 @@ export function JobCard({ job, expanded, onToggle, onReleaseOrder }: JobCardProp
         <span className={cn("h-2 w-2 shrink-0 rounded-full", toneDot[job.priority])} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-foreground">{job.code}</span>
+            <Link
+              to={`/jobs/${job.id}`}
+              className="text-sm font-medium text-foreground underline-offset-2 hover:underline"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {job.code}
+            </Link>
             <span className="text-sm text-muted-foreground">&middot;</span>
             <span className="truncate text-sm text-foreground">{job.customerName}</span>
             <span

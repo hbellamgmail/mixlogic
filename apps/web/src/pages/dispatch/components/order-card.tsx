@@ -1,6 +1,7 @@
 import type { DispatchOrderViewModel } from "@dcop/types";
 import { useDroppable } from "@dnd-kit/core";
 import { Factory, Pause, PhoneForwarded, TruckIcon } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,13 @@ export function OrderCard({ order, onRelease }: OrderCardProps) {
     >
       {/* Order header */}
       <div className="flex items-center gap-2 px-3 pb-1.5">
-        <span className="text-xs font-medium text-foreground">{order.code}</span>
+        <Link
+          to={`/orders/${order.id}`}
+          className="text-xs font-medium text-foreground underline-offset-2 hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {order.code}
+        </Link>
         {order.orderType === "will_call" && (
           <Badge variant="warning" className="text-[10px] px-1 py-0">Will Call</Badge>
         )}

@@ -1,6 +1,6 @@
 import type { DispatchJobViewModel, DispatchTimeGroup, FleetSidebarTruckViewModel } from "@dcop/types";
 import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { ChevronsDownUp, ChevronsUpDown, Loader2 } from "lucide-react";
+import { CheckCircle2, ChevronRight, ChevronsDownUp, ChevronsUpDown, Loader2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
@@ -15,12 +15,14 @@ const timeGroupLabel: Record<DispatchTimeGroup, string> = {
   now: "Now",
   next_hour: "Next hour",
   later: "Later today",
+  completed: "Completed",
 };
 
-const timeGroupOrder: DispatchTimeGroup[] = ["now", "next_hour", "later"];
+/** Active (non-completed) time groups in display order */
+const activeTimeGroupOrder: DispatchTimeGroup[] = ["now", "next_hour", "later"];
 
 function groupByTime(jobs: DispatchJobViewModel[]) {
-  return timeGroupOrder
+  return activeTimeGroupOrder
     .map((key) => ({
       key,
       label: timeGroupLabel[key],
@@ -49,6 +51,9 @@ export function DispatchPage() {
   // Drag state
   const [activeTruck, setActiveTruck] = useState<FleetSidebarTruckViewModel | null>(null);
 
+  // Completed section toggle — collapsed by default
+  const [completedExpanded, setCompletedExpanded] = useState(false);
+
   const filteredJobs = useMemo(() => {
     if (!selectedPlantId) return dispatchJobs;
     return dispatchJobs.filter((j) => j.orders.some((o) => o.plantId === selectedPlantId));
@@ -64,26 +69,36 @@ export function DispatchPage() {
     return fleetSidebar;
   }, [fleetSidebar]);
 
-  const groups = groupByTime(filteredJobs);
+  // Separate active jobs from completed
+  const activeJobs = useMemo(
+    () => filteredJobs.filter((j) => j.timeGroup !== "completed"),
+    [filteredJobs],
+  );
+  const completedJobs = useMemo(
+    () => filteredJobs.filter((j) => j.timeGroup === "completed"),
+    [filteredJobs],
+  );
+
+  const groups = groupByTime(activeJobs);
 
   // Track which jobs are expanded — urgent jobs start expanded
   const defaultExpanded = useMemo(() => {
     const map: Record<string, boolean> = {};
-    for (const job of filteredJobs) {
+    for (const job of activeJobs) {
       map[job.id] = job.priority === "danger" || job.priority === "warning";
     }
     return map;
-  }, [filteredJobs]);
+  }, [activeJobs]);
 
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>(defaultExpanded);
 
-  const allExpanded = filteredJobs.length > 0 && filteredJobs.every((j) => expandedMap[j.id]);
+  const allExpanded = activeJobs.length > 0 && activeJobs.every((j) => expandedMap[j.id]);
 
   const expandAll = useCallback(() => {
     const map: Record<string, boolean> = {};
-    for (const job of filteredJobs) map[job.id] = true;
+    for (const job of activeJobs) map[job.id] = true;
     setExpandedMap(map);
-  }, [filteredJobs]);
+  }, [activeJobs]);
 
   const collapseAll = useCallback(() => {
     setExpandedMap({});
@@ -122,6 +137,12 @@ export function DispatchPage() {
   const handleDragCancel = useCallback(() => {
     setActiveTruck(null);
   }, []);
+
+  // Total delivered yards across completed jobs
+  const completedYards = useMemo(
+    () => completedJobs.reduce((sum, j) => sum + j.orders.reduce((s, o) => s + o.deliveredYd, 0), 0),
+    [completedJobs],
+  );
 
   return (
     <AppShell flush>
@@ -168,13 +189,13 @@ export function DispatchPage() {
                   </select>
                 </div>
               </div>
-              <DispatchMetrics jobs={filteredJobs} />
+              <DispatchMetrics jobs={activeJobs} />
               <PlantCapacityStrip plants={filteredPlantCapacity} />
             </div>
 
             {/* Scrollable job list */}
             <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6 lg:px-8">
-              {groups.length === 0 ? (
+              {groups.length === 0 && completedJobs.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
                   <p className="text-sm text-muted-foreground">No jobs scheduled for today.</p>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -183,6 +204,7 @@ export function DispatchPage() {
                 </div>
               ) : (
                 <div className="space-y-6">
+                  {/* Active time groups */}
                   {groups.map((group) => (
                     <div key={group.key}>
                       <div className="mb-2 flex items-center gap-2">
@@ -206,6 +228,44 @@ export function DispatchPage() {
                       </div>
                     </div>
                   ))}
+
+                  {/* Completed section — collapsed by default */}
+                  {completedJobs.length > 0 && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setCompletedExpanded((prev) => !prev)}
+                        className="mb-2 flex w-full items-center gap-2 text-left"
+                      >
+                        <ChevronRight
+                          className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${
+                            completedExpanded ? "rotate-90" : ""
+                          }`}
+                        />
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                        <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                          Completed
+                        </h2>
+                        <span className="text-xs text-muted-foreground">
+                          ({completedJobs.length} {completedJobs.length === 1 ? "job" : "jobs"}
+                          {completedYards > 0 && ` \u00B7 ${completedYards} yd`})
+                        </span>
+                      </button>
+                      {completedExpanded && (
+                        <div className="space-y-2 opacity-75">
+                          {completedJobs.map((job) => (
+                            <JobCard
+                              key={job.id}
+                              job={job}
+                              expanded={!!expandedMap[job.id]}
+                              onToggle={() => toggleJob(job.id)}
+                              onReleaseOrder={releaseOrder}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

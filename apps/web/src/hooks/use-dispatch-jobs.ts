@@ -4,6 +4,7 @@ import type {
   DispatchJobViewModel,
   DispatchOrderViewModel,
   DispatchTicketViewModel,
+  DispatchTimeGroup,
   FleetSidebarSummaryViewModel,
   FleetSidebarTruckViewModel,
   Job,
@@ -296,9 +297,9 @@ export function useDispatchJobs() {
   // ── Dispatch jobs (grouped by job) ───────────────────────────────────
 
   const dispatchJobs = useMemo((): DispatchJobViewModel[] => {
-    // Server already filters by deliveryDate; exclude terminal statuses client-side
+    // Server already filters by deliveryDate; exclude cancelled/invoiced but keep completed
     const todayOrders = ((ordersQuery.data ?? []) as Order[]).filter(
-      (o) => !TERMINAL_ORDER_STATUSES.has(o.status),
+      (o) => o.status !== "cancelled" && o.status !== "invoiced",
     );
 
     // Group by jobId
@@ -329,8 +330,13 @@ export function useDispatchJobs() {
         return t < min ? t : min;
       }, Infinity);
 
-      let timeGroup: "now" | "next_hour" | "later";
-      if (earliestTime <= now) {
+      // Check if all orders in this job group are completed
+      const allCompleted = orders.every((o) => o.status === "completed");
+
+      let timeGroup: DispatchTimeGroup;
+      if (allCompleted) {
+        timeGroup = "completed";
+      } else if (earliestTime <= now) {
         timeGroup = "now";
       } else if (earliestTime <= now + 3600_000) {
         timeGroup = "next_hour";
@@ -347,7 +353,10 @@ export function useDispatchJobs() {
 
       let priority: UiTone;
       let stageLabel: string;
-      if (hasDanger) {
+      if (allCompleted) {
+        priority = "success";
+        stageLabel = "Completed";
+      } else if (hasDanger) {
         priority = "danger";
         stageLabel = "At risk";
       } else if (hasWarning) {
@@ -401,9 +410,9 @@ export function useDispatchJobs() {
       });
     }
 
-    // Sort: danger first, then warning, then by time group order
+    // Sort: danger first, then warning, then by time group order; completed always last
     const priorityWeight: Record<string, number> = { danger: 0, warning: 1, info: 2, success: 3, neutral: 4 };
-    const timeGroupWeight: Record<string, number> = { now: 0, next_hour: 1, later: 2 };
+    const timeGroupWeight: Record<string, number> = { now: 0, next_hour: 1, later: 2, completed: 3 };
     jobs.sort((a, b) => {
       const tw = (timeGroupWeight[a.timeGroup] ?? 2) - (timeGroupWeight[b.timeGroup] ?? 2);
       if (tw !== 0) return tw;
