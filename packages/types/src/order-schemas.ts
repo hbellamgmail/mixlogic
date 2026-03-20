@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 export const orderStatusSchema = z.enum([
-  "draft", "confirmed", "scheduled", "in_progress",
-  "completed", "invoiced", "cancelled", "on_hold",
+  "draft", "scheduled", "in_progress",
+  "completed", "invoiced", "cancelled",
 ]);
 
 export const orderTypeSchema = z.enum(["standard", "will_call"]);
@@ -76,6 +76,8 @@ export const orderUpdateSchema = orderCreateSchema.partial().extend({
   cancelledAt: z.coerce.date().nullable().optional(),
   cancelReason: z.string().max(2000).nullable().optional(),
   holdReason: z.string().max(2000).nullable().optional(),
+  releasedAt: z.coerce.date().nullable().optional(),
+  heldAt: z.coerce.date().nullable().optional(),
 });
 
 export type OrderCreateInput = z.infer<typeof orderCreateSchema>;

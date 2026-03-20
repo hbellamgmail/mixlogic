@@ -21,8 +21,9 @@ export function PlantCapacityStrip({ plants }: { plants: PlantCapacityViewModel[
               <div
                 key={slot.hourLabel}
                 className={cn(
-                  "flex flex-col items-center rounded px-2 py-1",
+                  "flex flex-col items-center rounded px-1.5 py-1",
                   toneBg[slot.tone],
+                  slot.isCurrent && "ring-1 ring-foreground/40",
                 )}
                 title={`${plant.plantName} · ${slot.hourLabel}: ${slot.loadCount}/${slot.capacity} loads`}
               >

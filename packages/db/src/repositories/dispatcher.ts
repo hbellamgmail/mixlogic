@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt } from "drizzle-orm";
 import { DateTime } from "luxon";
 
 import type { CopilotSuggestion, Plant, Ticket, Truck } from "@dcop/types";
@@ -99,7 +99,7 @@ export function createDispatcherRepository(clients: DatabaseClients): Dispatcher
       const rows = await db
         .select()
         .from(trucks)
-        .where(eq(trucks.tenantId, tenantId))
+        .where(and(eq(trucks.tenantId, tenantId), isNull(trucks.deletedAt)))
         .orderBy(asc(trucks.name));
 
       return rows.map(mapTruck);

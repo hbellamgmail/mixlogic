@@ -5,13 +5,11 @@
 
 export const orderStatusBadgeVariant: Record<string, "secondary" | "success" | "info" | "warning" | "danger"> = {
   draft: "secondary",
-  confirmed: "success",
   scheduled: "info",
   in_progress: "info",
   completed: "success",
   invoiced: "secondary",
   cancelled: "danger",
-  on_hold: "warning",
 };
 
 export const orderPriorityBadgeVariant: Record<string, "secondary" | "warning" | "danger"> = {
@@ -21,7 +19,6 @@ export const orderPriorityBadgeVariant: Record<string, "secondary" | "warning" |
 };
 
 export const ticketStatusBadgeVariant: Record<string, "secondary" | "info" | "success" | "warning" | "danger"> = {
-  will_call: "secondary",
   on_hold: "warning",
   scheduled: "info",
   assigned: "info",
@@ -47,7 +44,7 @@ export const billingStatusBadgeVariant: Record<string, "secondary" | "info" | "s
   write_off: "danger",
 };
 
-export const plannedLoadStatusBadgeVariant: Record<string, "secondary" | "info" | "success" | "danger"> = {
+export const plannedLoadStatusBadgeVariant: Record<string, "secondary" | "info" | "success" | "warning" | "danger"> = {
   planned: "secondary",
   dispatched: "info",
   in_progress: "info",
@@ -61,6 +58,16 @@ export const plannedLoadStatusLabel: Record<string, string> = {
   in_progress: "In Progress",
   completed: "Completed",
   cancelled: "Cancelled",
+};
+
+export const orderTypeBadgeVariant: Record<string, "secondary" | "warning"> = {
+  standard: "secondary",
+  will_call: "warning",
+};
+
+export const orderTypeLabel: Record<string, string> = {
+  standard: "Standard",
+  will_call: "Will Call",
 };
 
 /** Shared cancel reasons for orders (matches ticket cancelReasonSchema). */

@@ -131,10 +131,8 @@ export function ReconciliationView() {
         label: "Status",
         options: [
           { value: "draft", label: "Draft" },
-          { value: "confirmed", label: "Confirmed" },
           { value: "scheduled", label: "Scheduled" },
           { value: "in_progress", label: "In Progress" },
-          { value: "on_hold", label: "On Hold" },
           { value: "completed", label: "Completed" },
           { value: "cancelled", label: "Cancelled" },
           { value: "invoiced", label: "Invoiced" },

@@ -1,6 +1,6 @@
 import type { OrderListViewModel } from "@dcop/types";
 import { Link } from "react-router-dom";
-import { MoreHorizontal, Pencil, Pause, Play, XCircle } from "lucide-react";
+import { MoreHorizontal, Pencil, Pause, Play, XCircle, PhoneForwarded } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,7 @@ interface OrderQueueTableProps {
   onCancel: (order: OrderListViewModel) => void;
   onHold: (order: OrderListViewModel) => void;
   onResume: (order: OrderListViewModel) => void;
+  onRelease?: (order: OrderListViewModel) => void;
 }
 
 export function OrderQueueTable({
@@ -62,6 +63,7 @@ export function OrderQueueTable({
   onCancel,
   onHold,
   onResume,
+  onRelease,
 }: OrderQueueTableProps) {
   const { tenantSettings } = useTenantSettings();
   const tz = tenantSettings?.timezone ?? null;
@@ -107,9 +109,17 @@ export function OrderQueueTable({
                 {dateOrders.map((o) => (
                   <TableRow key={o.id}>
                     <TableCell>
-                      <Link to={`/orders/${o.id}`} className="font-medium hover:underline">
-                        {o.orderNumber}
-                      </Link>
+                      <div className="flex items-center gap-1.5">
+                        <Link to={`/orders/${o.id}`} className="font-medium hover:underline">
+                          {o.orderNumber}
+                        </Link>
+                        {o.orderType === "will_call" && (
+                          <Badge variant="warning" className="text-[10px] px-1 py-0">Will Call</Badge>
+                        )}
+                        {o.heldAt && (
+                          <Badge variant="warning" className="text-[10px] px-1 py-0">Held</Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell>{o.customerName}</TableCell>
                     <TableCell className="hidden sm:table-cell text-muted-foreground">
@@ -149,11 +159,22 @@ export function OrderQueueTable({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                          {o.orderType === "will_call" &&
+                            !o.releasedAt &&
+                            o.status !== "cancelled" &&
+                            o.status !== "completed" &&
+                            o.status !== "invoiced" &&
+                            onRelease && (
+                              <DropdownMenuItem onClick={() => onRelease(o)}>
+                                <PhoneForwarded className="mr-2 h-4 w-4" />
+                                Release
+                              </DropdownMenuItem>
+                            )}
                           <DropdownMenuItem onClick={() => onEdit(o)}>
                             <Pencil className="mr-2 h-4 w-4" />
                             Edit
                           </DropdownMenuItem>
-                          {o.status === "on_hold" ? (
+                          {o.heldAt ? (
                             <DropdownMenuItem onClick={() => onResume(o)}>
                               <Play className="mr-2 h-4 w-4" />
                               Resume

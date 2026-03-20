@@ -25,8 +25,8 @@ export async function syncOrderStatus(
   const order = await repos.order.getById(orderId, tenantId);
   if (!order) return;
 
-  // Don't auto-transition orders that are on_hold, invoiced, or already cancelled
-  if (["on_hold", "invoiced"].includes(order.status)) return;
+  // Don't auto-transition invoiced orders
+  if (order.status === "invoiced") return;
 
   const tickets = await repos.ticket.listByOrder(orderId, tenantId);
   if (tickets.length === 0) return; // no tickets yet, nothing to derive
@@ -34,7 +34,7 @@ export async function syncOrderStatus(
   const hasActive = tickets.some((t: { status: string }) => ACTIVE_TICKET_STATUSES.has(t.status));
   const allTerminal = tickets.every((t: { status: string }) => TERMINAL_TICKET_STATUSES.has(t.status));
   const hasCompleted = tickets.some((t: { status: string }) => t.status === "completed");
-  const hasScheduled = tickets.some((t: { status: string }) => t.status === "scheduled" || t.status === "will_call" || t.status === "on_hold");
+  const hasScheduled = tickets.some((t: { status: string }) => t.status === "scheduled" || t.status === "on_hold");
 
   let newStatus: string | null = null;
 
@@ -51,8 +51,8 @@ export async function syncOrderStatus(
     }
     // If has completed but quantity not met, leave as-is (may need more loads)
   } else if (hasScheduled && !hasActive) {
-    // Tickets exist but none active yet
-    if (order.status === "draft" || order.status === "confirmed") newStatus = "scheduled";
+    // Tickets exist and are ready for dispatch
+    if (order.status === "draft") newStatus = "scheduled";
   }
 
   if (newStatus) {

@@ -31,7 +31,6 @@ const REFETCH_INTERVAL = 30_000; // 30s auto-refresh
 
 /** Map ticket status → TicketStage for the dispatch jobs view */
 const STATUS_TO_STAGE: Record<string, TicketStage> = {
-  will_call: "queued",
   on_hold: "queued",
   scheduled: "queued",
   assigned: "queued",
@@ -86,6 +85,7 @@ const TERMINAL_ORDER_STATUSES = new Set(["completed", "cancelled", "invoiced"]);
 
 export function useDispatchJobs() {
   const utils = trpc.useUtils();
+  const today = useMemo(() => localDateStr(), []);
 
   // ── Mutations ────────────────────────────────────────────────────────
   const createTicketMut = trpc.ticket.create.useMutation({
@@ -93,13 +93,21 @@ export function useDispatchJobs() {
       utils.ticket.listToday.invalidate();
       utils.ticket.listByStatus.invalidate();
       utils.truck.listLive.invalidate();
-      utils.order.list.invalidate();
+      utils.order.listByDate.invalidate();
     },
     onError: (err) => toast.error(err.message ?? "Failed to dispatch load."),
   });
+  const releaseMut = trpc.order.release.useMutation({
+    onSuccess: () => {
+      utils.order.listByDate.invalidate();
+      utils.ticket.listToday.invalidate();
+      utils.ticket.listByStatus.invalidate();
+    },
+    onError: (err) => toast.error(err.message ?? "Failed to release order."),
+  });
 
   // ── Queries ──────────────────────────────────────────────────────────
-  const ordersQuery = trpc.order.list.useQuery(undefined, { refetchInterval: REFETCH_INTERVAL });
+  const ordersQuery = trpc.order.listByDate.useQuery({ deliveryDate: today }, { refetchInterval: REFETCH_INTERVAL });
   const ticketsQuery = trpc.ticket.listToday.useQuery(undefined, { refetchInterval: REFETCH_INTERVAL });
   const scheduledTicketsQuery = trpc.ticket.listByStatus.useQuery(
     { status: "scheduled" },
@@ -271,6 +279,7 @@ export function useDispatchJobs() {
     return {
       id: order.id,
       code: order.orderNumber,
+      orderType: order.orderType,
       mixDescription: mix ? `${mix.code} — ${mix.name}` : "Unknown mix",
       windowLabel: order.requestedTime ? formatTime(order.requestedTime) : "—",
       totalYd: order.quantityOrdered,
@@ -278,6 +287,8 @@ export function useDispatchJobs() {
       plantName: plant?.name ?? "Unknown",
       plantId: order.plantId,
       tone,
+      releasedAt: order.releasedAt,
+      heldAt: order.heldAt,
       tickets: orderTickets,
     };
   }
@@ -285,11 +296,9 @@ export function useDispatchJobs() {
   // ── Dispatch jobs (grouped by job) ───────────────────────────────────
 
   const dispatchJobs = useMemo((): DispatchJobViewModel[] => {
-    const today = localDateStr();
-
-    // Filter to today's active orders
+    // Server already filters by deliveryDate; exclude terminal statuses client-side
     const todayOrders = ((ordersQuery.data ?? []) as Order[]).filter(
-      (o) => o.deliveryDate === today && !TERMINAL_ORDER_STATUSES.has(o.status),
+      (o) => !TERMINAL_ORDER_STATUSES.has(o.status),
     );
 
     // Group by jobId
@@ -347,6 +356,9 @@ export function useDispatchJobs() {
       } else if (hasActive) {
         priority = "info";
         stageLabel = "Active";
+      } else if (allOrderTickets.length === 0) {
+        priority = "neutral";
+        stageLabel = "Not started";
       } else if (timeGroup === "later") {
         priority = "neutral";
         stageLabel = "Scheduled";
@@ -505,7 +517,7 @@ export function useDispatchJobs() {
       // Driver assignment may auto-promote scheduled tickets to assigned
       utils.ticket.listToday.invalidate();
       utils.ticket.listByStatus.invalidate();
-      utils.order.list.invalidate();
+      utils.order.listByDate.invalidate();
     },
     onError: (err) => toast.error(err.message ?? "Failed to assign driver."),
   });
@@ -559,12 +571,43 @@ export function useDispatchJobs() {
   const plantCapacity = useMemo((): PlantCapacityViewModel[] => {
     const plants = plantsQuery.data ?? [];
     const now = new Date();
-    const currentHour = now.getHours();
-
-    // Build 3 hourly slot labels starting from current hour
-    const slotHours = [currentHour, currentHour + 1, currentHour + 2];
 
     return plants.map((plant) => {
+      // Derive operating hours from plant config, default 5 AM–5 PM
+      const startHour = plant.operatingHoursStart
+        ? parseInt(plant.operatingHoursStart.split(":")[0], 10)
+        : 5;
+      const endHour = plant.operatingHoursEnd
+        ? parseInt(plant.operatingHoursEnd.split(":")[0], 10)
+        : 17;
+
+      // Resolve the current hour in the plant's timezone
+      const tz = plant.timezone ?? undefined;
+      const currentHourInPlantTz = parseInt(
+        new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: tz }).format(now),
+        10,
+      );
+
+      // Show current hour + next 2 hours (3 slots, clamped to operating window).
+      // If past operating hours, show the last 3 hours of the day.
+      let windowStart: number;
+      if (currentHourInPlantTz >= endHour) {
+        windowStart = Math.max(endHour - 3, startHour);
+      } else if (currentHourInPlantTz < startHour) {
+        windowStart = startHour;
+      } else {
+        windowStart = currentHourInPlantTz;
+      }
+      const slotHours: number[] = [];
+      for (let h = windowStart; h < Math.min(windowStart + 3, endHour); h++) slotHours.push(h);
+
+      // Build a timezone-aware hour extractor for ticket scheduledTime
+      const hourFormatter = new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        hour12: false,
+        timeZone: tz,
+      });
+
       // Count tickets per hour slot for this plant
       const plantTickets = allTickets.filter((t) =>
         t.plantId === plant.id && ACTIVE_TICKET_STATUSES.has(t.status),
@@ -575,7 +618,8 @@ export function useDispatchJobs() {
       const slots: PlantCapacitySlotViewModel[] = slotHours.map((hour) => {
         const loadCount = plantTickets.filter((t) => {
           if (!t.scheduledTime) return false;
-          return new Date(t.scheduledTime).getHours() === hour;
+          const ticketHour = parseInt(hourFormatter.format(new Date(t.scheduledTime)), 10);
+          return ticketHour === hour;
         }).length;
 
         let level: "available" | "near_capacity" | "over_committed";
@@ -600,6 +644,7 @@ export function useDispatchJobs() {
           capacity,
           level,
           tone,
+          isCurrent: hour === currentHourInPlantTz,
         };
       });
 
@@ -619,6 +664,14 @@ export function useDispatchJobs() {
       if (!order) { toast.error("Order not found."); return; }
       if (TERMINAL_ORDER_STATUSES.has(order.status)) {
         toast.error("Cannot dispatch to a completed/cancelled order.");
+        return;
+      }
+      if (order.orderType === "will_call" && !order.releasedAt) {
+        toast.error("Cannot dispatch \u2014 this is a will-call order. Release it first.");
+        return;
+      }
+      if (order.heldAt) {
+        toast.error("Cannot dispatch \u2014 this order is on hold.");
         return;
       }
 
@@ -689,6 +742,10 @@ export function useDispatchJobs() {
     availableDrivers,
     assignDriver,
     isAssigningDriver: updateTruckMut.isPending,
+    releaseOrder: async (orderId: string) => {
+      await releaseMut.mutateAsync({ orderId });
+      toast.success("Will-call order released.");
+    },
   };
 }
 

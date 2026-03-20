@@ -181,6 +181,11 @@ export const ticketRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: dateCheck.message });
       }
 
+      // Block queuing if order is on hold
+      if (order.heldAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot queue loads — this order is on hold." });
+      }
+
       // Resolve default plant via chain: order → job → customer → first plant
       const plantId = await resolveDefaultPlantId(
         order.plantId, order.jobId, order.customerId, ctx.tenantId, ctx.repositories,
@@ -215,7 +220,7 @@ export const ticketRouter = router({
             quantityOrdered: order.quantityOrdered,
             quantityUnit: order.quantityUnit,
             scheduledTime: load.scheduledTime,
-            status: "scheduled",
+            status: determineInitialStatus(),
             createdBy: "manual",
           });
           created.push(ticket);
@@ -264,6 +269,20 @@ export const ticketRouter = router({
           code: "BAD_REQUEST",
           message: "Cannot assign a ticket without a truck. Assign a truck first.",
         });
+      }
+
+      // Guard: cannot dispatch if order is on hold or unreleased will-call
+      if (input.toStatus === "assigned") {
+        const order = await ctx.repositories.order.getById(ticket!.orderId, ctx.tenantId);
+        if (order?.heldAt) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot dispatch — this order is on hold." });
+        }
+        if (order?.orderType === "will_call" && !order.releasedAt) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Cannot dispatch — this is a will-call order. Release it first.",
+          });
+        }
       }
 
       const now = new Date();
@@ -353,6 +372,19 @@ export const ticketRouter = router({
       const dateCheck = checkDispatchDate(order.deliveryDate);
       if (dateCheck.result === "block") {
         throw new TRPCError({ code: "BAD_REQUEST", message: dateCheck.message });
+      }
+
+      // Block dispatch if order is on hold
+      if (order.heldAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot dispatch — this order is on hold." });
+      }
+
+      // Block truck assignment on unreleased will-call orders
+      if (input.truckId && order.orderType === "will_call" && !order.releasedAt) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot dispatch — this is a will-call order. Release it first.",
+        });
       }
 
       // Validate customerId FK

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const ticketStatusSchema = z.enum([
-  "will_call", "on_hold", "scheduled", "assigned",
+  "on_hold", "scheduled", "assigned",
   "batching", "loaded", "in_transit", "at_site",
   "pouring", "returning", "completed", "rejected",
   "cancelled", "void",
@@ -189,7 +189,6 @@ export const ticketAdditiveCreateSchema = z.object({
 
 /** Allowed ticket status transitions — same map used by backend state machine. */
 export const TICKET_TRANSITIONS: Record<string, readonly string[]> = {
-  will_call:  ["scheduled", "on_hold", "cancelled"],
   on_hold:    ["scheduled", "cancelled"],
   scheduled:  ["assigned", "on_hold", "cancelled"],
   assigned:   ["batching", "scheduled", "cancelled"],
@@ -207,7 +206,6 @@ export const TICKET_TRANSITIONS: Record<string, readonly string[]> = {
 
 /** Human-readable labels for ticket statuses. */
 export const TICKET_STATUS_LABELS: Record<string, string> = {
-  will_call:  "Will Call",
   on_hold:    "On Hold",
   scheduled:  "Scheduled",
   assigned:   "Assigned",

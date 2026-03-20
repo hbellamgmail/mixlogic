@@ -12,9 +12,9 @@ import { useTenantSettings } from "@/hooks/use-tenant-settings";
 /* ------------------------------------------------------------------ */
 
 const orderStatusToneMap: Record<string, UiTone> = {
-  draft: "neutral", confirmed: "success", scheduled: "info",
+  draft: "neutral", scheduled: "info",
   in_progress: "info", completed: "success", invoiced: "neutral",
-  cancelled: "danger", on_hold: "warning",
+  cancelled: "danger",
 };
 
 const priorityToneMap: Record<string, UiTone> = {
@@ -32,7 +32,7 @@ const placementMethodLabels: Record<string, string> = {
 };
 
 const ticketStatusToneMap: Record<string, UiTone> = {
-  will_call: "neutral", on_hold: "warning", scheduled: "neutral",
+  on_hold: "warning", scheduled: "neutral",
   assigned: "info", batching: "info", loaded: "info",
   in_transit: "info", at_site: "success", pouring: "success",
   returning: "info", completed: "success",
@@ -48,7 +48,7 @@ const billingStatusToneMap: Record<string, UiTone> = {
 type TicketStatusPhase = "pre_dispatch" | "at_plant" | "in_transit" | "on_site" | "returning" | "terminal";
 
 const statusPhaseMap: Record<string, TicketStatusPhase> = {
-  will_call: "pre_dispatch", on_hold: "pre_dispatch", scheduled: "pre_dispatch",
+  on_hold: "pre_dispatch", scheduled: "pre_dispatch",
   assigned: "at_plant", batching: "at_plant", loaded: "at_plant",
   in_transit: "in_transit",
   at_site: "on_site", pouring: "on_site",
@@ -128,6 +128,8 @@ function mapOrderDetail(
     cancelledAt: order.cancelledAt,
     cancelReason: order.cancelReason,
     holdReason: order.holdReason,
+    releasedAt: order.releasedAt,
+    heldAt: order.heldAt,
     salesRepId: order.salesRepId,
     createdByUserId: order.createdByUserId,
     metadata: order.metadata,
@@ -272,6 +274,13 @@ export function useOrderDetail(orderId: string) {
       utils.order.list.invalidate();
     },
   });
+  const releaseMut = trpc.order.release.useMutation({
+    onSuccess: () => {
+      utils.order.getById.invalidate({ orderId });
+      utils.ticket.listByOrder.invalidate({ orderId });
+      utils.order.list.invalidate();
+    },
+  });
 
   // Lookups
   const customerLookup = new Map<string, Customer>();
@@ -335,6 +344,7 @@ export function useOrderDetail(orderId: string) {
     cancelOrder: (reason: string) => cancelMut.mutateAsync({ orderId, reason }),
     holdOrder: (reason: string) => holdMut.mutateAsync({ orderId, reason }),
     resumeOrder: () => resumeMut.mutateAsync({ orderId }),
+    releaseOrder: () => releaseMut.mutateAsync({ orderId }),
     timezone: tz,
     createTicket: (input: TicketCreateInput) => createTicketMut.mutateAsync(input),
     createTicketBatch: (tickets: TicketCreateInput[]) => createTicketBatchMut.mutateAsync({ tickets }),

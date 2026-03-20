@@ -129,6 +129,8 @@ export function mapOrder(row: typeof orders.$inferSelect): Order {
     cancelledAt: row.cancelledAt,
     cancelReason: row.cancelReason,
     holdReason: row.holdReason,
+    releasedAt: row.releasedAt,
+    heldAt: row.heldAt,
     salesRepId: row.salesRepId,
     createdByUserId: row.createdByUserId,
     createdBy: row.createdBy as Order["createdBy"],

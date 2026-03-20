@@ -24,7 +24,6 @@ export type TruckAssignmentType = "dedicated" | "float" | "leased";
 export type TruckOwnershipType = "owned" | "leased" | "rented" | "owner_operator";
 
 export type TicketStatus =
-  | "will_call"
   | "on_hold"
   | "scheduled"
   | "assigned"
@@ -45,13 +44,11 @@ export type TicketStatus =
 
 export type OrderStatus =
   | "draft"
-  | "confirmed"
   | "scheduled"
   | "in_progress"
   | "completed"
   | "invoiced"
-  | "cancelled"
-  | "on_hold";
+  | "cancelled";
 
 export type OrderType = "standard" | "will_call";
 export type OrderPriority = "normal" | "rush" | "hot_load";
@@ -865,6 +862,8 @@ export interface Order {
   cancelledAt: Date | null;
   cancelReason: string | null;
   holdReason: string | null;
+  releasedAt: Date | null;
+  heldAt: Date | null;
 
   // I. People
   salesRepId: string | null;

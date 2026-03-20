@@ -83,6 +83,7 @@ export function useQueueOrders(startDate: string, endDate: string) {
   const cancelMut = trpc.order.cancel.useMutation({ onSuccess });
   const holdMut = trpc.order.hold.useMutation({ onSuccess });
   const resumeMut = trpc.order.resume.useMutation({ onSuccess });
+  const releaseMut = trpc.order.release.useMutation({ onSuccess });
   const deleteMut = trpc.order.delete.useMutation({ onSuccess });
 
   // Lookup maps (memoized)
@@ -149,6 +150,8 @@ export function useQueueOrders(startDate: string, endDate: string) {
       holdMut.mutateAsync({ orderId, reason }),
     resumeOrder: (orderId: string) =>
       resumeMut.mutateAsync({ orderId }),
+    releaseOrder: (orderId: string) =>
+      releaseMut.mutateAsync({ orderId }),
     deleteOrder: (orderId: string) =>
       deleteMut.mutateAsync({ orderId }),
   };

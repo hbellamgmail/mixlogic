@@ -12,7 +12,6 @@ export type TicketStatus = Ticket["status"];
  * Any transition not listed here is rejected.
  */
 export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
-  will_call:  ["scheduled", "on_hold", "cancelled"],
   on_hold:    ["scheduled", "cancelled"],
   scheduled:  ["assigned", "on_hold", "cancelled"],
   assigned:   ["batching", "scheduled", "cancelled"],   // can unassign back to scheduled
@@ -103,7 +102,10 @@ export function getTruckSyncUpdate(
     status: truckStatus,
     currentTicketId: isTerminal ? null : ticket.id,
     drumLoadedYd: isTerminal ? 0 : (toStatus === "loaded" || toStatus === "in_transit" ? ticket.quantityYd : undefined),
-    driverId: isTerminal ? null : ticket.driverId,
+    // Do NOT clear driverId on terminal status — the truck's driver assignment
+    // is a persistent fleet config field, not a per-ticket field.
+    // Clearing it here caused driver assignments to silently disappear after dispatch.
+    driverId: isTerminal ? undefined : ticket.driverId,
     lastDispatchUpdate: new Date(),
   };
 }
@@ -114,9 +116,11 @@ export function getTruckSyncUpdate(
 
 /**
  * Determines the initial ticket status on creation.
- * A ticket is "assigned" only if both a truck and driver are provided;
- * otherwise it starts as "scheduled".
+ * "assigned" if both truck and driver are provided, else "scheduled".
  */
-export function determineInitialStatus(truckId?: string | null, driverId?: string | null): TicketStatus {
+export function determineInitialStatus(
+  truckId?: string | null,
+  driverId?: string | null,
+): TicketStatus {
   return (truckId && driverId) ? "assigned" : "scheduled";
 }

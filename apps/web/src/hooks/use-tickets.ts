@@ -43,7 +43,6 @@ const billingStatusToneMap: Record<string, UiTone> = {
 
 function statusToPhase(status: string): TicketStatusPhase {
   switch (status) {
-    case "will_call":
     case "on_hold":
     case "scheduled":
     case "assigned":

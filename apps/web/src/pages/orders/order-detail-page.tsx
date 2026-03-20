@@ -2,7 +2,7 @@ import type { OrderCreateInput, PlannedLoad, TicketCreateInput } from "@dcop/typ
 import { computeLoadPlan } from "@dcop/types";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Pencil, Pause, Play, XCircle } from "lucide-react";
+import { ArrowLeft, Pencil, Pause, Play, XCircle, PhoneForwarded } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
@@ -76,6 +76,7 @@ export function OrderDetailPage() {
     cancelOrder,
     holdOrder,
     resumeOrder,
+    releaseOrder,
     createTicket,
     createTicketBatch,
     queueAll,
@@ -158,6 +159,15 @@ export function OrderDetailPage() {
     }
   }
 
+  async function handleRelease() {
+    try {
+      await releaseOrder();
+      toast.success("Will-call order released.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to release order.");
+    }
+  }
+
   async function handleDispatchLoad(input: TicketCreateInput) {
     try {
       await createTicket(input);
@@ -206,6 +216,8 @@ export function OrderDetailPage() {
   }
 
   const loadsCompleted = loadPlan.loads.filter((l) => l.status === "completed").length;
+  const isUnreleasedWillCall = order.orderType === "will_call" && !order.releasedAt;
+  const isHeld = !!order.heldAt;
 
   return (
     <AppShell>
@@ -227,6 +239,9 @@ export function OrderDetailPage() {
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Badge variant={statusBadgeVariant[order.status]}>{capitalize(order.status)}</Badge>
+                {order.orderType === "will_call" && (
+                  <Badge variant="warning">Will Call</Badge>
+                )}
                 {order.priority !== "normal" && (
                   <Badge variant={priorityBadgeVariant[order.priority]}>
                     {capitalize(order.priority)}
@@ -247,7 +262,13 @@ export function OrderDetailPage() {
                   <Button variant="outline" size="sm">Actions</Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {order.status === "on_hold" ? (
+                  {isUnreleasedWillCall && (
+                    <DropdownMenuItem onClick={handleRelease}>
+                      <PhoneForwarded className="mr-2 h-4 w-4" />
+                      Release
+                    </DropdownMenuItem>
+                  )}
+                  {isHeld ? (
                     <DropdownMenuItem onClick={handleResume}>
                       <Play className="mr-2 h-4 w-4" />
                       Resume
@@ -275,6 +296,20 @@ export function OrderDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* Hold banner */}
+        {isHeld && (
+          <div className="flex items-center gap-3 rounded-md border border-yellow-500/30 bg-yellow-500/10 px-4 py-3">
+            <Pause className="h-4 w-4 shrink-0 text-yellow-600" />
+            <p className="text-sm text-yellow-700 dark:text-yellow-400">
+              This order is on hold{order.holdReason ? `: ${order.holdReason}` : ""}. Dispatch is blocked.
+            </p>
+            <Button size="sm" variant="outline" className="ml-auto shrink-0" onClick={handleResume}>
+              <Play className="mr-2 h-3.5 w-3.5" />
+              Resume
+            </Button>
+          </div>
+        )}
 
         {/* Metrics */}
         <MetricCardGrid
@@ -305,11 +340,14 @@ export function OrderDetailPage() {
               tickets={tickets}
               loadPlan={loadPlan}
               timezone={timezone}
+              isUnreleasedWillCall={isUnreleasedWillCall}
+              isHeld={isHeld}
               onDispatchLoad={(load) => {
                 setSelectedLoad(load);
                 setDispatchLoadOpen(true);
               }}
               onQueueAll={() => setDispatchAllOpen(true)}
+              onRelease={handleRelease}
             />
           </TabsContent>
         </Tabs>

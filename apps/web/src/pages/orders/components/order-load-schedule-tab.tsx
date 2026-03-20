@@ -1,6 +1,7 @@
 import type { OrderDetailViewModel, TicketListViewModel, PlannedLoad, LoadPlanResult, Plant, Truck, Worker } from "@dcop/types";
 import { Link } from "react-router-dom";
 
+import { PhoneForwarded, Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,8 +17,11 @@ interface OrderLoadScheduleTabProps {
   tickets: TicketListViewModel[];
   loadPlan: LoadPlanResult;
   timezone?: string | null;
+  isUnreleasedWillCall?: boolean;
+  isHeld?: boolean;
   onDispatchLoad: (load: PlannedLoad) => void;
   onQueueAll: () => void;
+  onRelease?: () => void;
 }
 
 export function OrderLoadScheduleTab({
@@ -25,8 +29,11 @@ export function OrderLoadScheduleTab({
   tickets,
   loadPlan,
   timezone,
+  isUnreleasedWillCall = false,
+  isHeld = false,
   onDispatchLoad,
   onQueueAll,
+  onRelease,
 }: OrderLoadScheduleTabProps) {
   const fillPct = order.quantityOrdered > 0
     ? Math.min(100, Math.round((order.quantityDelivered / order.quantityOrdered) * 100))
@@ -46,6 +53,22 @@ export function OrderLoadScheduleTab({
 
   return (
     <div className="space-y-4">
+      {/* Will-call banner */}
+      {isUnreleasedWillCall && (
+        <div className="flex items-center gap-3 rounded-md border border-yellow-500/30 bg-yellow-500/10 px-4 py-3">
+          <Info className="h-4 w-4 shrink-0 text-yellow-600" />
+          <p className="text-sm text-yellow-700 dark:text-yellow-400">
+            This is a will-call order. Release it to enable dispatch.
+          </p>
+          {onRelease && (
+            <Button size="sm" variant="outline" className="ml-auto shrink-0" onClick={onRelease}>
+              <PhoneForwarded className="mr-2 h-3.5 w-3.5" />
+              Release
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Progress summary */}
       <Card className="p-4">
         <div className="flex items-center justify-between text-sm">
@@ -69,7 +92,7 @@ export function OrderLoadScheduleTab({
             {loadPlan.effectiveSpacing} min spacing
           </p>
           {!isTerminal && loadPlan.remainingCount > 0 && (
-            <Button size="sm" onClick={onQueueAll} disabled={isPastDeliveryDate}>
+            <Button size="sm" onClick={onQueueAll} disabled={isPastDeliveryDate || isHeld}>
               Queue All ({loadPlan.remainingCount})
             </Button>
           )}
@@ -136,7 +159,7 @@ export function OrderLoadScheduleTab({
                     {matchedTicket?.driverName ?? "\u2014"}
                   </TableCell>
                   <TableCell>
-                    {load.status === "planned" && !isTerminal && !isPastDeliveryDate ? (
+                    {load.status === "planned" && !isTerminal && !isPastDeliveryDate && !isUnreleasedWillCall && !isHeld ? (
                       <Button variant="outline" size="sm" onClick={() => onDispatchLoad(load)}>
                         Dispatch
                       </Button>

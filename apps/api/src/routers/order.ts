@@ -6,7 +6,6 @@ import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
-
 export const orderRouter = router({
   list: authedProcedure.query(({ ctx }) =>
     ctx.repositories.order.listByTenant(ctx.tenantId)),
@@ -169,10 +168,15 @@ export const orderRouter = router({
   hold: dispatcherProcedure
     .input(z.object({ orderId: z.string(), reason: z.string().max(2000) }))
     .mutation(async ({ ctx, input }) => {
+      const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
+      if (!order) throwNotFound("Order", input.orderId);
+      if (order.heldAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Order is already on hold." });
+      }
       const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
-        status: "on_hold",
+        heldAt: new Date(),
+        holdReason: input.reason,
       });
-      if (!updated) throwNotFound("Order", input.orderId);
       return updated;
     }),
 
@@ -181,13 +185,33 @@ export const orderRouter = router({
     .mutation(async ({ ctx, input }) => {
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
       if (!order) throwNotFound("Order", input.orderId);
-      if (order.status !== "on_hold") {
+      if (!order.heldAt) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Order is not on hold." });
       }
       const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
-        status: "confirmed",
+        heldAt: null,
+        holdReason: null,
       });
       return updated;
+    }),
+
+  release: dispatcherProcedure
+    .input(z.object({ orderId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
+      if (!order) throwNotFound("Order", input.orderId);
+      if (order.orderType !== "will_call") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only will-call orders can be released." });
+      }
+      if (order.releasedAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Order has already been released." });
+      }
+
+      await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
+        releasedAt: new Date(),
+      });
+
+      return { released: true };
     }),
 
   delete: dispatcherProcedure

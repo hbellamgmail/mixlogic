@@ -181,6 +181,8 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
       if (data.cancelledAt !== undefined) setData.cancelledAt = data.cancelledAt ?? null;
       if (data.cancelReason !== undefined) setData.cancelReason = data.cancelReason ?? null;
       if (data.holdReason !== undefined) setData.holdReason = data.holdReason ?? null;
+      if (data.releasedAt !== undefined) setData.releasedAt = data.releasedAt ?? null;
+      if (data.heldAt !== undefined) setData.heldAt = data.heldAt ?? null;
       const [row] = await db
         .update(orders)
         .set(setData)

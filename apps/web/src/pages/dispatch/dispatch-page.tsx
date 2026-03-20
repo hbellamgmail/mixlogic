@@ -40,6 +40,7 @@ export function DispatchPage() {
     dispatchLoad,
     availableDrivers,
     assignDriver,
+    releaseOrder,
   } = useDispatchJobs();
 
   // Plant filter
@@ -199,6 +200,7 @@ export function DispatchPage() {
                             job={job}
                             expanded={!!expandedMap[job.id]}
                             onToggle={() => toggleJob(job.id)}
+                            onReleaseOrder={releaseOrder}
                           />
                         ))}
                       </div>

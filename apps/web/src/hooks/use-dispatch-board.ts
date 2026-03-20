@@ -321,7 +321,7 @@ export function useDispatchBoard() {
     for (const order of orderMap.values()) {
       // Only show today's orders in active statuses
       if (order.deliveryDate !== today) continue;
-      if (["completed", "cancelled", "on_hold", "invoiced"].includes(order.status)) continue;
+      if (["completed", "cancelled", "invoiced"].includes(order.status)) continue;
 
       const inPipeline = pipelineByOrder.get(order.id) ?? 0;
       const remaining = order.quantityOrdered - order.quantityDelivered - inPipeline;

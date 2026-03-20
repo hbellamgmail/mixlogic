@@ -546,6 +546,8 @@ export const orders = pgTable(
     cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
     cancelReason: text("cancel_reason"),
     holdReason: text("hold_reason"),
+    releasedAt: timestamp("released_at", { withTimezone: true, mode: "date" }),
+    heldAt: timestamp("held_at", { withTimezone: true, mode: "date" }),
 
     // I. People
     salesRepId: text("sales_rep_id"),

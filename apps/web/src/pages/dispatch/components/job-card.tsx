@@ -25,9 +25,10 @@ interface JobCardProps {
   job: DispatchJobViewModel;
   expanded: boolean;
   onToggle: () => void;
+  onReleaseOrder?: (orderId: string) => void;
 }
 
-export function JobCard({ job, expanded, onToggle }: JobCardProps) {
+export function JobCard({ job, expanded, onToggle, onReleaseOrder }: JobCardProps) {
   const totalOrders = job.orders.length;
   const totalTickets = job.orders.reduce((sum, o) => sum + o.tickets.length, 0);
 
@@ -74,7 +75,7 @@ export function JobCard({ job, expanded, onToggle }: JobCardProps) {
       {expanded && (
         <div className="space-y-2 border-t px-4 py-3">
           {job.orders.map((order) => (
-            <OrderCard key={order.id} order={order} />
+            <OrderCard key={order.id} order={order} onRelease={onReleaseOrder} />
           ))}
           {job.suggestions.map((s) => (
             <CopilotInline key={s.id} suggestion={s} />

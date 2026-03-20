@@ -75,6 +75,7 @@ export function OrdersPage() {
     cancelOrder,
     holdOrder,
     resumeOrder,
+    releaseOrder,
   } = useQueueOrders(dateRange.startDate, dateRange.endDate);
 
   const [addOpen, setAddOpen] = useState(false);
@@ -98,10 +99,8 @@ export function OrdersPage() {
         label: "Status",
         options: [
           { value: "draft", label: "Draft" },
-          { value: "confirmed", label: "Confirmed" },
           { value: "scheduled", label: "Scheduled" },
           { value: "in_progress", label: "In Progress" },
-          { value: "on_hold", label: "On Hold" },
           { value: "completed", label: "Completed" },
           { value: "cancelled", label: "Cancelled" },
           { value: "invoiced", label: "Invoiced" },
@@ -168,12 +167,12 @@ export function OrdersPage() {
   // Metrics
   const totalOrders = orders.length;
   const pendingCount = orders.filter(
-    (o) => o.status === "draft" || o.status === "confirmed",
+    (o) => o.status === "draft",
   ).length;
   const inProgressCount = orders.filter(
     (o) => o.status === "in_progress" || o.status === "scheduled",
   ).length;
-  const onHoldCount = orders.filter((o) => o.status === "on_hold").length;
+  const onHoldCount = orders.filter((o) => !!o.heldAt).length;
   const hotLoadCount = orders.filter((o) => o.priority === "hot_load").length;
   const totalOrdered = orders.reduce((sum, o) => sum + o.quantityOrdered, 0);
   const totalDelivered = orders.reduce((sum, o) => sum + o.quantityDelivered, 0);
@@ -231,6 +230,15 @@ export function OrdersPage() {
       toast.success("Order resumed.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to resume order.");
+    }
+  }
+
+  async function handleRelease(order: OrderListViewModel) {
+    try {
+      await releaseOrder(order.id);
+      toast.success("Will-call order released.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to release order.");
     }
   }
 
@@ -335,6 +343,7 @@ export function OrdersPage() {
                   onCancel={setCancellingOrder}
                   onHold={setHoldingOrder}
                   onResume={handleResume}
+                  onRelease={handleRelease}
                 />
               )}
             </div>

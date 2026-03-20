@@ -10,13 +10,11 @@ import { formatLastUpdate, formatTime } from "@/lib/format";
 
 const orderStatusToneMap: Record<string, UiTone> = {
   draft: "neutral",
-  confirmed: "success",
   scheduled: "info",
   in_progress: "info",
   completed: "success",
   invoiced: "neutral",
   cancelled: "danger",
-  on_hold: "warning",
 };
 
 const priorityToneMap: Record<string, UiTone> = {
@@ -125,6 +123,9 @@ export function mapOrderToViewModel(
     copilotConfidence: order.copilotConfidence,
 
     notes: order.notes,
+
+    releasedAt: order.releasedAt,
+    heldAt: order.heldAt,
 
     ticketCount,
     lastUpdateLabel: formatLastUpdate(order.updatedAt),

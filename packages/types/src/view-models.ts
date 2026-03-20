@@ -348,6 +348,7 @@ export interface DispatchTicketViewModel {
 export interface DispatchOrderViewModel {
   id: string;
   code: string;
+  orderType: "standard" | "will_call";
   mixDescription: string;
   windowLabel: string;
   totalYd: number;
@@ -355,6 +356,8 @@ export interface DispatchOrderViewModel {
   plantName: string;
   plantId: string;
   tone: UiTone;
+  releasedAt: Date | null;
+  heldAt: Date | null;
   tickets: DispatchTicketViewModel[];
 }
 
@@ -403,6 +406,8 @@ export interface PlantCapacitySlotViewModel {
   capacity: number;
   level: CapacityLevel;
   tone: UiTone;
+  /** True for the slot matching the current hour — used for visual highlight */
+  isCurrent: boolean;
 }
 
 export interface PlantCapacityViewModel {
@@ -995,6 +1000,10 @@ export interface OrderListViewModel {
 
   // Notes
   notes: string | null;
+
+  // Lifecycle flags
+  releasedAt: Date | null;
+  heldAt: Date | null;
 
   // Derived
   ticketCount: number;

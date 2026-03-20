@@ -89,7 +89,6 @@ export function TicketsPage() {
         key: "status",
         label: "Status",
         options: [
-          { value: "will_call", label: "Will Call" },
           { value: "on_hold", label: "On Hold" },
           { value: "scheduled", label: "Scheduled" },
           { value: "assigned", label: "Assigned" },
