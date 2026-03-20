@@ -317,97 +317,112 @@ export function useDispatchJobs() {
     for (const [jobId, orders] of byJob) {
       const job = jobMap.get(jobId);
       const customer = job?.customerId ? customerMap.get(job.customerId) : null;
-
-      const mappedOrders = orders.map(mapOrder);
-
-      // Flatten all tickets for priority/urgency analysis
-      const allOrderTickets = mappedOrders.flatMap((o) => o.tickets);
-
-      // Time group: based on earliest requested time
-      const earliestTime = orders.reduce((min, o) => {
-        if (!o.requestedTime) return min;
-        const t = new Date(o.requestedTime).getTime();
-        return t < min ? t : min;
-      }, Infinity);
-
-      // Check if all orders in this job group are completed
-      const allCompleted = orders.every((o) => o.status === "completed");
-
-      let timeGroup: DispatchTimeGroup;
-      if (allCompleted) {
-        timeGroup = "completed";
-      } else if (earliestTime <= now) {
-        timeGroup = "now";
-      } else if (earliestTime <= now + 3600_000) {
-        timeGroup = "next_hour";
-      } else {
-        timeGroup = "later";
-      }
-
-      // Priority + stage label
-      const hasDanger = allOrderTickets.some((t) => t.tone === "danger");
-      const hasWarning = allOrderTickets.some((t) => t.tone === "warning");
-      const hasActive = allOrderTickets.some(
-        (t) => t.stage !== "queued" && t.stage !== "complete",
-      );
-
-      let priority: UiTone;
-      let stageLabel: string;
-      if (allCompleted) {
-        priority = "success";
-        stageLabel = "Completed";
-      } else if (hasDanger) {
-        priority = "danger";
-        stageLabel = "At risk";
-      } else if (hasWarning) {
-        priority = "warning";
-        stageLabel = "Watch";
-      } else if (hasActive) {
-        priority = "info";
-        stageLabel = "Active";
-      } else if (allOrderTickets.length === 0) {
-        priority = "neutral";
-        stageLabel = "Not started";
-      } else if (timeGroup === "later") {
-        priority = "neutral";
-        stageLabel = "Scheduled";
-      } else {
-        priority = "success";
-        stageLabel = "On track";
-      }
-
-      // Urgency label for danger/warning
-      let urgencyLabel: string | undefined;
-      if (priority === "danger" || priority === "warning") {
-        // Find the most overdue ticket's scheduled time
-        const overdueTimes = allOrderTickets
-          .filter((t) => t.stage === "queued" && t.tone !== "success" && t.tone !== "neutral")
-          .map((t) => {
-            const raw = (ticketsByOrderMap.get(orders[0].id) ?? [])
-              .find((rt) => rt.id === t.id);
-            return raw?.scheduledTime ? new Date(raw.scheduledTime).getTime() : null;
-          })
-          .filter(Boolean) as number[];
-
-        if (overdueTimes.length > 0) {
-          const mostUrgent = Math.min(...overdueTimes);
-          const minAway = Math.max(0, Math.round((mostUrgent - now) / 60_000));
-          urgencyLabel = minAway === 0 ? "Now" : `${minAway} min`;
-        }
-      }
-
-      jobs.push({
-        id: jobId === "__unassigned__" ? `unassigned-${orders[0].id}` : jobId,
+      const baseId = jobId === "__unassigned__" ? `unassigned-${orders[0].id}` : jobId;
+      const baseFields = {
         code: job?.code ?? "Unassigned",
         customerName: customer?.name ?? "Unknown",
         siteAddress: job ? (formatAddress(job.siteAddress) ?? "—") : "—",
-        priority,
-        stageLabel,
-        urgencyLabel,
-        orders: mappedOrders,
-        suggestions: [], // placeholder — copilot wired later
-        timeGroup,
-      });
+      };
+
+      // Split orders into active vs completed so completed orders always
+      // appear in the Completed section even when the job has other active orders
+      const completedOrders = orders.filter((o) => o.status === "completed");
+      const activeOrders = orders.filter((o) => o.status !== "completed");
+
+      // ── Completed entry ───────────────────────────────────────────
+      if (completedOrders.length > 0) {
+        const mappedCompleted = completedOrders.map(mapOrder);
+        jobs.push({
+          ...baseFields,
+          id: activeOrders.length > 0 ? `${baseId}__completed` : baseId,
+          priority: "success",
+          stageLabel: "Completed",
+          orders: mappedCompleted,
+          suggestions: [],
+          timeGroup: "completed",
+        });
+      }
+
+      // ── Active entry ──────────────────────────────────────────────
+      if (activeOrders.length > 0) {
+        const mappedActive = activeOrders.map(mapOrder);
+        const allOrderTickets = mappedActive.flatMap((o) => o.tickets);
+
+        // Time group: based on earliest requested time
+        const earliestTime = activeOrders.reduce((min, o) => {
+          if (!o.requestedTime) return min;
+          const t = new Date(o.requestedTime).getTime();
+          return t < min ? t : min;
+        }, Infinity);
+
+        let timeGroup: DispatchTimeGroup;
+        if (earliestTime <= now) {
+          timeGroup = "now";
+        } else if (earliestTime <= now + 3600_000) {
+          timeGroup = "next_hour";
+        } else {
+          timeGroup = "later";
+        }
+
+        // Priority + stage label
+        const hasDanger = allOrderTickets.some((t) => t.tone === "danger");
+        const hasWarning = allOrderTickets.some((t) => t.tone === "warning");
+        const hasActive = allOrderTickets.some(
+          (t) => t.stage !== "queued" && t.stage !== "complete",
+        );
+
+        let priority: UiTone;
+        let stageLabel: string;
+        if (hasDanger) {
+          priority = "danger";
+          stageLabel = "At risk";
+        } else if (hasWarning) {
+          priority = "warning";
+          stageLabel = "Watch";
+        } else if (hasActive) {
+          priority = "info";
+          stageLabel = "Active";
+        } else if (allOrderTickets.length === 0) {
+          priority = "neutral";
+          stageLabel = "Not started";
+        } else if (timeGroup === "later") {
+          priority = "neutral";
+          stageLabel = "Scheduled";
+        } else {
+          priority = "success";
+          stageLabel = "On track";
+        }
+
+        // Urgency label for danger/warning
+        let urgencyLabel: string | undefined;
+        if (priority === "danger" || priority === "warning") {
+          const overdueTimes = allOrderTickets
+            .filter((t) => t.stage === "queued" && t.tone !== "success" && t.tone !== "neutral")
+            .map((t) => {
+              const raw = (ticketsByOrderMap.get(activeOrders[0].id) ?? [])
+                .find((rt) => rt.id === t.id);
+              return raw?.scheduledTime ? new Date(raw.scheduledTime).getTime() : null;
+            })
+            .filter(Boolean) as number[];
+
+          if (overdueTimes.length > 0) {
+            const mostUrgent = Math.min(...overdueTimes);
+            const minAway = Math.max(0, Math.round((mostUrgent - now) / 60_000));
+            urgencyLabel = minAway === 0 ? "Now" : `${minAway} min`;
+          }
+        }
+
+        jobs.push({
+          ...baseFields,
+          id: baseId,
+          priority,
+          stageLabel,
+          urgencyLabel,
+          orders: mappedActive,
+          suggestions: [],
+          timeGroup,
+        });
+      }
     }
 
     // Sort: danger first, then warning, then by time group order; completed always last
