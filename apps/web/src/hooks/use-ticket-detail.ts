@@ -16,7 +16,6 @@ const ticketStatusToneMap: Record<string, UiTone> = {
   assigned: "info", batching: "info", loaded: "info",
   in_transit: "info", at_site: "success", pouring: "success",
   returning: "info", completed: "success",
-  cancelled: "danger",
 };
 
 const billingStatusToneMap: Record<string, UiTone> = {
@@ -33,7 +32,7 @@ const statusPhaseMap: Record<string, TicketStatusPhase> = {
   in_transit: "in_transit",
   at_site: "on_site", pouring: "on_site",
   returning: "returning",
-  completed: "terminal", cancelled: "terminal",
+  completed: "terminal",
 };
 
 /* ------------------------------------------------------------------ */
@@ -82,8 +81,8 @@ function mapTicketDetail(
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
     heldAt: ticket.heldAt,
-    rejectedAt: ticket.rejectedAt,
     voidedAt: ticket.voidedAt,
+    outcome: ticket.outcome,
 
     orderId: ticket.orderId,
     orderNumber: order?.orderNumber ?? "\u2014",
@@ -157,17 +156,13 @@ function mapTicketDetail(
     returnNotes: ticket.returnNotes,
     returnDisposition: ticket.returnDisposition,
 
-    rejectedAt: ticket.rejectedAt,
-    rejectReason: ticket.rejectReason,
-    rejectNotes: ticket.rejectNotes,
-    rejectFault: ticket.rejectFault,
+    // Outcome (unified cancel/reject)
+    outcomeAt: ticket.outcomeAt ?? null,
+    outcomeReason: ticket.outcomeReason ?? null,
+    outcomeNotes: ticket.outcomeNotes ?? null,
+    outcomeBy: ticket.outcomeBy ?? null,
 
-    cancelledAt: ticket.cancelledAt,
-    cancelledBy: ticket.cancelledBy,
-    cancelReason: ticket.cancelReason,
-    cancelChargeType: ticket.cancelChargeType,
-
-    voidedAt: ticket.voidedAt,
+    // Void (billing clerk action)
     voidedBy: ticket.voidedBy,
     voidReason: ticket.voidReason,
 
@@ -265,12 +260,6 @@ export function useTicketDetail(ticketId: string) {
       utils.ticket.listToday.invalidate();
     },
   });
-  const voidMut = trpc.ticket.void.useMutation({
-    onSuccess: () => {
-      utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
-    },
-  });
   const addExtraMut = trpc.ticket.addExtra.useMutation({
     onSuccess: () => utils.ticket.listExtras.invalidate({ ticketId }),
   });
@@ -308,13 +297,13 @@ export function useTicketDetail(ticketId: string) {
       utils.ticket.listToday.invalidate();
     },
   });
-  const updateBillingStatusMut = trpc.ticket.updateBillingStatus.useMutation({
+  // Void is a billing-clerk action — kept available, gate behind role in future
+  const voidMut = trpc.ticket.void.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
       utils.ticket.listToday.invalidate();
     },
   });
-
   // Lookups
   const orderLookup = new Map<string, Order>();
   for (const o of ordersQuery.data ?? []) orderLookup.set(o.id, o);
@@ -357,8 +346,8 @@ export function useTicketDetail(ticketId: string) {
       workersQuery.isLoading || mixesQuery.isLoading,
     error: ticketQuery.error,
     updateTicket: (input: TicketUpdateInput) => updateMut.mutateAsync({ ticketId, ...input }),
-    cancelTicket: (reason: "customer_request" | "credit_hold" | "weather" | "plant_breakdown" | "truck_unavailable" | "dispatcher_decision" | "duplicate" | "other") =>
-      cancelMut.mutateAsync({ ticketId, reason }),
+    cancelTicket: (reason: string, notes?: string) =>
+      cancelMut.mutateAsync({ ticketId, reason, notes }),
     voidTicket: (reason: string) => voidMut.mutateAsync({ ticketId, reason }),
     addExtra: (extraId: string, quantity: number, unitPrice: number, waived?: boolean) =>
       addExtraMut.mutateAsync({ ticketId, extraId, quantity, unitPrice, amount: quantity * unitPrice, waived }),
@@ -369,13 +358,11 @@ export function useTicketDetail(ticketId: string) {
     transitionTicket: (toStatus: string) => transitionMut.mutateAsync({ ticketId, toStatus }),
     holdTicket: (reason?: string) => holdMut.mutateAsync({ ticketId, reason }),
     resumeTicket: () => resumeMut.mutateAsync({ ticketId }),
-    rejectTicket: (reason: string, fault: "producer" | "customer" | "disputed", notes?: string) =>
-      rejectMut.mutateAsync({ ticketId, reason, fault, notes }),
-    updateBillingStatus: (billingStatus: string) =>
-      updateBillingStatusMut.mutateAsync({ ticketId, billingStatus }),
+    rejectTicket: (reason: string, billable: boolean, notes?: string) =>
+      rejectMut.mutateAsync({ ticketId, reason, billable, notes }),
     assignTruckDriver: (truckId?: string, driverId?: string) =>
       updateMut.mutateAsync({ ticketId, ...(truckId !== undefined && { truckId }), ...(driverId !== undefined && { driverId }) }),
     isTransitioning: transitionMut.isPending || holdMut.isPending || resumeMut.isPending ||
-      rejectMut.isPending || updateBillingStatusMut.isPending,
+      rejectMut.isPending || cancelMut.isPending,
   };
 }

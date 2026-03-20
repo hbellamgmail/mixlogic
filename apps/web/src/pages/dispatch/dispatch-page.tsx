@@ -9,7 +9,9 @@ import { useDispatchJobs } from "@/hooks/use-dispatch-jobs";
 import { DispatchMetrics } from "./components/dispatch-metrics";
 import { FleetSidebar, TruckDragOverlay } from "./components/fleet-sidebar";
 import { JobCard } from "./components/job-card";
+import { OrderSidebar } from "./components/order-sidebar";
 import { PlantCapacityStrip } from "./components/plant-capacity-strip";
+import { TicketSidebar } from "./components/ticket-sidebar";
 
 const timeGroupLabel: Record<DispatchTimeGroup, string> = {
   now: "Now",
@@ -53,6 +55,20 @@ export function DispatchPage() {
 
   // Completed section toggle — collapsed by default
   const [completedExpanded, setCompletedExpanded] = useState(false);
+
+  // Sidebars — mutual exclusion: only one open at a time
+  const [sidebarOrderId, setSidebarOrderId] = useState<string | null>(null);
+  const [sidebarTicketId, setSidebarTicketId] = useState<string | null>(null);
+
+  const handleOrderClick = useCallback((id: string) => {
+    setSidebarTicketId(null);
+    setSidebarOrderId(id);
+  }, []);
+
+  const handleTicketClick = useCallback((id: string) => {
+    setSidebarOrderId(null);
+    setSidebarTicketId(id);
+  }, []);
 
   const filteredJobs = useMemo(() => {
     if (!selectedPlantId) return dispatchJobs;
@@ -223,6 +239,8 @@ export function DispatchPage() {
                             expanded={!!expandedMap[job.id]}
                             onToggle={() => toggleJob(job.id)}
                             onReleaseOrder={releaseOrder}
+                            onOrderClick={handleOrderClick}
+                            onTicketClick={handleTicketClick}
                           />
                         ))}
                       </div>
@@ -260,6 +278,8 @@ export function DispatchPage() {
                               expanded={!!expandedMap[job.id]}
                               onToggle={() => toggleJob(job.id)}
                               onReleaseOrder={releaseOrder}
+                              onOrderClick={handleOrderClick}
+                              onTicketClick={handleTicketClick}
                               compact
                             />
                           ))}
@@ -290,6 +310,10 @@ export function DispatchPage() {
           {activeTruck ? <TruckDragOverlay truck={activeTruck} /> : null}
         </DragOverlay>
       </DndContext>
+
+      {/* Order detail sidebar */}
+      <OrderSidebar orderId={sidebarOrderId} onClose={() => setSidebarOrderId(null)} />
+      <TicketSidebar ticketId={sidebarTicketId} onClose={() => setSidebarTicketId(null)} />
     </AppShell>
   );
 }

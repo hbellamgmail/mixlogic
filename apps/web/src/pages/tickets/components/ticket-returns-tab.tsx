@@ -12,16 +12,21 @@ function Row({ label, value }: { label: string; value: string | number | null | 
   );
 }
 
+const OUTCOME_LABELS: Record<string, string> = {
+  cancelled: "Cancelled",
+  rejected_not_billable: "Rejected (Not Billable)",
+  rejected_billable: "Rejected (Billable)",
+};
+
 interface TicketReturnsTabProps {
   ticket: TicketDetailViewModel;
 }
 
 export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
   const hasReturn = ticket.returnReason != null;
-  const hasRejection = ticket.rejectedAt != null;
-  const hasCancellation = ticket.cancelledAt != null;
+  const hasOutcome = ticket.outcome != null;
   const hasVoid = ticket.voidedAt != null;
-  const hasAnything = hasReturn || hasRejection || hasCancellation || hasVoid;
+  const hasAnything = hasReturn || hasOutcome || hasVoid;
 
   if (!hasAnything) {
     return (
@@ -56,43 +61,28 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
         </Card>
       )}
 
-      {/* Rejection */}
-      {hasRejection && (
+      {/* Outcome (cancel or reject) */}
+      {hasOutcome && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Rejection</CardTitle>
+            <CardTitle className="text-base">
+              {ticket.outcome === "cancelled" ? "Cancellation" : "Rejection"}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-1">
+            <Row label="Outcome" value={OUTCOME_LABELS[ticket.outcome!] ?? ticket.outcome} />
             <Row
-              label="Rejected At"
-              value={ticket.rejectedAt ? new Date(ticket.rejectedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : null}
+              label="At"
+              value={ticket.outcomeAt ? new Date(ticket.outcomeAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : null}
             />
-            <Row label="Reason" value={ticket.rejectReason ? capitalize(ticket.rejectReason) : null} />
-            <Row label="Fault" value={ticket.rejectFault ? capitalize(ticket.rejectFault) : null} />
-            {ticket.rejectNotes && (
+            <Row label="Reason" value={ticket.outcomeReason ? capitalize(ticket.outcomeReason) : null} />
+            <Row label="By" value={ticket.outcomeBy} />
+            {ticket.outcomeNotes && (
               <div className="pt-2">
                 <p className="text-xs text-muted-foreground">Notes</p>
-                <p className="mt-0.5 text-sm">{ticket.rejectNotes}</p>
+                <p className="mt-0.5 text-sm">{ticket.outcomeNotes}</p>
               </div>
             )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Cancellation */}
-      {hasCancellation && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Cancellation</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1">
-            <Row
-              label="Cancelled At"
-              value={ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : null}
-            />
-            <Row label="Reason" value={ticket.cancelReason ? capitalize(ticket.cancelReason) : null} />
-            <Row label="Charge Type" value={ticket.cancelChargeType ? capitalize(ticket.cancelChargeType) : null} />
-            <Row label="Cancelled By" value={ticket.cancelledBy} />
           </CardContent>
         </Card>
       )}

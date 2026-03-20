@@ -618,6 +618,13 @@ export const tickets = pgTable(
     billingStatus: text("billing_status").notNull().default("unbilled"),
     heldAt: timestamp("held_at", { withTimezone: true, mode: "date" }),
 
+    // D2. Outcome (unified cancel/reject)
+    outcome: text("outcome"),
+    outcomeAt: timestamp("outcome_at", { withTimezone: true, mode: "date" }),
+    outcomeReason: text("outcome_reason"),
+    outcomeNotes: text("outcome_notes"),
+    outcomeBy: text("outcome_by"),
+
     // E. Lifecycle timestamps
     scheduledTime: timestamp("scheduled_time", { withTimezone: true, mode: "date" }).notNull(),
     assignedTime: timestamp("assigned_time", { withTimezone: true, mode: "date" }),
@@ -719,6 +726,7 @@ export const tickets = pgTable(
     orderIdx: index("tickets_order_idx").on(table.tenantId, table.orderId),
     statusIdx: index("tickets_status_idx").on(table.tenantId, table.status),
     billingStatusIdx: index("tickets_billing_status_idx").on(table.tenantId, table.billingStatus),
+    outcomeIdx: index("tickets_outcome_idx").on(table.tenantId, table.outcome),
     driverIdx: index("tickets_driver_idx").on(table.tenantId, table.driverId),
     customerIdx: index("tickets_customer_idx").on(table.tenantId, table.customerId),
   }),

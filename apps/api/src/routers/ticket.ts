@@ -6,7 +6,7 @@ import {
   ticketStatusSchema,
   billingStatusSchema,
   rejectReasonSchema,
-  rejectFaultSchema,
+  cancelReasonSchema,
   checkDispatchDate,
 } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
@@ -19,7 +19,10 @@ import {
   isValidTransition,
   getTransitionTimestamps,
   getTruckSyncUpdate,
+  getCancelTruckRelease,
   determineInitialStatus,
+  deriveBillingStatus,
+  isTicketTerminal,
   TICKET_TRANSITIONS,
 } from "../lib/ticket-state-machine";
 import { resolveDriverForTruck } from "../lib/resolve-driver";
@@ -37,9 +40,12 @@ async function recalcDelivered(
   repos: { order: { update: Function }; ticket: { listByOrder: Function } },
 ) {
   const orderTickets = await repos.ticket.listByOrder(orderId, tenantId);
-  const total = orderTickets.reduce((sum: number, t: { id: string; status: string; quantityDischarged: number | null; quantityYd: number }) => {
+  const total = orderTickets.reduce((sum: number, t: { id: string; status: string; outcome?: string | null; voidedAt?: Date | null; quantityDischarged: number | null; quantityYd: number }) => {
     if (t.id === excludeTicketId) return sum;
-    if (t.status === "completed") return sum + (t.quantityDischarged ?? t.quantityYd);
+    // Only count completed tickets that aren't cancelled or voided
+    if (t.status === "completed" && t.outcome !== "cancelled" && !t.voidedAt) {
+      return sum + (t.quantityDischarged ?? t.quantityYd);
+    }
     return sum;
   }, 0);
   await repos.order.update(orderId, tenantId, { quantityDelivered: total });
@@ -245,30 +251,31 @@ export const ticketRouter = router({
     .input(z.object({
       ticketId: z.string(),
       toStatus: ticketStatusSchema,
-      // Optional fields for specific transitions
       driverId: z.string().optional(),
-      cancelReason: z.enum([
-        "customer_request", "credit_hold", "weather",
-        "plant_breakdown", "truck_unavailable", "dispatcher_decision",
-        "duplicate", "other",
-      ]).optional(),
-      cancelChargeType: z.enum(["none", "partial", "full"]).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
 
-      // Block transitions on held tickets (except cancellation)
-      if (ticket!.heldAt && input.toStatus !== "cancelled") {
+      // Block transitions on held tickets
+      if (ticket!.heldAt) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Ticket is on hold. Resume it before transitioning.",
         });
       }
 
+      // Block transitions on cancelled tickets
+      if (ticket!.outcome === "cancelled") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Ticket has been cancelled. Cannot transition.",
+        });
+      }
+
       // Validate transition
       if (!isValidTransition(ticket!.status, input.toStatus)) {
-        const allowed = TICKET_TRANSITIONS[ticket!.status];
+        const allowed = TICKET_TRANSITIONS[ticket!.status] ?? [];
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: `Cannot transition from "${ticket!.status}" to "${input.toStatus}". Allowed: ${allowed.join(", ") || "none"}.`,
@@ -323,11 +330,9 @@ export const ticketRouter = router({
         updateData.assignedTime = now;
       }
 
-      // Set cancel fields
-      if (input.toStatus === "cancelled") {
-        updateData.cancelledBy = ctx.user?.id ?? null;
-        if (input.cancelReason) updateData.cancelReason = input.cancelReason;
-        if (input.cancelChargeType) updateData.cancelChargeType = input.cancelChargeType;
+      // Auto-derive billing on completion
+      if (input.toStatus === "completed" && !ticket!.outcome && !ticket!.voidedAt) {
+        updateData.billingStatus = "ready_to_bill";
       }
 
       // Update ticket
@@ -345,35 +350,21 @@ export const ticketRouter = router({
       // On completion: update order's quantityDelivered
       if (input.toStatus === "completed") {
         const deliveredQty = ticket!.quantityDischarged ?? ticket!.quantityYd;
-        // Sum all completed tickets for this order
         const orderTickets = await ctx.repositories.ticket.listByOrder(ticket!.orderId, ctx.tenantId);
         const totalDelivered = orderTickets.reduce((sum, t) => {
-          if (t.id === ticket!.id) {
-            // Use the current ticket's qty (it was just completed)
-            return sum + deliveredQty;
-          }
-          if (t.status === "completed") {
+          if (t.id === ticket!.id) return sum + deliveredQty;
+          if (t.status === "completed" && t.outcome !== "cancelled" && !t.voidedAt) {
             return sum + (t.quantityDischarged ?? t.quantityYd);
           }
           return sum;
         }, 0);
-        // Update ticket's cumulativeDelivered
         await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
           quantityDischarged: deliveredQty,
           cumulativeDelivered: totalDelivered,
         });
-        // Update order's quantityDelivered
         await ctx.repositories.order.update(ticket!.orderId, ctx.tenantId, {
           quantityDelivered: totalDelivered,
         });
-      }
-
-      // If transitioning a completed ticket to cancelled/void, recalculate quantityDelivered
-      if (
-        ticket!.status === "completed" &&
-        (input.toStatus === "cancelled" || input.toStatus === "void")
-      ) {
-        await recalcDelivered(ticket!.orderId, ctx.tenantId, ticket!.id, ctx.repositories);
       }
 
       // Sync order status based on all ticket states
@@ -610,33 +601,60 @@ export const ticketRouter = router({
   cancel: dispatcherProcedure
     .input(z.object({
       ticketId: z.string(),
-      reason: z.enum([
-        "customer_request", "credit_hold", "weather",
-        "plant_breakdown", "truck_unavailable", "dispatcher_decision",
-        "duplicate", "other",
-      ]),
-      chargeType: z.enum(["none", "partial", "full"]).default("none"),
+      reason: cancelReasonSchema,
+      notes: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
+
+      // Cannot cancel a ticket that already has an outcome
+      if (ticket!.outcome) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Ticket already has outcome "${ticket!.outcome}".`,
+        });
+      }
+      // Cannot cancel a completed ticket
+      if (ticket!.status === "completed") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot cancel a completed ticket. Use void instead.",
+        });
+      }
+
+      const now = new Date();
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
-        status: "cancelled",
-        cancelledAt: new Date(),
+        // Outcome — do NOT change operational status
+        outcome: "cancelled",
+        outcomeAt: now,
+        outcomeBy: ctx.user?.id ?? null,
+        outcomeReason: input.reason,
+        outcomeNotes: input.notes ?? null,
+        // Auto-derive billing: cancel is always not billable
+        billingStatus: "not_billable",
+        // Backfill deprecated fields for audit trail
+        cancelledAt: now,
         cancelledBy: ctx.user?.id ?? null,
         cancelReason: input.reason,
-        cancelChargeType: input.chargeType,
       });
-      // If cancelling a completed ticket, recalculate order's quantityDelivered
-      if (ticket!.status === "completed") {
-        await recalcDelivered(ticket!.orderId, ctx.tenantId, ticket!.id, ctx.repositories);
+
+      // Release truck if assigned
+      if (ticket!.truckId) {
+        const truckRelease = getCancelTruckRelease(ticket!);
+        if (truckRelease) {
+          await ctx.repositories.truck.updateLiveStatus(ticket!.truckId, ctx.tenantId, truckRelease);
+        }
       }
-      // Sync order status (may complete or cancel order if all tickets are terminal)
+
+      // Sync order status (may cancel order if all tickets are now terminal)
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
-      ctx.publish(["tickets", "orders"]);
+      ctx.publish(["tickets", "orders", "trucks"]);
       return updated;
     }),
 
+  // Void is a billing-clerk action — retroactively removes a ticket from billing.
+  // In future, gate this behind a billing-role check instead of dispatcher.
   void: dispatcherProcedure
     .input(z.object({
       ticketId: z.string(),
@@ -646,8 +664,11 @@ export const ticketRouter = router({
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
       // Void is a flag — only allowed on terminal tickets that aren't already voided
-      if (ticket!.status !== "completed" && ticket!.status !== "cancelled") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Only completed or cancelled tickets can be voided." });
+      if (!isTicketTerminal(ticket!.status, ticket!.outcome)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Only terminal tickets (completed or cancelled) can be voided.",
+        });
       }
       if (ticket!.voidedAt) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket has already been voided." });
@@ -710,31 +731,49 @@ export const ticketRouter = router({
     .input(z.object({
       ticketId: z.string(),
       reason: rejectReasonSchema,
-      fault: rejectFaultSchema,
+      billable: z.boolean(),
       notes: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
-      const eligible = ["at_site", "pouring", "returning"];
+
+      // Reject only allowed during physical delivery stages
+      const eligible = ["in_transit", "at_site", "pouring", "returning"];
       if (!eligible.includes(ticket!.status)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: `Cannot reject a ticket in "${ticket!.status}" status. Eligible: ${eligible.join(", ")}.`,
         });
       }
-      if (ticket!.rejectedAt) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket has already been rejected." });
+      // Cannot reject if already has an outcome
+      if (ticket!.outcome) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Ticket already has outcome "${ticket!.outcome}".`,
+        });
       }
-      // Rejection is a flag — billing defaults to not_billable unless customer at fault
-      const billingStatus = input.fault === "customer" ? "ready_to_bill" : "not_billable";
+
+      const now = new Date();
+      const outcome = input.billable ? "rejected_billable" as const : "rejected_not_billable" as const;
+      const billingStatus = deriveBillingStatus(outcome, null);
+
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
-        rejectedAt: new Date(),
-        rejectReason: input.reason,
-        rejectFault: input.fault,
-        rejectNotes: input.notes ?? null,
+        // Outcome — do NOT change operational status
+        outcome,
+        outcomeAt: now,
+        outcomeBy: ctx.user?.id ?? null,
+        outcomeReason: input.reason,
+        outcomeNotes: input.notes ?? null,
+        // Auto-derive billing
         billingStatus,
+        // Backfill deprecated fields for audit trail
+        rejectedAt: now,
+        rejectReason: input.reason,
+        rejectNotes: input.notes ?? null,
+        rejectFault: input.billable ? "customer" : "producer",
       });
+      ctx.publish(["tickets"]);
       return updated;
     }),
 

@@ -24,7 +24,6 @@ const ticketStatusToneMap: Record<string, UiTone> = {
   pouring: "success",
   returning: "info",
   completed: "success",
-  cancelled: "danger",
 };
 
 const billingStatusToneMap: Record<string, UiTone> = {
@@ -53,7 +52,6 @@ function statusToPhase(status: string): TicketStatusPhase {
     case "returning":
       return "returning";
     case "completed":
-    case "cancelled":
       return "terminal";
     default:
       return "pre_dispatch";
@@ -109,8 +107,8 @@ function mapTicketToViewModel(
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
     heldAt: ticket.heldAt,
-    rejectedAt: ticket.rejectedAt,
     voidedAt: ticket.voidedAt,
+    outcome: ticket.outcome,
 
     orderId: ticket.orderId,
     orderNumber: order?.orderNumber ?? "—",
@@ -178,9 +176,6 @@ export function useTickets() {
     onSuccess: () => utils.ticket.listToday.invalidate(),
   });
   const cancelMut = trpc.ticket.cancel.useMutation({
-    onSuccess: () => utils.ticket.listToday.invalidate(),
-  });
-  const voidMut = trpc.ticket.void.useMutation({
     onSuccess: () => utils.ticket.listToday.invalidate(),
   });
   const deleteMut = trpc.ticket.delete.useMutation({
@@ -272,10 +267,8 @@ export function useTickets() {
       workersQuery.error || mixesQuery.error,
     updateTicket: (ticketId: string, input: TicketUpdateInput) =>
       updateMut.mutateAsync({ ticketId, ...input }),
-    cancelTicket: (ticketId: string, reason: "customer_request" | "credit_hold" | "weather" | "plant_breakdown" | "truck_unavailable" | "dispatcher_decision" | "duplicate" | "other") =>
-      cancelMut.mutateAsync({ ticketId, reason }),
-    voidTicket: (ticketId: string, reason: string) =>
-      voidMut.mutateAsync({ ticketId, reason }),
+    cancelTicket: (ticketId: string, reason: string, notes?: string) =>
+      cancelMut.mutateAsync({ ticketId, reason, notes }),
     deleteTicket: (ticketId: string) =>
       deleteMut.mutateAsync({ ticketId }),
     transitionTicket: (ticketId: string, toStatus: string) =>

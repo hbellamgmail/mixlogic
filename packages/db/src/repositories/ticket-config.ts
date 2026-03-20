@@ -158,6 +158,7 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
         "cancelledAt", "cancelledBy", "cancelReason", "cancelChargeType",
         "voidedAt", "voidedBy", "voidReason",
         "heldAt",
+        "outcome", "outcomeAt", "outcomeReason", "outcomeNotes", "outcomeBy",
         "customerSignature", "signedByName", "signedAt",
         "waitTimeMin", "isShortLoad", "isOvertime",
         "shortLoadFee", "waitTimeFee", "overtimeSurcharge",

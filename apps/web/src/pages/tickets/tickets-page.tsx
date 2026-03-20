@@ -49,7 +49,6 @@ export function TicketsPage() {
     isLoading,
     error,
     cancelTicket,
-    voidTicket,
     transitionTicket,
     holdTicket,
     resumeTicket,
@@ -61,10 +60,6 @@ export function TicketsPage() {
   // Cancel dialog state
   const [cancellingTicket, setCancellingTicket] = useState<TicketListViewModel | null>(null);
   const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
-
-  // Void dialog state
-  const [voidingTicket, setVoidingTicket] = useState<TicketListViewModel | null>(null);
-  const [voidReason, setVoidReason] = useState("");
 
   // Hold dialog state
   const [holdingTicket, setHoldingTicket] = useState<TicketListViewModel | null>(null);
@@ -105,7 +100,6 @@ export function TicketsPage() {
           { value: "pouring", label: "Pouring" },
           { value: "returning", label: "Returning" },
           { value: "completed", label: "Completed" },
-          { value: "cancelled", label: "Cancelled" },
         ],
       },
       {
@@ -193,18 +187,6 @@ export function TicketsPage() {
       toast.success("Ticket cancelled.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to cancel ticket.");
-    }
-  }
-
-  async function handleConfirmVoid() {
-    if (!voidingTicket) return;
-    try {
-      await voidTicket(voidingTicket.id, voidReason || "Dispatcher void");
-      setVoidingTicket(null);
-      setVoidReason("");
-      toast.success("Ticket voided.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to void ticket.");
     }
   }
 
@@ -320,7 +302,6 @@ export function TicketsPage() {
                   tickets={filtered}
                   onEdit={setEditingTicket}
                   onCancel={setCancellingTicket}
-                  onVoid={setVoidingTicket}
                   onHold={setHoldingTicket}
                   onResume={handleResume}
                   onTransition={handleTransition}
@@ -380,45 +361,6 @@ export function TicketsPage() {
             </Button>
             <Button variant="destructive" onClick={handleConfirmCancel}>
               Cancel Ticket
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Void dialog */}
-      <Dialog
-        open={!!voidingTicket}
-        onOpenChange={(open) => {
-          if (!open) {
-            setVoidingTicket(null);
-            setVoidReason("");
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Void Ticket</DialogTitle>
-            <DialogDescription>
-              Void ticket <strong>{voidingTicket?.ticketNumber}</strong>? This marks it as not billable.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            placeholder="Reason for voiding..."
-            value={voidReason}
-            onChange={(e) => setVoidReason(e.target.value)}
-          />
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setVoidingTicket(null);
-                setVoidReason("");
-              }}
-            >
-              Back
-            </Button>
-            <Button variant="destructive" onClick={handleConfirmVoid}>
-              Void Ticket
             </Button>
           </DialogFooter>
         </DialogContent>

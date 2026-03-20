@@ -4,7 +4,12 @@ export const ticketStatusSchema = z.enum([
   "scheduled", "assigned",
   "batching", "loaded", "in_transit", "at_site",
   "pouring", "returning", "completed",
+]);
+
+export const ticketOutcomeSchema = z.enum([
   "cancelled",
+  "rejected_not_billable",
+  "rejected_billable",
 ]);
 
 export const billingStatusSchema = z.enum([
@@ -29,6 +34,7 @@ export const rejectReasonSchema = z.enum([
   "customer_not_ready", "duplicate_delivery", "other",
 ]);
 
+/** @deprecated Use ticketOutcomeSchema instead — fault is encoded in the outcome value */
 export const rejectFaultSchema = z.enum(["producer", "customer", "disputed"]);
 
 export const cancelReasonSchema = z.enum([
@@ -37,6 +43,7 @@ export const cancelReasonSchema = z.enum([
   "duplicate", "other",
 ]);
 
+/** @deprecated Cancel is always no-charge — charge type removed */
 export const cancelChargeTypeSchema = z.enum(["none", "partial", "full"]);
 
 import { quantityUnitSchema } from "./order-schemas";
@@ -137,19 +144,26 @@ export const ticketUpdateSchema = z.object({
   returnNotes: z.string().max(2000).nullable().optional(),
   returnDisposition: returnDispositionSchema.nullable().optional(),
 
-  // Rejection
+  // Outcome (unified cancel/reject)
+  outcome: ticketOutcomeSchema.nullable().optional(),
+  outcomeAt: z.coerce.date().nullable().optional(),
+  outcomeReason: z.string().nullable().optional(),
+  outcomeNotes: z.string().max(2000).nullable().optional(),
+  outcomeBy: z.string().nullable().optional(),
+
+  // @deprecated — old rejection fields kept for migration/audit
   rejectedAt: z.coerce.date().nullable().optional(),
   rejectReason: rejectReasonSchema.nullable().optional(),
   rejectNotes: z.string().max(2000).nullable().optional(),
   rejectFault: rejectFaultSchema.nullable().optional(),
 
-  // Cancellation
+  // @deprecated — old cancellation fields kept for migration/audit
   cancelledAt: z.coerce.date().nullable().optional(),
   cancelledBy: z.string().nullable().optional(),
   cancelReason: cancelReasonSchema.nullable().optional(),
   cancelChargeType: cancelChargeTypeSchema.nullable().optional(),
 
-  // Void
+  // Void (billing clerk action — not set by dispatcher)
   voidedAt: z.coerce.date().nullable().optional(),
   voidedBy: z.string().nullable().optional(),
   voidReason: z.string().max(2000).nullable().optional(),
@@ -190,18 +204,20 @@ export const ticketAdditiveCreateSchema = z.object({
   notes: z.string().max(2000).nullable().optional(),
 });
 
-/** Allowed ticket status transitions — same map used by backend state machine. */
+/**
+ * Allowed ticket status transitions — purely physical flow, no cancel.
+ * Cancellation is an outcome, not a status transition.
+ */
 export const TICKET_TRANSITIONS: Record<string, readonly string[]> = {
-  scheduled:  ["assigned", "cancelled"],
-  assigned:   ["batching", "scheduled", "cancelled"],
-  batching:   ["loaded", "cancelled"],
-  loaded:     ["in_transit", "cancelled"],
+  scheduled:  ["assigned"],
+  assigned:   ["batching", "scheduled"],
+  batching:   ["loaded"],
+  loaded:     ["in_transit"],
   in_transit: ["at_site", "returning"],
   at_site:    ["pouring", "returning"],
   pouring:    ["returning", "completed"],
   returning:  ["completed"],
   completed:  [],
-  cancelled:  [],
 };
 
 /** Human-readable labels for ticket statuses. */
@@ -215,19 +231,19 @@ export const TICKET_STATUS_LABELS: Record<string, string> = {
   pouring:    "Pouring",
   returning:  "Returning",
   completed:  "Completed",
-  cancelled:  "Cancelled",
+};
+
+/** Human-readable labels for ticket outcomes. */
+export const TICKET_OUTCOME_LABELS: Record<string, string> = {
+  cancelled:              "Cancelled",
+  rejected_not_billable:  "Rejected (Not Billable)",
+  rejected_billable:      "Rejected (Billable)",
 };
 
 export const ticketTransitionSchema = z.object({
   ticketId: z.string(),
   toStatus: ticketStatusSchema,
   driverId: z.string().optional(),
-  cancelReason: z.enum([
-    "customer_request", "credit_hold", "weather",
-    "plant_breakdown", "truck_unavailable", "dispatcher_decision",
-    "duplicate", "other",
-  ]).optional(),
-  cancelChargeType: z.enum(["none", "partial", "full"]).optional(),
 });
 
 export type TicketCreateInput = z.input<typeof ticketCreateSchema>;

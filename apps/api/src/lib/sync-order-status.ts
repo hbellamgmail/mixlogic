@@ -1,18 +1,22 @@
-/** Terminal ticket statuses — a ticket in one of these states won't change further. */
-const TERMINAL_TICKET_STATUSES = new Set(["completed", "cancelled"]);
-
 /** Statuses that mean the order is actively being worked on. */
 const ACTIVE_TICKET_STATUSES = new Set([
   "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning",
 ]);
 
+type TicketRow = { status: string; outcome?: string | null; voidedAt?: Date | null };
+
+/** A ticket is terminal if it completed its physical lifecycle OR has outcome = cancelled. */
+function isTerminalTicket(t: TicketRow): boolean {
+  return t.status === "completed" || t.outcome === "cancelled";
+}
+
 /**
  * Derives and applies the correct order status based on the current state of
  * all tickets belonging to that order. Called as a side-effect after any ticket
- * status change (create, transition, cancel).
+ * status/outcome change (create, transition, cancel, reject).
  *
  * Rules:
- *  - Any ticket in an active status → order "in_progress"
+ *  - Any ticket in an active status (not cancelled) → order "in_progress"
  *  - All tickets terminal + quantityDelivered >= quantityOrdered → order "completed"
  *  - All tickets cancelled (none completed non-voided) → order "cancelled"
  *  - Tickets exist but none active, some scheduled → order "scheduled"
@@ -31,16 +35,17 @@ export async function syncOrderStatus(
   // Don't auto-transition invoiced orders
   if (order.status === "invoiced") return;
 
-  const tickets = await repos.ticket.listByOrder(orderId, tenantId);
+  const tickets: TicketRow[] = await repos.ticket.listByOrder(orderId, tenantId);
   if (tickets.length === 0) return; // no tickets yet, nothing to derive
 
-  const hasActive = tickets.some((t: { status: string }) => ACTIVE_TICKET_STATUSES.has(t.status));
-  const allTerminal = tickets.every((t: { status: string }) => TERMINAL_TICKET_STATUSES.has(t.status));
-  // A voided ticket doesn't count as "completed" for order completion purposes
-  const hasCompleted = tickets.some((t: { status: string; voidedAt?: Date | null }) =>
-    t.status === "completed" && !t.voidedAt,
+  // Active = ticket is in a physical-flow status AND not cancelled
+  const hasActive = tickets.some((t) => ACTIVE_TICKET_STATUSES.has(t.status) && t.outcome !== "cancelled");
+  const allTerminal = tickets.every((t) => isTerminalTicket(t));
+  // A voided ticket or cancelled-outcome ticket doesn't count as "completed" for order purposes
+  const hasCompleted = tickets.some((t) =>
+    t.status === "completed" && !t.voidedAt && t.outcome !== "cancelled",
   );
-  const hasScheduled = tickets.some((t: { status: string }) => t.status === "scheduled");
+  const hasScheduled = tickets.some((t) => t.status === "scheduled" && t.outcome !== "cancelled");
 
   let newStatus: string | null = null;
 

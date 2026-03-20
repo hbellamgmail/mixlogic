@@ -14,19 +14,37 @@ const stageBadge: Record<TicketStage, { label: string; className: string }> = {
   complete: { label: "Complete", className: "bg-muted text-muted-foreground" },
 };
 
-export function TicketRow({ ticket }: { ticket: DispatchTicketViewModel }) {
+interface TicketRowProps {
+  ticket: DispatchTicketViewModel;
+  onTicketClick?: (ticketId: string) => void;
+}
+
+export function TicketRow({ ticket, onTicketClick }: TicketRowProps) {
   const badge = stageBadge[ticket.stage];
   const isUnassigned = !ticket.truckName;
 
   return (
     <div className="flex items-center gap-3 px-3 py-1.5 text-sm">
-      <Link
-        to={`/tickets/${ticket.id}`}
-        className="w-12 shrink-0 text-xs text-muted-foreground underline-offset-2 hover:underline hover:text-foreground"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {ticket.code}
-      </Link>
+      {onTicketClick ? (
+        <button
+          type="button"
+          className="w-12 shrink-0 text-xs text-muted-foreground underline-offset-2 hover:underline hover:text-foreground"
+          onClick={(e) => {
+            e.stopPropagation();
+            onTicketClick(ticket.id);
+          }}
+        >
+          {ticket.code}
+        </button>
+      ) : (
+        <Link
+          to={`/tickets/${ticket.id}`}
+          className="w-12 shrink-0 text-xs text-muted-foreground underline-offset-2 hover:underline hover:text-foreground"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {ticket.code}
+        </Link>
+      )}
       <span
         className={cn(
           "w-12 shrink-0 font-medium",

@@ -5,8 +5,6 @@ import {
   AlertTriangle, MoreHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
-import { TICKET_TRANSITIONS } from "@dcop/types";
-
 import { AppShell } from "@/components/app-shell";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
@@ -33,9 +31,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -45,6 +40,7 @@ import {
   billingStatusBadgeVariant as billingBadgeVariant,
   orderCancelReasons as cancelReasons,
 } from "@/lib/status-maps";
+import { getNextStep } from "@/lib/ticket-utils";
 import { useTicketDetail } from "@/hooks/use-ticket-detail";
 import { TicketTimelineTab } from "./components/ticket-timeline-tab";
 import { TicketBatchQcTab } from "./components/ticket-batch-qc-tab";
@@ -52,38 +48,6 @@ import { TicketCommercialTab } from "./components/ticket-commercial-tab";
 import { TicketReturnsTab } from "./components/ticket-returns-tab";
 
 type CancelReasonValue = (typeof cancelReasons)[number]["value"];
-
-/* ------------------------------------------------------------------ */
-/*  Next-step logic                                                    */
-/* ------------------------------------------------------------------ */
-
-const NEXT_STEP_LABELS: Record<string, string> = {
-  assigned: "Assign",
-  batching: "Start Batch",
-  loaded: "Mark Loaded",
-  in_transit: "Depart Plant",
-  at_site: "Arrive at Site",
-  pouring: "Start Pour",
-  returning: "Leave Site",
-  completed: "Complete",
-};
-
-function getNextStep(
-  status: string,
-  heldAt: Date | null,
-  truckId: string | null,
-): { label: string; toStatus: string } | null {
-  if (heldAt) return null; // held tickets show Resume instead
-  const transitions = TICKET_TRANSITIONS[status];
-  if (!transitions || transitions.length === 0) return null;
-
-  // For scheduled without truck, the next step is assigning (handled by inline selects)
-  if (status === "scheduled" && !truckId) return null;
-
-  const next = transitions.find((t) => t !== "cancelled" && t !== "scheduled");
-  if (!next) return null;
-  return { label: NEXT_STEP_LABELS[next] ?? capitalize(next), toStatus: next };
-}
 
 /* ------------------------------------------------------------------ */
 /*  Reject reasons / faults                                            */
@@ -98,21 +62,6 @@ const REJECT_REASONS = [
   { value: "other", label: "Other" },
 ];
 
-const REJECT_FAULTS = [
-  { value: "producer", label: "Producer Fault" },
-  { value: "customer", label: "Customer Fault" },
-  { value: "disputed", label: "Disputed" },
-];
-
-const BILLING_STATUSES = [
-  { value: "unbilled", label: "Unbilled" },
-  { value: "ready_to_bill", label: "Ready to Bill" },
-  { value: "billed", label: "Billed" },
-  { value: "partially_billed", label: "Partially Billed" },
-  { value: "credit_issued", label: "Credit Issued" },
-  { value: "not_billable", label: "Not Billable" },
-  { value: "write_off", label: "Write Off" },
-];
 
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
@@ -137,7 +86,6 @@ export function TicketDetailPage() {
     holdTicket,
     resumeTicket,
     rejectTicket,
-    updateBillingStatus,
     assignTruckDriver,
     isTransitioning,
   } = useTicketDetail(ticketId);
@@ -145,22 +93,24 @@ export function TicketDetailPage() {
   // Dialog state
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
+  const [cancelNotes, setCancelNotes] = useState("");
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [holdOpen, setHoldOpen] = useState(false);
   const [holdReason, setHoldReason] = useState("");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("quality_issue");
-  const [rejectFault, setRejectFault] = useState("producer");
+  const [rejectBillable, setRejectBillable] = useState(false);
   const [rejectNotes, setRejectNotes] = useState("");
 
   /* ---- handlers ---- */
 
   async function handleCancel() {
     try {
-      await cancelTicket(cancelReason);
+      await cancelTicket(cancelReason, cancelNotes || undefined);
       setCancelOpen(false);
       setCancelReason("dispatcher_decision");
+      setCancelNotes("");
       toast.success("Ticket cancelled.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to cancel ticket.");
@@ -169,7 +119,7 @@ export function TicketDetailPage() {
 
   async function handleVoid() {
     try {
-      await voidTicket(voidReason || "Dispatcher void");
+      await voidTicket(voidReason || "Voided");
       setVoidOpen(false);
       setVoidReason("");
       toast.success("Ticket voided.");
@@ -200,12 +150,12 @@ export function TicketDetailPage() {
 
   async function handleReject() {
     try {
-      await rejectTicket(rejectReason, rejectFault as "producer" | "customer" | "disputed", rejectNotes || undefined);
+      await rejectTicket(rejectReason, rejectBillable, rejectNotes || undefined);
       setRejectOpen(false);
       setRejectReason("quality_issue");
-      setRejectFault("producer");
+      setRejectBillable(false);
       setRejectNotes("");
-      toast.success("Ticket rejected.");
+      toast.success(rejectBillable ? "Ticket rejected (billable)." : "Ticket rejected (not billable).");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to reject ticket.");
     }
@@ -217,15 +167,6 @@ export function TicketDetailPage() {
       toast.success(`Ticket advanced to ${capitalize(toStatus)}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Transition failed.");
-    }
-  }
-
-  async function handleBillingStatusChange(status: string) {
-    try {
-      await updateBillingStatus(status);
-      toast.success(`Billing status updated to ${capitalize(status)}.`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update billing status.");
     }
   }
 
@@ -280,13 +221,15 @@ export function TicketDetailPage() {
 
   /* ---- derived state ---- */
 
-  const isTerminal = ticket.status === "completed" || ticket.status === "cancelled";
+  const isTerminal = ticket.status === "completed" || ticket.outcome === "cancelled";
   const isHeld = !!ticket.heldAt;
-  const isRejected = !!ticket.rejectedAt;
+  const isRejected = !!ticket.outcome?.startsWith("rejected");
   const isVoided = !!ticket.voidedAt;
   const nextStep = getNextStep(ticket.status, ticket.heldAt, ticket.truckId);
   const canHold = !isTerminal && !isHeld && (ticket.status === "scheduled" || ticket.status === "assigned");
-  const canReject = ["at_site", "pouring", "returning"].includes(ticket.status) && !isRejected;
+  const canCancel = !isTerminal && !ticket.outcome;
+  const canReject = ["in_transit", "at_site", "pouring", "returning"].includes(ticket.status) && !ticket.outcome;
+  // Void is a billing-clerk action — keep available for now, gate behind role later
   const canVoid = isTerminal && !isVoided;
 
   return (
@@ -311,8 +254,9 @@ export function TicketDetailPage() {
                 <Badge variant={statusBadgeVariant[ticket.status]}>{capitalize(ticket.status)}</Badge>
                 <Badge variant={billingBadgeVariant[ticket.billingStatus]}>{capitalize(ticket.billingStatus)}</Badge>
                 {/* Flag badges */}
+                {ticket.outcome === "cancelled" && <Badge variant="destructive">Cancelled</Badge>}
                 {isHeld && <Badge variant="outline" className="border-warning text-warning">Held</Badge>}
-                {isRejected && <Badge variant="destructive">Rejected</Badge>}
+                {isRejected && <Badge variant="destructive">{ticket.outcome === "rejected_billable" ? "Rejected (Billable)" : "Rejected"}</Badge>}
                 {isVoided && <Badge variant="secondary">Voided</Badge>}
                 <span>
                   Order{" "}
@@ -353,72 +297,60 @@ export function TicketDetailPage() {
                 </Button>
               )}
 
-              {/* Actions dropdown */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {/* Hold / Resume */}
-                  {canHold && (
-                    <DropdownMenuItem onClick={() => setHoldOpen(true)}>
-                      <Pause className="mr-2 h-4 w-4" />
-                      Hold
-                    </DropdownMenuItem>
-                  )}
-                  {isHeld && (
-                    <DropdownMenuItem onClick={handleResume}>
-                      <Play className="mr-2 h-4 w-4" />
-                      Resume
-                    </DropdownMenuItem>
-                  )}
+              {/* Actions dropdown — only render when there are actions */}
+              {(canHold || isHeld || canReject || canCancel || canVoid) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {/* Hold / Resume */}
+                    {canHold && (
+                      <DropdownMenuItem onClick={() => setHoldOpen(true)}>
+                        <Pause className="mr-2 h-4 w-4" />
+                        Hold
+                      </DropdownMenuItem>
+                    )}
+                    {isHeld && (
+                      <DropdownMenuItem onClick={handleResume}>
+                        <Play className="mr-2 h-4 w-4" />
+                        Resume
+                      </DropdownMenuItem>
+                    )}
 
-                  {/* Reject */}
-                  {canReject && (
-                    <DropdownMenuItem onClick={() => setRejectOpen(true)}>
-                      <AlertTriangle className="mr-2 h-4 w-4" />
-                      Reject
-                    </DropdownMenuItem>
-                  )}
+                    {/* Reject */}
+                    {canReject && (
+                      <DropdownMenuItem onClick={() => setRejectOpen(true)}>
+                        <AlertTriangle className="mr-2 h-4 w-4" />
+                        Reject
+                      </DropdownMenuItem>
+                    )}
 
-                  {/* Billing status submenu */}
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>Billing Status</DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                      {BILLING_STATUSES.map((bs) => (
-                        <DropdownMenuItem
-                          key={bs.value}
-                          disabled={bs.value === ticket.billingStatus}
-                          onClick={() => handleBillingStatusChange(bs.value)}
-                        >
-                          {bs.label}
-                          {bs.value === ticket.billingStatus && " ✓"}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
+                    {/* Separator before destructive actions */}
+                    {(canHold || isHeld || canReject) && (canCancel || canVoid) && (
+                      <DropdownMenuSeparator />
+                    )}
 
-                  <DropdownMenuSeparator />
+                    {/* Cancel (non-terminal, no existing outcome) */}
+                    {canCancel && (
+                      <DropdownMenuItem onClick={() => setCancelOpen(true)} className="text-destructive">
+                        <XCircle className="mr-2 h-4 w-4" />
+                        Cancel
+                      </DropdownMenuItem>
+                    )}
 
-                  {/* Cancel (non-terminal only) */}
-                  {!isTerminal && (
-                    <DropdownMenuItem onClick={() => setCancelOpen(true)} className="text-destructive">
-                      <XCircle className="mr-2 h-4 w-4" />
-                      Cancel
-                    </DropdownMenuItem>
-                  )}
-
-                  {/* Void (terminal only, not already voided) */}
-                  {canVoid && (
-                    <DropdownMenuItem onClick={() => setVoidOpen(true)} className="text-destructive">
-                      <Ban className="mr-2 h-4 w-4" />
-                      Void
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    {/* Void (terminal only, not already voided) */}
+                    {canVoid && (
+                      <DropdownMenuItem onClick={() => setVoidOpen(true)} className="text-destructive">
+                        <Ban className="mr-2 h-4 w-4" />
+                        Void
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           </div>
         </div>
@@ -518,10 +450,10 @@ export function TicketDetailPage() {
           <DialogHeader>
             <DialogTitle>Void Ticket</DialogTitle>
             <DialogDescription>
-              Void ticket <strong>{ticket.ticketNumber}</strong>? This marks it as not billable.
+              Void ticket <strong>{ticket.ticketNumber}</strong>? This marks it as not billable and excludes it from delivered totals.
             </DialogDescription>
           </DialogHeader>
-          <Input placeholder="Reason..." value={voidReason} onChange={(e) => setVoidReason(e.target.value)} />
+          <Input placeholder="Reason for voiding..." value={voidReason} onChange={(e) => setVoidReason(e.target.value)} />
           <DialogFooter>
             <Button variant="ghost" onClick={() => { setVoidOpen(false); setVoidReason(""); }}>Back</Button>
             <Button variant="destructive" onClick={handleVoid}>Void Ticket</Button>
@@ -547,7 +479,7 @@ export function TicketDetailPage() {
       </Dialog>
 
       {/* Reject dialog */}
-      <Dialog open={rejectOpen} onOpenChange={(open) => { if (!open) { setRejectOpen(false); setRejectReason("quality_issue"); setRejectFault("producer"); setRejectNotes(""); } }}>
+      <Dialog open={rejectOpen} onOpenChange={(open) => { if (!open) { setRejectOpen(false); setRejectReason("quality_issue"); setRejectBillable(false); setRejectNotes(""); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Reject Load</DialogTitle>
@@ -570,15 +502,14 @@ export function TicketDetailPage() {
               </Select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium">Fault</label>
-              <Select value={rejectFault} onValueChange={setRejectFault}>
+              <label className="mb-1 block text-sm font-medium">Billing</label>
+              <Select value={rejectBillable ? "billable" : "not_billable"} onValueChange={(v) => setRejectBillable(v === "billable")}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {REJECT_FAULTS.map((f) => (
-                    <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
-                  ))}
+                  <SelectItem value="not_billable">Not Billable (Our Fault)</SelectItem>
+                  <SelectItem value="billable">Billable (Customer Fault)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -593,8 +524,10 @@ export function TicketDetailPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { setRejectOpen(false); setRejectReason("quality_issue"); setRejectFault("producer"); setRejectNotes(""); }}>Back</Button>
-            <Button variant="destructive" onClick={handleReject}>Reject Load</Button>
+            <Button variant="ghost" onClick={() => { setRejectOpen(false); setRejectReason("quality_issue"); setRejectBillable(false); setRejectNotes(""); }}>Back</Button>
+            <Button variant="destructive" onClick={handleReject}>
+              {rejectBillable ? "Reject (Billable)" : "Reject (Not Billable)"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

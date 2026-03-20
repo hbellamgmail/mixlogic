@@ -42,7 +42,7 @@ function nextActionForTicket(status: string): { label: string; toStatus: string 
   };
 
   // Pick the first non-cancel transition as the primary action
-  const next = transitions.find((t) => t !== "cancelled" && t !== "scheduled");
+  const next = transitions.find((t) => t !== "scheduled");
   if (!next) return null;
   return { label: labelMap[next] ?? next, toStatus: next };
 }

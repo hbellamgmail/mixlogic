@@ -2,7 +2,7 @@ import type { TicketListViewModel, TicketStatusPhase } from "@dcop/types";
 import { TICKET_TRANSITIONS } from "@dcop/types";
 import { Link } from "react-router-dom";
 import {
-  MoreHorizontal, Pencil, XCircle, Ban, Pause, Play,
+  MoreHorizontal, Pencil, XCircle, Pause, Play,
   ChevronRight,
 } from "lucide-react";
 
@@ -66,7 +66,6 @@ interface ActiveTicketsTableProps {
   tickets: TicketListViewModel[];
   onEdit: (ticket: TicketListViewModel) => void;
   onCancel: (ticket: TicketListViewModel) => void;
-  onVoid: (ticket: TicketListViewModel) => void;
   onHold?: (ticket: TicketListViewModel) => void;
   onResume?: (ticket: TicketListViewModel) => void;
   onTransition?: (ticket: TicketListViewModel, toStatus: string) => void;
@@ -76,7 +75,6 @@ export function ActiveTicketsTable({
   tickets,
   onEdit,
   onCancel,
-  onVoid,
   onHold,
   onResume,
   onTransition,
@@ -89,8 +87,8 @@ export function ActiveTicketsTable({
     grouped.set(t.statusPhase, existing);
   }
 
-  const isTerminal = (status: string) =>
-    status === "completed" || status === "cancelled";
+  const isTerminal = (status: string, outcome: string | null) =>
+    status === "completed" || outcome === "cancelled";
 
   return (
     <div className="space-y-6">
@@ -124,15 +122,17 @@ export function ActiveTicketsTable({
                 <TableBody>
                   {group.map((ticket) => {
                     const held = !!ticket.heldAt;
-                    const rejected = !!ticket.rejectedAt;
+                    const cancelled = ticket.outcome === "cancelled";
+                    const rejected = !!ticket.outcome?.startsWith("rejected");
                     const voided = !!ticket.voidedAt;
-                    const canHold = !isTerminal(ticket.status) && !held &&
+                    const terminal = isTerminal(ticket.status, ticket.outcome);
+                    const canHold = !terminal && !held && !ticket.outcome &&
                       (ticket.status === "scheduled" || ticket.status === "assigned");
-                    const canVoid = isTerminal(ticket.status) && !voided;
+                    const canCancel = !terminal && !ticket.outcome;
 
-                    // Valid advance transitions (exclude cancel/back-to-scheduled)
+                    // Valid advance transitions (exclude back-to-scheduled)
                     const transitions = (TICKET_TRANSITIONS[ticket.status] ?? [])
-                      .filter((t) => t !== "cancelled" && t !== "scheduled");
+                      .filter((t) => t !== "scheduled");
 
                     return (
                       <TableRow key={ticket.id}>
@@ -165,6 +165,7 @@ export function ActiveTicketsTable({
                             <Badge variant={statusBadgeVariant[ticket.status] ?? "secondary"}>
                               {capitalize(ticket.status)}
                             </Badge>
+                            {cancelled && <Badge variant="destructive" className="text-[10px] px-1">Cancel</Badge>}
                             {held && <Badge variant="outline" className="border-warning text-warning text-[10px] px-1">Held</Badge>}
                             {rejected && <Badge variant="destructive" className="text-[10px] px-1">Rej</Badge>}
                             {voided && <Badge variant="secondary" className="text-[10px] px-1">Void</Badge>}
@@ -231,16 +232,10 @@ export function ActiveTicketsTable({
 
                               <DropdownMenuSeparator />
 
-                              {!isTerminal(ticket.status) && (
+                              {canCancel && (
                                 <DropdownMenuItem onClick={() => onCancel(ticket)} className="text-destructive">
                                   <XCircle className="mr-2 h-4 w-4" />
                                   Cancel
-                                </DropdownMenuItem>
-                              )}
-                              {canVoid && (
-                                <DropdownMenuItem onClick={() => onVoid(ticket)} className="text-destructive">
-                                  <Ban className="mr-2 h-4 w-4" />
-                                  Void
                                 </DropdownMenuItem>
                               )}
                             </DropdownMenuContent>

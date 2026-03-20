@@ -80,7 +80,7 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>
-            {["scheduled", "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning", "completed", "cancelled"].map((s) => (
+            {["scheduled", "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning", "completed"].map((s) => (
               <SelectItem key={s} value={s}>{capitalize(s)}</SelectItem>
             ))}
           </SelectContent>
@@ -142,8 +142,9 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
                   <TableCell>
                     <div className="flex items-center gap-1">
                       <Badge variant={statusBadgeVariant[t.status] ?? "secondary"}>{capitalize(t.status)}</Badge>
+                      {t.outcome === "cancelled" && <Badge variant="destructive" className="text-[10px] px-1">Cancel</Badge>}
                       {t.heldAt && <Badge variant="outline" className="border-warning text-warning text-[10px] px-1">Held</Badge>}
-                      {t.rejectedAt && <Badge variant="destructive" className="text-[10px] px-1">Rej</Badge>}
+                      {t.outcome?.startsWith("rejected") && <Badge variant="destructive" className="text-[10px] px-1">Rej</Badge>}
                       {t.voidedAt && <Badge variant="secondary" className="text-[10px] px-1">Void</Badge>}
                     </div>
                   </TableCell>

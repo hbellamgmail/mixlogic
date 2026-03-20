@@ -27,11 +27,13 @@ interface JobCardProps {
   expanded: boolean;
   onToggle: () => void;
   onReleaseOrder?: (orderId: string) => void;
+  onOrderClick?: (orderId: string) => void;
+  onTicketClick?: (ticketId: string) => void;
   /** Compact mode hides ticket details in order cards (used for completed jobs) */
   compact?: boolean;
 }
 
-export function JobCard({ job, expanded, onToggle, onReleaseOrder, compact }: JobCardProps) {
+export function JobCard({ job, expanded, onToggle, onReleaseOrder, onOrderClick, onTicketClick, compact }: JobCardProps) {
   const totalOrders = job.orders.length;
   const totalTickets = job.orders.reduce((sum, o) => sum + o.tickets.length, 0);
 
@@ -89,7 +91,7 @@ export function JobCard({ job, expanded, onToggle, onReleaseOrder, compact }: Jo
       {expanded && (
         <div className="space-y-2 border-t px-4 py-3">
           {job.orders.map((order) => (
-            <OrderCard key={order.id} order={order} onRelease={onReleaseOrder} compact={compact} />
+            <OrderCard key={order.id} order={order} onRelease={onReleaseOrder} onOrderClick={onOrderClick} onTicketClick={onTicketClick} compact={compact} />
           ))}
           {job.suggestions.map((s) => (
             <CopilotInline key={s.id} suggestion={s} />

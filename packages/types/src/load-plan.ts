@@ -1,4 +1,4 @@
-import type { TicketStatus } from "./entities";
+import type { TicketStatus, TicketOutcome } from "./entities";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -42,6 +42,7 @@ export interface LoadPlanTicketInfo {
   ticketNumber: string;
   loadNumber: number | null;
   status: TicketStatus;
+  outcome: TicketOutcome | null;
 }
 
 export interface LoadPlanResult {
@@ -65,21 +66,13 @@ export const DEFAULT_LOAD_SPACING_MIN = 15;
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
-  "completed",
-]);
-
-const CANCELLED_STATUSES: ReadonlySet<string> = new Set([
-  "cancelled", "void", "rejected",
-]);
-
 const DISPATCHED_ONLY_STATUSES: ReadonlySet<string> = new Set([
   "scheduled", "assigned",
 ]);
 
-function deriveLoadStatus(ticketStatus: TicketStatus): PlannedLoadStatus {
-  if (TERMINAL_STATUSES.has(ticketStatus)) return "completed";
-  if (CANCELLED_STATUSES.has(ticketStatus)) return "cancelled";
+function deriveLoadStatus(ticketStatus: TicketStatus, outcome?: TicketOutcome | null): PlannedLoadStatus {
+  if (outcome === "cancelled") return "cancelled";
+  if (ticketStatus === "completed") return "completed";
   if (DISPATCHED_ONLY_STATUSES.has(ticketStatus)) return "dispatched";
   return "in_progress";
 }
@@ -112,7 +105,7 @@ export function computeLoadPlan(
 
   for (const t of tickets) {
     if (t.loadNumber == null) continue;
-    if (CANCELLED_STATUSES.has(t.status)) {
+    if (t.outcome === "cancelled") {
       cancelledByLoad.set(t.loadNumber, t);
     } else {
       activeByLoad.set(t.loadNumber, t);
@@ -134,7 +127,7 @@ export function computeLoadPlan(
     const cancelledTicket = !activeTicket ? (cancelledByLoad.get(i) ?? null) : null;
 
     const status: PlannedLoadStatus = activeTicket
-      ? deriveLoadStatus(activeTicket.status)
+      ? deriveLoadStatus(activeTicket.status, activeTicket.outcome)
       : "planned";
 
     if (status !== "planned") dispatchedCount++;

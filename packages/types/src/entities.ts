@@ -32,8 +32,12 @@ export type TicketStatus =
   | "at_site"
   | "pouring"
   | "returning"
-  | "completed"
-  | "cancelled";
+  | "completed";
+
+export type TicketOutcome =
+  | "cancelled"
+  | "rejected_not_billable"
+  | "rejected_billable";
 
 /* ------------------------------------------------------------------ */
 /*  Order types                                                        */
@@ -94,6 +98,7 @@ export type RejectReason =
   | "duplicate_delivery"
   | "other";
 
+/** @deprecated Use TicketOutcome — fault is encoded in the outcome value */
 export type RejectFault = "producer" | "customer" | "disputed";
 
 export type CancelReason =
@@ -106,6 +111,7 @@ export type CancelReason =
   | "duplicate"
   | "other";
 
+/** @deprecated Cancel is always no-charge */
 export type CancelChargeType = "none" | "partial" | "full";
 
 export type DecisionSource =
@@ -217,6 +223,13 @@ export interface Ticket {
   billingStatus: BillingStatus;
   heldAt: Date | null;
 
+  // D2. Outcome (unified cancel/reject)
+  outcome: TicketOutcome | null;
+  outcomeAt: Date | null;
+  outcomeReason: string | null;
+  outcomeNotes: string | null;
+  outcomeBy: string | null;
+
   // E. Lifecycle timestamps
   scheduledTime: Date;
   assignedTime: Date | null;
@@ -261,13 +274,13 @@ export interface Ticket {
   returnNotes: string | null;
   returnDisposition: ReturnDisposition | null;
 
-  // K. Rejection
+  // K. Rejection — @deprecated: use outcome fields instead
   rejectedAt: Date | null;
   rejectReason: RejectReason | null;
   rejectNotes: string | null;
   rejectFault: RejectFault | null;
 
-  // L. Cancellation
+  // L. Cancellation — @deprecated: use outcome fields instead
   cancelledAt: Date | null;
   cancelledBy: string | null;
   cancelReason: CancelReason | null;

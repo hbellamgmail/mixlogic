@@ -28,7 +28,6 @@ export const ticketStatusBadgeVariant: Record<string, "secondary" | "info" | "su
   pouring: "success",
   returning: "info",
   completed: "success",
-  cancelled: "danger",
 };
 
 export const billingStatusBadgeVariant: Record<string, "secondary" | "info" | "success" | "warning" | "danger"> = {

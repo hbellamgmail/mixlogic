@@ -1052,8 +1052,8 @@ export interface TicketListViewModel {
   billingStatus: import("./entities").BillingStatus;
   billingStatusTone: UiTone;
   heldAt: Date | null;
-  rejectedAt: Date | null;
   voidedAt: Date | null;
+  outcome: import("./entities").TicketOutcome | null;
 
   // Relationships (resolved)
   orderId: string;
@@ -1140,20 +1140,13 @@ export interface TicketDetailViewModel extends TicketListViewModel {
   returnNotes: string | null;
   returnDisposition: import("./entities").ReturnDisposition | null;
 
-  // Rejection
-  rejectedAt: Date | null;
-  rejectReason: import("./entities").RejectReason | null;
-  rejectNotes: string | null;
-  rejectFault: import("./entities").RejectFault | null;
+  // Outcome (unified cancel/reject)
+  outcomeAt: Date | null;
+  outcomeReason: string | null;
+  outcomeNotes: string | null;
+  outcomeBy: string | null;
 
-  // Cancellation
-  cancelledAt: Date | null;
-  cancelledBy: string | null;
-  cancelReason: import("./entities").CancelReason | null;
-  cancelChargeType: import("./entities").CancelChargeType | null;
-
-  // Void
-  voidedAt: Date | null;
+  // Void (billing clerk action)
   voidedBy: string | null;
   voidReason: string | null;
 

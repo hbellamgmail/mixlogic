@@ -1,7 +1,6 @@
 import type { DispatchOrderViewModel } from "@dcop/types";
 import { useDroppable } from "@dnd-kit/core";
 import { Factory, Pause, PhoneForwarded, TruckIcon } from "lucide-react";
-import { Link } from "react-router-dom";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,11 +11,13 @@ import { TicketRow } from "./ticket-row";
 interface OrderCardProps {
   order: DispatchOrderViewModel;
   onRelease?: (orderId: string) => void;
+  onOrderClick?: (orderId: string) => void;
+  onTicketClick?: (ticketId: string) => void;
   /** Compact mode hides ticket rows and interactive elements (used for completed jobs) */
   compact?: boolean;
 }
 
-export function OrderCard({ order, onRelease, compact }: OrderCardProps) {
+export function OrderCard({ order, onRelease, onOrderClick, onTicketClick, compact }: OrderCardProps) {
   const progressPct = order.totalYd > 0 ? Math.round((order.deliveredYd / order.totalYd) * 100) : 0;
 
   const isUnreleasedWillCall = order.orderType === "will_call" && !order.releasedAt;
@@ -40,13 +41,16 @@ export function OrderCard({ order, onRelease, compact }: OrderCardProps) {
     >
       {/* Order header */}
       <div className="flex items-center gap-2 px-3 pb-1.5">
-        <Link
-          to={`/orders/${order.id}`}
+        <button
+          type="button"
           className="text-xs font-medium text-foreground underline-offset-2 hover:underline"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (onOrderClick) onOrderClick(order.id);
+          }}
         >
           {order.code}
-        </Link>
+        </button>
         {order.orderType === "will_call" && (
           <Badge variant="warning" className="text-[10px] px-1 py-0">Will Call</Badge>
         )}
@@ -105,7 +109,7 @@ export function OrderCard({ order, onRelease, compact }: OrderCardProps) {
       {/* Tickets — always shown so dispatchers can drill into details */}
       <div className="divide-y divide-border/50">
         {order.tickets.map((ticket) => (
-          <TicketRow key={ticket.id} ticket={ticket} />
+          <TicketRow key={ticket.id} ticket={ticket} onTicketClick={onTicketClick} />
         ))}
       </div>
     </div>

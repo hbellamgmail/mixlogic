@@ -42,7 +42,6 @@ const STATUS_TO_STAGE: Record<string, TicketStage> = {
   pouring: "pouring",
   returning: "returning",
   completed: "complete",
-  cancelled: "complete",
 };
 
 /** Map truck status → fleet sidebar stage */
@@ -735,7 +734,7 @@ export function useDispatchJobs() {
       // Compute next load number from existing tickets
       const existingTickets = ticketsByOrderMap.get(orderId) ?? [];
       const activeTickets = existingTickets.filter(
-        (t) => t.status !== "cancelled" && !t.voidedAt,
+        (t) => t.outcome !== "cancelled" && !t.voidedAt,
       );
       const loadSize = order.loadSize ?? 10;
       const totalLoads = Math.ceil(order.quantityOrdered / loadSize);

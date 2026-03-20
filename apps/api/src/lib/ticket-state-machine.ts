@@ -1,4 +1,4 @@
-import type { Ticket } from "@dcop/types";
+import type { Ticket, TicketOutcome } from "@dcop/types";
 import type { TruckLiveStatusUpdate } from "@dcop/db";
 
 // ---------------------------------------------------------------------------
@@ -11,26 +11,35 @@ export type TicketStatus = Ticket["status"];
  * Map of each ticket status to the set of statuses it may transition to.
  * Any transition not listed here is rejected.
  *
- * Note: on_hold, rejected, void are no longer statuses — they are flags:
+ * Cancellation is NOT a status transition — it's an outcome.
+ * Use the cancel mutation to set outcome = "cancelled" without changing status.
+ *
+ * Flags (orthogonal to status):
  *   - Hold:     heldAt timestamp (blocks transitions while set)
- *   - Rejected: rejectedAt timestamp on completed tickets
+ *   - Outcome:  outcome column (cancelled / rejected_not_billable / rejected_billable)
  *   - Void:     voidedAt timestamp + billingStatus: "not_billable"
  */
 export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
-  scheduled:  ["assigned", "cancelled"],
-  assigned:   ["batching", "scheduled", "cancelled"],   // can unassign back to scheduled
-  batching:   ["loaded", "cancelled"],
-  loaded:     ["in_transit", "cancelled"],
-  in_transit: ["at_site", "returning"],                  // returning = load refused en route
-  at_site:    ["pouring", "returning"],                  // returning = load refused at site
+  scheduled:  ["assigned"],
+  assigned:   ["batching", "scheduled"],   // can unassign back to scheduled
+  batching:   ["loaded"],
+  loaded:     ["in_transit"],
+  in_transit: ["at_site", "returning"],    // returning = load refused en route
+  at_site:    ["pouring", "returning"],    // returning = load refused at site
   pouring:    ["returning", "completed"],
   returning:  ["completed"],
   completed:  [],
-  cancelled:  [],
 };
 
 export function isValidTransition(from: TicketStatus, to: TicketStatus): boolean {
   return (TICKET_TRANSITIONS[from] ?? []).includes(to);
+}
+
+/**
+ * A ticket is terminal if it completed its physical lifecycle OR was cancelled.
+ */
+export function isTicketTerminal(status: TicketStatus, outcome: TicketOutcome | null): boolean {
+  return status === "completed" || outcome === "cancelled";
 }
 
 // ---------------------------------------------------------------------------
@@ -62,8 +71,6 @@ export function getTransitionTimestamps(
       return { endPourTime: now, departSiteTime: now };
     case "completed":
       return { returnPlantTime: now };
-    case "cancelled":
-      return { cancelledAt: now };
     default:
       return {};
   }
@@ -82,7 +89,6 @@ const TICKET_TO_TRUCK_STATUS: Partial<Record<TicketStatus, string>> = {
   pouring:    "at_site",
   returning:  "returning",
   completed:  "at_plant",   // truck available again
-  cancelled:  "at_plant",   // release the truck
 };
 
 /**
@@ -98,16 +104,28 @@ export function getTruckSyncUpdate(
   const truckStatus = TICKET_TO_TRUCK_STATUS[toStatus];
   if (!truckStatus) return null;
 
-  const isTerminal = toStatus === "completed" || toStatus === "cancelled";
+  const isTerminal = toStatus === "completed";
 
   return {
     status: truckStatus,
     currentTicketId: isTerminal ? null : ticket.id,
     drumLoadedYd: isTerminal ? 0 : (toStatus === "loaded" || toStatus === "in_transit" ? ticket.quantityYd : undefined),
-    // Do NOT clear driverId on terminal status — the truck's driver assignment
-    // is a persistent fleet config field, not a per-ticket field.
-    // Clearing it here caused driver assignments to silently disappear after dispatch.
     driverId: isTerminal ? undefined : ticket.driverId,
+    lastDispatchUpdate: new Date(),
+  };
+}
+
+/**
+ * Release the truck when a ticket is cancelled (outcome-based, not a status transition).
+ */
+export function getCancelTruckRelease(
+  ticket: Pick<Ticket, "id" | "truckId">,
+): TruckLiveStatusUpdate | null {
+  if (!ticket.truckId) return null;
+  return {
+    status: "at_plant",
+    currentTicketId: null,
+    drumLoadedYd: 0,
     lastDispatchUpdate: new Date(),
   };
 }
@@ -125,4 +143,23 @@ export function determineInitialStatus(
   driverId?: string | null,
 ): TicketStatus {
   return (truckId && driverId) ? "assigned" : "scheduled";
+}
+
+// ---------------------------------------------------------------------------
+// 5. Billing auto-derivation
+// ---------------------------------------------------------------------------
+
+/**
+ * Derives the billing status based on outcome and void state.
+ * Called automatically when tickets complete, are cancelled, or are rejected.
+ */
+export function deriveBillingStatus(
+  outcome: TicketOutcome | null,
+  voidedAt: Date | null,
+): string {
+  if (voidedAt) return "not_billable";
+  if (outcome === "cancelled") return "not_billable";
+  if (outcome === "rejected_not_billable") return "not_billable";
+  if (outcome === "rejected_billable") return "ready_to_bill";
+  return "ready_to_bill"; // normal completion
 }

@@ -5,15 +5,19 @@
 
 ## Overview
 
-A ticket has three independent status dimensions:
+A ticket has three independent status layers:
 
-| Dimension | Column | Purpose |
-|-----------|--------|---------|
-| **Operational status** | `status` | Where is this truck in its delivery cycle? |
-| **Billing status** | `billingStatus` | Should we invoice this and what's the billing state? |
-| **Exception flags** | `rejectedAt`, `voidedAt`, `cancelledAt`, `heldAt` | Timestamp-based flags for exception outcomes |
+| Layer | Column | Purpose | Who sets it |
+|-------|--------|---------|-------------|
+| **Operational status** | `status` | Physical truck lifecycle (9 values) | System (auto on transition) |
+| **Outcome** | `outcome` | What went wrong, if anything (3 values + null) | Dispatcher (cancel/reject) |
+| **Billing status** | `billingStatus` | Financial state (7 values, auto-derived) | System (auto) → Billing clerk (corrections) |
 
-These dimensions are **orthogonal** — a ticket can be `completed` (operational) + `not_billable` (billing) + `rejectedAt` set (exception). The operational status never "jumps" to an exception status; it finishes its natural progression and the flags record what happened.
+Plus independent flags: `heldAt` (pause), `voidedAt` (billing clerk retroactive action).
+
+### Key principle
+
+Operational status tracks **where the truck physically is**. "Cancelled" is not a location — it's an outcome. A ticket at `loaded` status that gets cancelled stays at `loaded` with `outcome = "cancelled"`.
 
 ---
 
@@ -32,93 +36,162 @@ Pure truck lifecycle progression. Each status answers: "Where is this truck righ
 | `pouring` | Concrete being discharged | `startPourTime` |
 | `returning` | Truck heading back to plant | `endPourTime`, `departSiteTime` |
 | `completed` | Cycle finished — truck returned to plant | `returnPlantTime` |
-| `cancelled` | Stopped before completion | `cancelledAt` |
 
-### Removed statuses (previously existed, now flags)
-- ~~`on_hold`~~ → replaced by `heldAt` timestamp on ticket
-- ~~`rejected`~~ → replaced by `rejectedAt` timestamp (truck still completes its `returning → completed` cycle)
-- ~~`void`~~ → replaced by `voidedAt` timestamp (retroactive flag, doesn't change operational status)
+**Note:** There is no `cancelled` status. Cancellation is an outcome (see below).
 
 ### Allowed transitions
 
 ```
 scheduled → assigned → batching → loaded → in_transit → at_site → pouring → returning → completed
-    ↓          ↓          ↓          ↓          ↓           ↓                    ↑
-cancelled  cancelled  cancelled  cancelled  returning   returning          (natural end)
+                ↓                              ↓           ↓                    ↑
+             scheduled                      returning   returning          (natural end)
 ```
 
-Any non-terminal status can transition to `cancelled`.
-`in_transit`, `at_site` can skip to `returning` (load refused, site issue).
+`assigned` can go back to `scheduled` (unassign).
+`in_transit`, `at_site` can skip to `returning` (load refused en route or at site).
 
 ---
 
-## 2. Billing Status (`billingStatus`)
+## 2. Outcome (`outcome`)
 
-Independent from operational status. Managed by dispatcher or accounting after delivery.
+Single column capturing what went wrong. Null means normal / in progress.
+
+| Value | Meaning | Auto-derived billing |
+|-------|---------|---------------------|
+| `null` | Normal / in progress | On completion → `ready_to_bill` |
+| `cancelled` | Ticket cancelled, no charge | → `not_billable` |
+| `rejected_not_billable` | Load refused, producer's fault | → `not_billable` |
+| `rejected_billable` | Load refused, customer's fault | → `ready_to_bill` |
+
+### Outcome columns
+
+| Column | Type | Purpose |
+|--------|------|---------|
+| `outcome` | enum | The outcome value |
+| `outcomeAt` | timestamp | When the outcome was set |
+| `outcomeBy` | string | User ID who set it |
+| `outcomeReason` | string | Reason code (cancel reason or reject reason) |
+| `outcomeNotes` | text | Free-form notes |
+
+### Terminal logic
+
+```typescript
+isTerminal = status === "completed" || outcome === "cancelled"
+```
+
+A ticket is terminal (done) if it either completed normally or was cancelled. Rejected tickets are NOT terminal — the truck continues its `returning → completed` cycle.
+
+### Mutual exclusivity
+
+A ticket can only have one outcome. The single `outcome` column prevents impossible states like "cancelled AND rejected".
+
+---
+
+## 3. Billing Status (`billingStatus`)
+
+Auto-derived from outcome and void state. Billing clerk can make corrections.
 
 | Status | Meaning |
 |--------|---------|
-| `unbilled` | Default — not yet processed for billing |
+| `unbilled` | Default — not yet processed |
 | `ready_to_bill` | Approved for invoicing |
 | `billed` | Invoice sent |
-| `partially_billed` | Partial invoice (short load, disputed amount) |
-| `credit_issued` | Credit memo issued against this ticket |
-| `not_billable` | Will not be billed (rejection, goodwill, void) |
+| `partially_billed` | Partial invoice |
+| `credit_issued` | Credit memo issued |
+| `not_billable` | Will not be billed |
 | `write_off` | Bad debt / written off |
 
-### Billing transitions
+### Auto-derivation rules
+
+```typescript
+function deriveBillingStatus(outcome, voidedAt) {
+  if (voidedAt) return "not_billable";
+  if (outcome === "cancelled") return "not_billable";
+  if (outcome === "rejected_not_billable") return "not_billable";
+  if (outcome === "rejected_billable") return "ready_to_bill";
+  return "ready_to_bill"; // normal completion
+}
+```
+
+These fire automatically when:
+- A ticket is cancelled → `not_billable`
+- A ticket is rejected → depends on `billable` flag
+- A ticket completes normally → `ready_to_bill`
+- A ticket is voided → `not_billable`
+
+---
+
+## 4. Role Separation
+
+### Dispatcher actions
+| Action | What it sets |
+|--------|-------------|
+| **Cancel** | `outcome = "cancelled"`, releases truck, status unchanged |
+| **Reject (not billable)** | `outcome = "rejected_not_billable"` |
+| **Reject (billable)** | `outcome = "rejected_billable"` |
+| **Hold** | `heldAt` timestamp (blocks transitions) |
+| **Resume** | Clears `heldAt` |
+
+### Billing clerk actions (future role-gated)
+| Action | What it sets |
+|--------|-------------|
+| **Void** | `voidedAt` timestamp, `billingStatus = "not_billable"` |
+| **Update billing status** | Direct `billingStatus` correction |
+
+---
+
+## 5. Independent Flags
+
+### Hold (`heldAt`)
+- Pause flag, not a status
+- Blocks ticket from advancing while retaining current operational status
+- Clearing `heldAt` (null) resumes normal flow
+- Only allowed on `scheduled` or `assigned` tickets
+
+### Void (`voidedAt`)
+- Retroactive billing action by billing clerk
+- Only allowed on terminal tickets (completed or cancelled)
+- Sets `billingStatus = "not_billable"`
+- Excludes ticket from delivered quantity totals
+- Does NOT change operational status
+
+---
+
+## 6. Scenario Matrix
+
+| Scenario | `status` | `outcome` | `billingStatus` | Flags |
+|----------|----------|-----------|-----------------|-------|
+| Normal delivery | `completed` | `null` | `ready_to_bill` | — |
+| Short load (7 of 10 yd) | `completed` | `null` | `ready_to_bill` | `isShortLoad = true` |
+| Customer rejected at site (our fault) | `returning` | `rejected_not_billable` | `not_billable` | — |
+| Customer rejected at site (their fault) | `returning` | `rejected_billable` | `ready_to_bill` | — |
+| Cancelled before dispatch | `scheduled` | `cancelled` | `not_billable` | — |
+| Cancelled while loaded | `loaded` | `cancelled` | `not_billable` | — |
+| Waiting for dispatch | `scheduled` | `null` | `unbilled` | — |
+| Paused by dispatcher | `scheduled` | `null` | `unbilled` | `heldAt` set |
+| Billing error — erase | `completed` | `null` | `not_billable` | `voidedAt` set |
+| Duplicate — void cancelled | `scheduled` | `cancelled` | `not_billable` | `voidedAt` set |
+| Delivered but goodwill credit | `completed` | `null` | `credit_issued` | — |
+
+---
+
+## 7. Order Status Sync
+
+When any ticket changes, the parent order status is auto-derived:
 
 ```
-unbilled → ready_to_bill → billed
-                ↓              ↓
-          not_billable    partially_billed → credit_issued
-                              ↓
-                          write_off
+hasActive (ticket in physical flow + not cancelled) → order "in_progress"
+allTerminal + hasCompleted + qty met              → order "completed"
+allTerminal + noneCompleted                        → order "cancelled"
+hasScheduled + noneActive                          → order "scheduled" (if draft)
 ```
 
----
-
-## 3. Exception Flags (timestamp columns)
-
-Nullable timestamps — `null` means not applicable. These are **orthogonal to operational status**.
-
-| Flag | Column | Related columns | Meaning |
-|------|--------|-----------------|---------|
-| **Held** | `heldAt` | `holdReason` | Ticket is paused — blocks dispatch progression while retaining position |
-| **Rejected** | `rejectedAt` | `rejectReason`, `rejectNotes`, `rejectFault` | Customer refused this load. Truck still completes returning → completed cycle |
-| **Voided** | `voidedAt` | `voidedBy`, `voidReason` | Retroactively erased from delivered totals. Can be applied to completed or cancelled tickets |
-| **Cancelled** | `cancelledAt` | `cancelledBy`, `cancelReason`, `cancelChargeType` | When cancellation happened (operational status also set to `cancelled`) |
+A ticket is terminal if `status === "completed"` or `outcome === "cancelled"`.
+Voided tickets count as terminal but not as "completed" for order purposes.
 
 ---
 
-## 4. Scenario Matrix
-
-| Scenario | `status` | `billingStatus` | Flags |
-|----------|----------|-----------------|-------|
-| Normal delivery | `completed` | `ready_to_bill` | — |
-| Short load (7 of 10 yd) | `completed` | `ready_to_bill` | `isShortLoad = true` |
-| Customer rejected at site | `completed` | `not_billable` | `rejectedAt` set |
-| Rejected, customer at fault | `completed` | `ready_to_bill` | `rejectedAt` set, `rejectFault = "customer"` |
-| Truck broke down en route | `cancelled` | `not_billable` | `cancelledAt` set |
-| Waiting for dispatch | `scheduled` | `unbilled` | — |
-| Paused by dispatcher | `scheduled` | `unbilled` | `heldAt` set |
-| Billing error — erase from record | `completed` | `not_billable` | `voidedAt` set |
-| Duplicate ticket — erase | `cancelled` | `not_billable` | `voidedAt` set |
-| Delivered but goodwill credit | `completed` | `not_billable` | — (dispatcher just marks not billable) |
-
----
-
-## 5. Hold Behavior
-
-Hold is a **pause flag**, not a status:
-- Setting `heldAt` blocks the ticket from advancing (dispatcher/system checks `heldAt` before transitioning)
-- The ticket retains its current operational status (e.g., "scheduled and held", "assigned and held")
-- Clearing `heldAt` (setting to `null`) resumes normal flow
-- `holdReason` provides context
-
----
-
-## 6. Quantity Model
+## 8. Quantity Model
 
 | Column | Meaning |
 |--------|---------|
@@ -129,23 +202,16 @@ Hold is a **pause flag**, not a status:
 | `isShortLoad` | Boolean — true if `quantityDischarged < quantityYd` beyond threshold |
 
 **Delivered quantity** = `quantityDischarged` (what the customer received).
-**Billable quantity** = depends on contract: may be `quantityYd` (ordered) or `quantityDischarged` (actual), or `quantityBatched` (loaded).
+Cancelled-outcome and voided tickets are excluded from delivered totals.
 
 ---
 
-## 7. Migration Notes
+## 9. Migration History
 
-### Statuses to remove from `TicketStatus` enum:
-- `on_hold` → convert existing `on_hold` tickets to `scheduled` + set `heldAt`
-- `rejected` → convert existing `rejected` tickets to `completed` + set `rejectedAt`
-- `void` → convert existing `void` tickets to their previous terminal status + set `voidedAt`
-
-### New column:
-- `heldAt` (timestamp, nullable) — already exists on orders, needs to be added to tickets
-- `holdReason` (text, nullable) — for ticket-level hold context
-
-### Schema changes:
-- `TicketStatus` union: remove `on_hold`, `rejected`, `void`
-- `TICKET_TRANSITIONS`: remove `on_hold`, `rejected`, `void` entries; remove `on_hold` from `scheduled` targets
-- `TICKET_STATUS_LABELS`: remove `on_hold`, `rejected`, `void`
-- Add `heldAt` and `holdReason` to tickets table, entity, schemas, mappers, repository, view models
+### Migration 0021: Ticket Outcome Model
+- Added `outcome`, `outcomeAt`, `outcomeReason`, `outcomeNotes`, `outcomeBy` columns
+- Removed `cancelled` from operational status enum
+- Backfilled existing cancelled tickets: restored operational status from timestamps, set `outcome = "cancelled"`
+- Backfilled rejected tickets: set `outcome` from `rejectFault`
+- Auto-derived billing status from new model
+- Old cancel/reject columns kept as `@deprecated` for audit trail

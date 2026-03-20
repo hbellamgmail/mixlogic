@@ -387,7 +387,7 @@ export function useDispatchBoard() {
     error: trucksLiveQuery.error || ticketsQuery.error,
     isTransitioning: transitionMut.isPending,
 
-    transitionTicket: (ticketId: string, toStatus: string, opts?: { driverId?: string; cancelReason?: string; cancelChargeType?: string }) =>
+    transitionTicket: (ticketId: string, toStatus: string, opts?: { driverId?: string }) =>
       transitionMut.mutateAsync({
         ticketId,
         toStatus: toStatus as Parameters<typeof transitionMut.mutateAsync>[0]["toStatus"],
