@@ -100,8 +100,32 @@ export const rejectReasons = [
   { value: "other", label: "Other" },
 ] as const;
 
+/** Shared return reasons for tickets (matches ReturnReason entity type). */
+export const returnReasons = [
+  { value: "over_ordered", label: "Over Ordered" },
+  { value: "site_not_ready", label: "Site Not Ready" },
+  { value: "customer_cancelled", label: "Customer Cancelled" },
+  { value: "mix_rejected", label: "Mix Rejected" },
+  { value: "drum_time_exceeded", label: "Drum Time Exceeded" },
+  { value: "weather", label: "Weather" },
+  { value: "equipment_failure", label: "Equipment Failure" },
+  { value: "access_blocked", label: "Access Blocked" },
+  { value: "other", label: "Other" },
+] as const;
+
+/** Dispatcher-facing responsibility options for returned/rejected loads. */
+export const responsibilityOptions = [
+  { value: "producer", label: "Producer" },
+  { value: "customer", label: "Customer" },
+  { value: "disputed", label: "Disputed" },
+] as const;
+
 export function cancelReasonLabel(value: string): string {
   return orderCancelReasons.find((r) => r.value === value)?.label ?? value;
+}
+
+export function returnReasonLabel(value: string): string {
+  return returnReasons.find((r) => r.value === value)?.label ?? value;
 }
 
 export function rejectReasonLabel(value: string): string {

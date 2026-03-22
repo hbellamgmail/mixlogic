@@ -39,15 +39,25 @@ export interface Ticket {
   orderId: string;
   customerId: string;
   plantId: string;
-  truckId: string;
+  truckId: string | null;
+  driverId: string | null;
   mixId: string;
   quantityYd: number;
   status: TicketStatus;
+  billingStatus: BillingStatus;
+  outcomeType: TicketOutcomeType | null;
+  responsibility: TicketResponsibility | null;
+  outcomeAt: Date | null;
+  outcomeReason: string | null;
+  outcomeNotes: string | null;
+  outcomeBy: string | null;
 
   // Timestamps (null = hasn't happened yet)
   scheduledTime: Date;
+  assignedTime: Date | null;
   batchStartTime: Date | null;
   batchEndTime: Date | null;
+  waterAddedTime: Date | null;
   departPlantTime: Date | null;
   arriveAtSiteTime: Date | null;
   startPourTime: Date | null;
@@ -76,14 +86,38 @@ export interface Ticket {
 
 export type TicketStatus =
   | 'scheduled'
+  | 'assigned'
   | 'batching'
   | 'loaded'
   | 'in_transit'
   | 'at_site'
   | 'pouring'
+  | 'washing'
   | 'returning'
-  | 'completed'
-  | 'cancelled';
+  | 'at_plant'
+  | 'completed';
+
+// V1 target: keep exception type separate from commercial responsibility.
+export type TicketOutcomeType =
+  | 'cancelled'
+  | 'returned'
+  | 'rejected';
+
+export type TicketResponsibility =
+  | 'none'
+  | 'producer'
+  | 'customer'
+  | 'disputed';
+
+export type BillingStatus =
+  | 'unbilled'
+  | 'ready_to_bill'
+  | 'billed'
+  | 'partially_billed'
+  | 'credit_issued'
+  | 'not_billable'
+  | 'write_off'
+  | 'review_required';
 
 export type DecisionSource =
   | 'manual'                  // dispatcher created from scratch

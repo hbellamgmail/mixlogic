@@ -170,6 +170,8 @@ export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     status: row.status as Ticket["status"],
     billingStatus: (row.billingStatus ?? "unbilled") as Ticket["billingStatus"],
     heldAt: row.heldAt ?? null,
+    outcomeType: (row.outcomeType as Ticket["outcomeType"]) ?? null,
+    responsibility: (row.responsibility as Ticket["responsibility"]) ?? null,
     outcome: (row.outcome as Ticket["outcome"]) ?? null,
     outcomeAt: row.outcomeAt ?? null,
     outcomeReason: row.outcomeReason ?? null,

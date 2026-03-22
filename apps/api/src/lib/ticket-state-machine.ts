@@ -1,4 +1,10 @@
-import type { BillingStatus, Ticket, TicketOutcome } from "@dcop/types";
+import type {
+  BillingStatus,
+  Ticket,
+  TicketOutcome,
+  TicketOutcomeType,
+  TicketResponsibility,
+} from "@dcop/types";
 import type { TruckLiveStatusUpdate } from "@dcop/db";
 
 // ---------------------------------------------------------------------------
@@ -12,11 +18,11 @@ export type TicketStatus = Ticket["status"];
  * Any transition not listed here is rejected.
  *
  * Cancellation is NOT a status transition — it's an outcome.
- * Use the cancel mutation to set outcome = "cancelled" without changing status.
+ * Use the cancel mutation to set outcomeType = "cancelled" without changing status.
  *
  * Flags (orthogonal to status):
  *   - Hold:     heldAt timestamp (blocks transitions while set)
- *   - Outcome:  outcome column (cancelled / rejected_not_billable / rejected_billable / rejected_disputed)
+ *   - Outcome:  outcomeType + responsibility (with legacy outcome kept temporarily for compatibility)
  *   - Void:     voidedAt timestamp + billingStatus: "not_billable"
  */
 export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
@@ -38,10 +44,86 @@ export function isValidTransition(from: TicketStatus, to: TicketStatus): boolean
 }
 
 /**
+ * Resolve the effective V1 outcome type, preferring additive fields and
+ * falling back to the legacy outcome enum during the transition period.
+ */
+export function getEffectiveOutcomeType(
+  ticket: Pick<Ticket, "outcomeType" | "outcome">,
+): TicketOutcomeType | null {
+  if (ticket.outcomeType) return ticket.outcomeType;
+
+  switch (ticket.outcome) {
+    case "cancelled":
+      return "cancelled";
+    case "rejected_not_billable":
+    case "rejected_billable":
+    case "rejected_disputed":
+      return "rejected";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Resolve the effective V1 responsibility, preferring additive fields and
+ * falling back to the legacy outcome enum during the transition period.
+ */
+export function getEffectiveResponsibility(
+  ticket: Pick<Ticket, "responsibility" | "outcome">,
+): TicketResponsibility {
+  if (ticket.responsibility) return ticket.responsibility;
+
+  switch (ticket.outcome) {
+    case "rejected_not_billable":
+      return "producer";
+    case "rejected_billable":
+      return "customer";
+    case "rejected_disputed":
+      return "disputed";
+    case "cancelled":
+    default:
+      return "none";
+  }
+}
+
+/**
+ * Compatibility mapper for legacy clients that still consume `outcome`.
+ * `returned` is temporarily represented as a rejection-shaped outcome with
+ * equivalent billing semantics until the API/UI move fully to V1 fields.
+ */
+export function getLegacyOutcome(
+  outcomeType: TicketOutcomeType | null,
+  responsibility: TicketResponsibility | null,
+): TicketOutcome | null {
+  if (!outcomeType) return null;
+  if (outcomeType === "cancelled") return "cancelled";
+
+  switch (responsibility) {
+    case "customer":
+      return "rejected_billable";
+    case "disputed":
+      return "rejected_disputed";
+    case "producer":
+    case "none":
+    case null:
+    default:
+      return "rejected_not_billable";
+  }
+}
+
+export function hasCancelledOutcome(
+  ticket: Pick<Ticket, "outcomeType" | "outcome">,
+): boolean {
+  return getEffectiveOutcomeType(ticket) === "cancelled";
+}
+
+/**
  * A ticket is terminal if it completed its physical lifecycle OR was cancelled.
  */
-export function isTicketTerminal(status: TicketStatus, outcome: TicketOutcome | null): boolean {
-  return status === "completed" || outcome === "cancelled";
+export function isTicketTerminal(
+  ticket: Pick<Ticket, "status" | "outcomeType" | "outcome">,
+): boolean {
+  return ticket.status === "completed" || hasCancelledOutcome(ticket);
 }
 
 // ---------------------------------------------------------------------------
@@ -183,17 +265,30 @@ export function isBillingLocked(billingStatus: string): boolean {
 // ---------------------------------------------------------------------------
 
 /**
- * Derives the billing status based on outcome and void state.
- * Called automatically when tickets complete, are cancelled, or are rejected.
+ * Derives the billing status from V1 exception fields and void state.
+ * Called automatically when tickets complete or their exception state changes.
  */
 export function deriveBillingStatus(
-  outcome: TicketOutcome | null,
-  voidedAt: Date | null,
+  args: {
+    outcomeType: TicketOutcomeType | null;
+    responsibility: TicketResponsibility | null;
+    voidedAt: Date | null;
+  },
 ): BillingStatus {
-  if (voidedAt) return "not_billable";
-  if (outcome === "cancelled") return "not_billable";
-  if (outcome === "rejected_not_billable") return "not_billable";
-  if (outcome === "rejected_billable") return "ready_to_bill";
-  if (outcome === "rejected_disputed") return "review_required";
-  return "ready_to_bill"; // normal completion
+  if (args.voidedAt) return "not_billable";
+  if (args.outcomeType === null) return "ready_to_bill";
+  if (args.outcomeType === "cancelled") return "not_billable";
+
+  switch (args.responsibility) {
+    case "producer":
+      return "not_billable";
+    case "customer":
+      return "ready_to_bill";
+    case "disputed":
+      return "review_required";
+    case "none":
+    case null:
+    default:
+      return "review_required";
+  }
 }

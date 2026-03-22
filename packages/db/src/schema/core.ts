@@ -618,7 +618,11 @@ export const tickets = pgTable(
     billingStatus: text("billing_status").notNull().default("unbilled"),
     heldAt: timestamp("held_at", { withTimezone: true, mode: "date" }),
 
-    // D2. Outcome (unified cancel/reject)
+    // D2. V1 exception fields
+    outcomeType: text("outcome_type"),
+    responsibility: text("responsibility"),
+
+    // D3. Legacy outcome model kept during the V1 rollout
     outcome: text("outcome"),
     outcomeAt: timestamp("outcome_at", { withTimezone: true, mode: "date" }),
     outcomeReason: text("outcome_reason"),
@@ -726,6 +730,8 @@ export const tickets = pgTable(
     orderIdx: index("tickets_order_idx").on(table.tenantId, table.orderId),
     statusIdx: index("tickets_status_idx").on(table.tenantId, table.status),
     billingStatusIdx: index("tickets_billing_status_idx").on(table.tenantId, table.billingStatus),
+    outcomeTypeIdx: index("tickets_outcome_type_idx").on(table.tenantId, table.outcomeType),
+    responsibilityIdx: index("tickets_responsibility_idx").on(table.tenantId, table.responsibility),
     outcomeIdx: index("tickets_outcome_idx").on(table.tenantId, table.outcome),
     driverIdx: index("tickets_driver_idx").on(table.tenantId, table.driverId),
     customerIdx: index("tickets_customer_idx").on(table.tenantId, table.customerId),

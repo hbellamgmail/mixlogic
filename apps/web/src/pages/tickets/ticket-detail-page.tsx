@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft, XCircle, Ban, ChevronRight, Pause, Play,
-  AlertTriangle, MoreHorizontal,
+  AlertTriangle, MoreHorizontal, RotateCcw,
 } from "lucide-react";
+import type { RejectReason, ReturnReason, TicketResponsibility, TicketStatus } from "@dcop/types";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { MetricCardGrid } from "@/components/metric-card";
@@ -40,8 +41,10 @@ import {
   billingStatusBadgeVariant as billingBadgeVariant,
   orderCancelReasons as cancelReasons,
   rejectReasons,
+  responsibilityOptions,
+  returnReasons,
 } from "@/lib/status-maps";
-import { getNextStep, getTicketPermissions } from "@/lib/ticket-utils";
+import { getNextStep, getTicketOutcomeSummary, getTicketPermissions } from "@/lib/ticket-utils";
 import { useTicketDetail } from "@/hooks/use-ticket-detail";
 import { TicketTimelineTab } from "./components/ticket-timeline-tab";
 import { TicketBatchQcTab } from "./components/ticket-batch-qc-tab";
@@ -49,6 +52,7 @@ import { TicketCommercialTab } from "./components/ticket-commercial-tab";
 import { TicketReturnsTab } from "./components/ticket-returns-tab";
 
 type CancelReasonValue = (typeof cancelReasons)[number]["value"];
+type ResponsibilityValue = Exclude<TicketResponsibility, "none">;
 
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
@@ -72,7 +76,8 @@ export function TicketDetailPage() {
     transitionTicket,
     holdTicket,
     resumeTicket,
-    rejectTicket,
+    markReturnedTicket,
+    markRejectedTicket,
     assignTruckDriver,
     isTransitioning,
   } = useTicketDetail(ticketId);
@@ -85,10 +90,14 @@ export function TicketDetailPage() {
   const [voidReason, setVoidReason] = useState("");
   const [holdOpen, setHoldOpen] = useState(false);
   const [holdReason, setHoldReason] = useState("");
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState("slump_out_of_spec");
-  const [rejectBilling, setRejectBilling] = useState<"billable" | "not_billable" | "disputed">("not_billable");
-  const [rejectNotes, setRejectNotes] = useState("");
+  const [returnedOpen, setReturnedOpen] = useState(false);
+  const [returnedReason, setReturnedReason] = useState<ReturnReason>("site_not_ready");
+  const [returnedResponsibility, setReturnedResponsibility] = useState<ResponsibilityValue>("customer");
+  const [returnedNotes, setReturnedNotes] = useState("");
+  const [rejectedOpen, setRejectedOpen] = useState(false);
+  const [rejectedReason, setRejectedReason] = useState<RejectReason>("slump_out_of_spec");
+  const [rejectedResponsibility, setRejectedResponsibility] = useState<ResponsibilityValue>("producer");
+  const [rejectedNotes, setRejectedNotes] = useState("");
 
   /* ---- handlers ---- */
 
@@ -135,22 +144,33 @@ export function TicketDetailPage() {
     }
   }
 
-  const rejectBillingLabels = { billable: "billable", not_billable: "not billable", disputed: "disputed" } as const;
-
-  async function handleReject() {
+  async function handleMarkReturned() {
     try {
-      await rejectTicket(rejectReason, rejectBilling, rejectNotes || undefined);
-      setRejectOpen(false);
-      setRejectReason("slump_out_of_spec");
-      setRejectBilling("not_billable");
-      setRejectNotes("");
-      toast.success(`Ticket rejected (${rejectBillingLabels[rejectBilling]}).`);
+      await markReturnedTicket(returnedReason, returnedResponsibility, returnedNotes || undefined);
+      setReturnedOpen(false);
+      setReturnedReason("site_not_ready");
+      setReturnedResponsibility("customer");
+      setReturnedNotes("");
+      toast.success("Ticket marked as returned.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to reject ticket.");
+      toast.error(err instanceof Error ? err.message : "Failed to mark ticket as returned.");
     }
   }
 
-  async function handleTransition(toStatus: string) {
+  async function handleMarkRejected() {
+    try {
+      await markRejectedTicket(rejectedReason, rejectedResponsibility, rejectedNotes || undefined);
+      setRejectedOpen(false);
+      setRejectedReason("slump_out_of_spec");
+      setRejectedResponsibility("producer");
+      setRejectedNotes("");
+      toast.success("Ticket marked as rejected.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to mark ticket as rejected.");
+    }
+  }
+
+  async function handleTransition(toStatus: TicketStatus) {
     try {
       await transitionTicket(toStatus);
       toast.success(`Ticket advanced to ${capitalize(toStatus)}.`);
@@ -210,8 +230,17 @@ export function TicketDetailPage() {
 
   /* ---- derived state ---- */
 
-  const { isTerminal, isHeld, isRejected, isVoided, canHold, canCancel, canReject, canVoid } = getTicketPermissions(ticket);
-  const nextStep = getNextStep(ticket.status, ticket.heldAt, ticket.truckId);
+  const {
+    isHeld,
+    isVoided,
+    canHold,
+    canCancel,
+    canMarkReturned,
+    canMarkRejected,
+    canVoid,
+  } = getTicketPermissions(ticket);
+  const nextStep = getNextStep(ticket.status, ticket.heldAt, ticket.truckId, ticket.outcomeType);
+  const outcomeSummary = getTicketOutcomeSummary(ticket);
 
   return (
     <AppShell>
@@ -234,10 +263,13 @@ export function TicketDetailPage() {
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Badge variant={statusBadgeVariant[ticket.status]}>{capitalize(ticket.status)}</Badge>
                 <Badge variant={billingBadgeVariant[ticket.billingStatus]}>{capitalize(ticket.billingStatus)}</Badge>
-                {/* Flag badges */}
-                {ticket.outcome === "cancelled" && <Badge variant="destructive">Cancelled</Badge>}
+                {outcomeSummary.label && outcomeSummary.badgeVariant && (
+                  <Badge variant={outcomeSummary.badgeVariant}>{outcomeSummary.label}</Badge>
+                )}
                 {isHeld && <Badge variant="outline" className="border-warning text-warning">Held</Badge>}
-                {isRejected && <Badge variant="destructive">{ticket.outcome === "rejected_billable" ? "Rejected (Billable)" : ticket.outcome === "rejected_disputed" ? "Rejected (Disputed)" : "Rejected"}</Badge>}
+                {outcomeSummary.responsibilityLabel && outcomeSummary.responsibilityVariant && (
+                  <Badge variant={outcomeSummary.responsibilityVariant}>{outcomeSummary.responsibilityLabel}</Badge>
+                )}
                 {isVoided && <Badge variant="secondary">Voided</Badge>}
                 <span>
                   Order{" "}
@@ -279,7 +311,7 @@ export function TicketDetailPage() {
               )}
 
               {/* Actions dropdown — only render when there are actions */}
-              {(canHold || isHeld || canReject || canCancel || canVoid) && (
+              {(canHold || isHeld || canMarkReturned || canMarkRejected || canCancel || canVoid) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
@@ -301,16 +333,21 @@ export function TicketDetailPage() {
                       </DropdownMenuItem>
                     )}
 
-                    {/* Reject */}
-                    {canReject && (
-                      <DropdownMenuItem onClick={() => setRejectOpen(true)}>
+                    {canMarkReturned && (
+                      <DropdownMenuItem onClick={() => setReturnedOpen(true)}>
+                        <RotateCcw className="mr-2 h-4 w-4" />
+                        Mark Returned
+                      </DropdownMenuItem>
+                    )}
+                    {canMarkRejected && (
+                      <DropdownMenuItem onClick={() => setRejectedOpen(true)}>
                         <AlertTriangle className="mr-2 h-4 w-4" />
-                        Reject
+                        Mark Rejected
                       </DropdownMenuItem>
                     )}
 
                     {/* Separator before destructive actions */}
-                    {(canHold || isHeld || canReject) && (canCancel || canVoid) && (
+                    {(canHold || isHeld || canMarkReturned || canMarkRejected) && (canCancel || canVoid) && (
                       <DropdownMenuSeparator />
                     )}
 
@@ -400,26 +437,34 @@ export function TicketDetailPage() {
       </div>
 
       {/* Cancel dialog */}
-      <Dialog open={cancelOpen} onOpenChange={(open) => { if (!open) { setCancelOpen(false); setCancelReason("dispatcher_decision"); } }}>
+      <Dialog open={cancelOpen} onOpenChange={(open) => { if (!open) { setCancelOpen(false); setCancelReason("dispatcher_decision"); setCancelNotes(""); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Cancel Ticket</DialogTitle>
             <DialogDescription>
-              Cancel ticket <strong>{ticket.ticketNumber}</strong>? Select a reason.
+              Cancel ticket <strong>{ticket.ticketNumber}</strong>? This is for loads that are still pre-dispatch.
             </DialogDescription>
           </DialogHeader>
-          <Select value={cancelReason} onValueChange={(v) => setCancelReason(v as CancelReasonValue)}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {cancelReasons.map((r) => (
-                <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="space-y-3">
+            <Select value={cancelReason} onValueChange={(v) => setCancelReason(v as CancelReasonValue)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {cancelReasons.map((r) => (
+                  <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Textarea
+              placeholder="Notes (optional)..."
+              value={cancelNotes}
+              onChange={(e) => setCancelNotes(e.target.value)}
+              rows={2}
+            />
+          </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { setCancelOpen(false); setCancelReason("dispatcher_decision"); }}>Back</Button>
+            <Button variant="ghost" onClick={() => { setCancelOpen(false); setCancelReason("dispatcher_decision"); setCancelNotes(""); }}>Back</Button>
             <Button variant="destructive" onClick={handleCancel}>Cancel Ticket</Button>
           </DialogFooter>
         </DialogContent>
@@ -459,19 +504,72 @@ export function TicketDetailPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Reject dialog */}
-      <Dialog open={rejectOpen} onOpenChange={(open) => { if (!open) { setRejectOpen(false); setRejectReason("slump_out_of_spec"); setRejectBilling("not_billable"); setRejectNotes(""); } }}>
+      {/* Returned dialog */}
+      <Dialog open={returnedOpen} onOpenChange={(open) => { if (!open) { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedResponsibility("customer"); setReturnedNotes(""); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Reject Load</DialogTitle>
+            <DialogTitle>Mark Returned</DialogTitle>
             <DialogDescription>
-              Record a rejection for ticket <strong>{ticket.ticketNumber}</strong>.
+              Record that ticket <strong>{ticket.ticketNumber}</strong> produced material but did not complete as planned.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div>
               <label className="mb-1 block text-sm font-medium">Reason</label>
-              <Select value={rejectReason} onValueChange={setRejectReason}>
+              <Select value={returnedReason} onValueChange={(value) => setReturnedReason(value as ReturnReason)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {returnReasons.map((r) => (
+                    <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Responsibility</label>
+              <Select value={returnedResponsibility} onValueChange={(value) => setReturnedResponsibility(value as ResponsibilityValue)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {responsibilityOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
+              <Textarea
+                placeholder="Additional details..."
+                value={returnedNotes}
+                onChange={(e) => setReturnedNotes(e.target.value)}
+                rows={3}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedResponsibility("customer"); setReturnedNotes(""); }}>Back</Button>
+            <Button onClick={handleMarkReturned}>Mark Returned</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Rejected dialog */}
+      <Dialog open={rejectedOpen} onOpenChange={(open) => { if (!open) { setRejectedOpen(false); setRejectedReason("slump_out_of_spec"); setRejectedResponsibility("producer"); setRejectedNotes(""); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Mark Rejected</DialogTitle>
+            <DialogDescription>
+              Record that ticket <strong>{ticket.ticketNumber}</strong> was refused or failed acceptance at the jobsite.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-sm font-medium">Reason</label>
+              <Select value={rejectedReason} onValueChange={(value) => setRejectedReason(value as RejectReason)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -483,15 +581,15 @@ export function TicketDetailPage() {
               </Select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium">Billing</label>
-              <Select value={rejectBilling} onValueChange={(v) => setRejectBilling(v as "billable" | "not_billable" | "disputed")}>
+              <label className="mb-1 block text-sm font-medium">Responsibility</label>
+              <Select value={rejectedResponsibility} onValueChange={(value) => setRejectedResponsibility(value as ResponsibilityValue)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="not_billable">Not Billable (Our Fault)</SelectItem>
-                  <SelectItem value="billable">Billable (Customer Fault)</SelectItem>
-                  <SelectItem value="disputed">Disputed (Undetermined)</SelectItem>
+                  {responsibilityOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -499,16 +597,16 @@ export function TicketDetailPage() {
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
               <Textarea
                 placeholder="Additional details..."
-                value={rejectNotes}
-                onChange={(e) => setRejectNotes(e.target.value)}
+                value={rejectedNotes}
+                onChange={(e) => setRejectedNotes(e.target.value)}
                 rows={3}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { setRejectOpen(false); setRejectReason("slump_out_of_spec"); setRejectBilling("not_billable"); setRejectNotes(""); }}>Back</Button>
-            <Button variant="destructive" onClick={handleReject}>
-              Reject ({rejectBilling === "billable" ? "Billable" : rejectBilling === "disputed" ? "Disputed" : "Not Billable"})
+            <Button variant="ghost" onClick={() => { setRejectedOpen(false); setRejectedReason("slump_out_of_spec"); setRejectedResponsibility("producer"); setRejectedNotes(""); }}>Back</Button>
+            <Button variant="destructive" onClick={handleMarkRejected}>
+              Mark Rejected
             </Button>
           </DialogFooter>
         </DialogContent>

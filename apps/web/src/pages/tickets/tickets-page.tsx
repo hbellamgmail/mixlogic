@@ -1,4 +1,4 @@
-import type { TicketListViewModel } from "@dcop/types";
+import type { TicketListViewModel, TicketStatus } from "@dcop/types";
 import { useCallback, useMemo, useState } from "react";
 import { Receipt } from "lucide-react";
 import { toast } from "sonner";
@@ -214,7 +214,7 @@ export function TicketsPage() {
     }
   }
 
-  async function handleTransition(ticket: TicketListViewModel, toStatus: string) {
+  async function handleTransition(ticket: TicketListViewModel, toStatus: TicketStatus) {
     try {
       await transitionTicket(ticket.id, toStatus);
       toast.success(`Ticket advanced to ${toStatus.replace(/_/g, " ")}.`);

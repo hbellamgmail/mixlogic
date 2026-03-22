@@ -13,6 +13,19 @@ export const ticketOutcomeSchema = z.enum([
   "rejected_disputed",
 ]);
 
+export const ticketOutcomeTypeSchema = z.enum([
+  "cancelled",
+  "returned",
+  "rejected",
+]);
+
+export const ticketResponsibilitySchema = z.enum([
+  "none",
+  "producer",
+  "customer",
+  "disputed",
+]);
+
 export const billingStatusSchema = z.enum([
   "unbilled", "ready_to_bill", "billed", "partially_billed",
   "credit_issued", "not_billable", "write_off", "review_required",
@@ -73,6 +86,8 @@ export const ticketCreateSchema = z.object({
   // Status
   status: ticketStatusSchema.default("scheduled"),
   billingStatus: billingStatusSchema.default("unbilled"),
+  outcomeType: ticketOutcomeTypeSchema.nullable().optional(),
+  responsibility: ticketResponsibilitySchema.nullable().optional(),
 
   // Scheduling
   scheduledTime: z.coerce.date(),
@@ -146,6 +161,8 @@ export const ticketUpdateSchema = z.object({
   returnDisposition: returnDispositionSchema.nullable().optional(),
 
   // Outcome (unified cancel/reject)
+  outcomeType: ticketOutcomeTypeSchema.nullable().optional(),
+  responsibility: ticketResponsibilitySchema.nullable().optional(),
   outcome: ticketOutcomeSchema.nullable().optional(),
   outcomeAt: z.coerce.date().nullable().optional(),
   outcomeReason: z.string().nullable().optional(),
@@ -244,6 +261,21 @@ export const TICKET_OUTCOME_LABELS: Record<string, string> = {
   rejected_not_billable:  "Rejected (Not Billable)",
   rejected_billable:      "Rejected (Billable)",
   rejected_disputed:      "Rejected (Disputed)",
+};
+
+/** Human-readable labels for V1 outcome types. */
+export const TICKET_OUTCOME_TYPE_LABELS: Record<string, string> = {
+  cancelled: "Cancelled",
+  returned: "Returned",
+  rejected: "Rejected",
+};
+
+/** Human-readable labels for V1 commercial responsibility. */
+export const TICKET_RESPONSIBILITY_LABELS: Record<string, string> = {
+  none: "None",
+  producer: "Producer",
+  customer: "Customer",
+  disputed: "Disputed",
 };
 
 export const ticketTransitionSchema = z.object({

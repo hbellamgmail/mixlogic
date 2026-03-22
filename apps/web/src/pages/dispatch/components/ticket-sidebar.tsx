@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { capitalize } from "@/lib/format";
 import { ticketStatusBadgeVariant } from "@/lib/status-maps";
-import { getNextStep } from "@/lib/ticket-utils";
+import { getNextStep, getTicketOutcomeSummary } from "@/lib/ticket-utils";
 import { useTicketDetail } from "@/hooks/use-ticket-detail";
 import { TicketTimelineTab } from "@/pages/tickets/components/ticket-timeline-tab";
 import { TicketOutcomeActions } from "./ticket-outcome-actions";
@@ -33,13 +33,14 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
     holdTicket,
     resumeTicket,
     cancelTicket,
-    rejectTicket,
-    updateOutcome,
+    markReturnedTicket,
+    markRejectedTicket,
     isTransitioning,
   } = useTicketDetail(ticketId ?? "");
 
-  const nextStep = ticket ? getNextStep(ticket.status, ticket.heldAt, ticket.truckId) : null;
+  const nextStep = ticket ? getNextStep(ticket.status, ticket.heldAt, ticket.truckId, ticket.outcomeType) : null;
   const isHeld = !!ticket?.heldAt;
+  const outcomeSummary = ticket ? getTicketOutcomeSummary(ticket) : null;
 
   async function handleNextStep() {
     if (!nextStep) return;
@@ -90,14 +91,12 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
               <Badge variant={ticketStatusBadgeVariant[ticket.status]}>
                 {capitalize(ticket.status)}
               </Badge>
-              {ticket.outcome === "cancelled" && <Badge variant="danger">Cancelled</Badge>}
-              {ticket.outcome?.startsWith("rejected") && (
-                <Badge variant="danger">
-                  {ticket.outcome === "rejected_billable"
-                    ? "Rejected (Billable)"
-                    : ticket.outcome === "rejected_disputed"
-                      ? "Rejected (Disputed)"
-                      : "Rejected"}
+              {outcomeSummary?.label && outcomeSummary.badgeVariant && (
+                <Badge variant={outcomeSummary.badgeVariant}>{outcomeSummary.label}</Badge>
+              )}
+              {outcomeSummary?.responsibilityLabel && outcomeSummary.responsibilityVariant && (
+                <Badge variant={outcomeSummary.responsibilityVariant}>
+                  {outcomeSummary.responsibilityLabel}
                 </Badge>
               )}
               {isHeld && <Badge variant="warning">Held</Badge>}
@@ -194,8 +193,8 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
             <TicketOutcomeActions
               ticket={ticket}
               cancelTicket={cancelTicket}
-              rejectTicket={rejectTicket}
-              updateOutcome={updateOutcome}
+              markReturnedTicket={markReturnedTicket}
+              markRejectedTicket={markRejectedTicket}
               isTransitioning={isTransitioning}
             />
 

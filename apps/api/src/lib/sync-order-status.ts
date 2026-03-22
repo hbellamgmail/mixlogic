@@ -1,13 +1,17 @@
+import type { Ticket } from "@dcop/types";
+
+import { hasCancelledOutcome } from "./ticket-state-machine";
+
 /** Statuses that mean the order is actively being worked on. */
 const ACTIVE_TICKET_STATUSES = new Set([
   "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "washing", "returning", "at_plant",
 ]);
 
-type TicketRow = { status: string; outcome?: string | null; voidedAt?: Date | null };
+type TicketRow = Pick<Ticket, "status" | "outcome" | "outcomeType" | "voidedAt">;
 
-/** A ticket is terminal if it completed its physical lifecycle OR has outcome = cancelled. */
+/** A ticket is terminal if it completed its physical lifecycle OR has outcomeType = cancelled. */
 function isTerminalTicket(t: TicketRow): boolean {
-  return t.status === "completed" || t.outcome === "cancelled";
+  return t.status === "completed" || hasCancelledOutcome(t);
 }
 
 /**
@@ -39,13 +43,13 @@ export async function syncOrderStatus(
   if (tickets.length === 0) return; // no tickets yet, nothing to derive
 
   // Active = ticket is in a physical-flow status AND not cancelled
-  const hasActive = tickets.some((t) => ACTIVE_TICKET_STATUSES.has(t.status) && t.outcome !== "cancelled");
+  const hasActive = tickets.some((t) => ACTIVE_TICKET_STATUSES.has(t.status) && !hasCancelledOutcome(t));
   const allTerminal = tickets.every((t) => isTerminalTicket(t));
   // A voided ticket or cancelled-outcome ticket doesn't count as "completed" for order purposes
   const hasCompleted = tickets.some((t) =>
-    t.status === "completed" && !t.voidedAt && t.outcome !== "cancelled",
+    t.status === "completed" && !t.voidedAt && !hasCancelledOutcome(t),
   );
-  const hasScheduled = tickets.some((t) => t.status === "scheduled" && t.outcome !== "cancelled");
+  const hasScheduled = tickets.some((t) => t.status === "scheduled" && !hasCancelledOutcome(t));
 
   let newStatus: string | null = null;
 

@@ -1098,6 +1098,8 @@ export interface TicketListViewModel {
   heldAt: Date | null;
   voidedAt: Date | null;
   outcome: import("./entities").TicketOutcome | null;
+  outcomeType: import("./entities").TicketOutcomeType | null;
+  responsibility: import("./entities").TicketResponsibility | null;
 
   // Relationships (resolved)
   orderId: string;
