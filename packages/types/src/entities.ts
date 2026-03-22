@@ -42,6 +42,17 @@ export type TicketOutcome =
   | "rejected_billable"
   | "rejected_disputed";
 
+export type TicketOutcomeType =
+  | "cancelled"
+  | "returned"
+  | "rejected";
+
+export type TicketResponsibility =
+  | "none"
+  | "producer"
+  | "customer"
+  | "disputed";
+
 /* ------------------------------------------------------------------ */
 /*  Order types                                                        */
 /* ------------------------------------------------------------------ */
@@ -227,7 +238,11 @@ export interface Ticket {
   billingStatus: BillingStatus;
   heldAt: Date | null;
 
-  // D2. Outcome (unified cancel/reject)
+  // D2. V1 outcome fields
+  outcomeType: TicketOutcomeType | null;
+  responsibility: TicketResponsibility | null;
+
+  // D3. Legacy outcome model kept for compatibility during the V1 rollout
   outcome: TicketOutcome | null;
   outcomeAt: Date | null;
   outcomeReason: string | null;
@@ -864,10 +879,14 @@ export interface Price {
 
 export interface ResolvedPrice {
   price: Price;
+  /** Whether the result came from the unified prices table or legacy fallback columns */
+  resolutionSource: "unified" | "legacy";
   /** Which scope level actually matched */
   matchedScope: PriceScope;
   /** The full chain that was searched (for debugging/audit) */
   searchedScopes: PriceScope[];
+  /** The normalized scope chain that was evaluated */
+  searchedChain: Array<{ scope: PriceScope; scopeId: string | null }>;
 }
 
 export interface Order {

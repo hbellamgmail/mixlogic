@@ -5,6 +5,7 @@ import type { Area, AreaCreateInput, AreaUpdateInput } from "@dcop/types";
 import { requireDatabase, type DatabaseClients } from "../client";
 import { areas } from "../schema";
 import type { ListOptions } from "./mappers";
+import { retireUnifiedPricesByScope } from "./price-sync";
 
 function mapArea(row: typeof areas.$inferSelect): Area {
   return {
@@ -89,6 +90,13 @@ export function createAreaRepository(clients: DatabaseClients): AreaRepository {
         .set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(eq(areas.id, areaId), eq(areas.tenantId, tenantId), isNull(areas.deletedAt)))
         .returning();
+      if (row) {
+        try {
+          await retireUnifiedPricesByScope(db, tenantId, "area", areaId);
+        } catch (err) {
+          console.warn("Price cleanup failed for area delete:", err);
+        }
+      }
       return !!row;
     },
   };

@@ -5,6 +5,7 @@ import type { Customer, CustomerCreateInput, CustomerUpdateInput } from "@dcop/t
 import { requireDatabase, type DatabaseClients } from "../client";
 import { customers } from "../schema";
 import type { ListOptions } from "./mappers";
+import { retireUnifiedPricesByScope } from "./price-sync";
 
 function mapCustomer(row: typeof customers.$inferSelect): Customer {
   return {
@@ -194,6 +195,13 @@ export function createCustomerConfigRepository(clients: DatabaseClients): Custom
         .set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(eq(customers.id, customerId), eq(customers.tenantId, tenantId), isNull(customers.deletedAt)))
         .returning();
+      if (row) {
+        try {
+          await retireUnifiedPricesByScope(db, tenantId, "customer", customerId);
+        } catch (err) {
+          console.warn("Price cleanup failed for customer delete:", err);
+        }
+      }
       return !!row;
     },
   };

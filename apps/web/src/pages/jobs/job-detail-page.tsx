@@ -336,47 +336,43 @@ export function JobDetailPage() {
 
       {/* Add Price Override sheet */}
       <Sheet open={addPriceOpen} onOpenChange={setAddPriceOpen}>
-        <SheetContent className="sm:max-w-lg overflow-y-auto">
+        <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Add Price Override</SheetTitle>
             <SheetDescription>Set a job-specific price for a product.</SheetDescription>
           </SheetHeader>
-          <div className="mt-4">
-            <PricingForm
-              fixedScope={{ scope: "job", scopeId: jobId }}
-              mixes={pricingMixes}
-              additives={pricingAdditives}
-              extras={pricingExtras}
-              onSubmit={handleAddPrice}
-              onCancel={() => setAddPriceOpen(false)}
-              isSubmitting={isPriceSaving}
-            />
-          </div>
+          <PricingForm
+            fixedScope={{ scope: "job", scopeId: jobId, label: `${job.code} — ${job.name}` }}
+            mixes={pricingMixes}
+            additives={pricingAdditives}
+            extras={pricingExtras}
+            onSubmit={handleAddPrice}
+            onCancel={() => setAddPriceOpen(false)}
+            isSubmitting={isPriceSaving}
+          />
         </SheetContent>
       </Sheet>
 
       {/* Edit Price sheet */}
       <Sheet open={!!editingPrice} onOpenChange={(open) => { if (!open) setEditingPrice(null); }}>
-        <SheetContent className="sm:max-w-lg overflow-y-auto">
+        <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Edit Price</SheetTitle>
             <SheetDescription>Update pricing details.</SheetDescription>
           </SheetHeader>
-          <div className="mt-4">
-            {editingPrice && (
-              <PricingForm
-                key={editingPrice.id}
-                price={editingPrice}
-                fixedScope={{ scope: "job", scopeId: jobId }}
-                mixes={pricingMixes}
-                additives={pricingAdditives}
-                extras={pricingExtras}
-                onSubmit={handleUpdatePrice}
-                onCancel={() => setEditingPrice(null)}
-                isSubmitting={isPriceSaving}
-              />
-            )}
-          </div>
+          {editingPrice && (
+            <PricingForm
+              key={editingPrice.id}
+              price={editingPrice}
+              fixedScope={{ scope: "job", scopeId: jobId, label: `${job.code} — ${job.name}` }}
+              mixes={pricingMixes}
+              additives={pricingAdditives}
+              extras={pricingExtras}
+              onSubmit={handleUpdatePrice}
+              onCancel={() => setEditingPrice(null)}
+              isSubmitting={isPriceSaving}
+            />
+          )}
         </SheetContent>
       </Sheet>
 

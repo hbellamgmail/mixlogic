@@ -57,7 +57,7 @@ export const priceUpdateSchema = z.object({
 export const priceResolveInputSchema = z.object({
   productType: priceProductTypeSchema,
   productId: z.string().min(1),
-  /** Ordered from most-specific to least: [{scope:"job",scopeId:"job_xxx"}, {scope:"customer",scopeId:"cst_xxx"}, ...] */
+  /** Scope candidates. Server normalizes to job > customer > plant > area > base and appends base if omitted. */
   scopeChain: z
     .array(
       z.object({
@@ -65,7 +65,10 @@ export const priceResolveInputSchema = z.object({
         scopeId: z.string().nullable(),
       }),
     )
-    .min(1),
+    .min(1)
+    .refine((entries) => entries.every((entry) => (entry.scope === "base" ? entry.scopeId == null : entry.scopeId != null)), {
+      message: "base scope requires null scopeId; non-base scopes require scopeId",
+    }),
   orderDate: z.coerce.date(),
   quantity: z.number().min(0).optional(),
 });

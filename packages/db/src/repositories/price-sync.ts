@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
+import type { PriceProductType, PriceScope } from "@dcop/types";
 import type { DcopDatabase } from "../client";
 
 /**
@@ -124,5 +125,66 @@ export async function syncExtraBasePrice(
       WHERE deleted_at IS NULL
     DO UPDATE SET calc_rate = ${String(calcRate)}, calc_method = ${calcMethod},
       calc_threshold = ${thresholdVal}, updated_at = NOW()
+  `);
+}
+
+/**
+ * Retire all unified prices for a deleted product entity.
+ */
+export async function retireUnifiedPricesByProduct(
+  db: DcopDatabase,
+  tenantId: string,
+  productType: PriceProductType,
+  productId: string,
+): Promise<void> {
+  await db.execute(sql`
+    UPDATE prices
+    SET deleted_at = NOW(), updated_at = NOW()
+    WHERE tenant_id = ${tenantId}
+      AND product_type = ${productType}
+      AND product_id = ${productId}
+      AND deleted_at IS NULL
+  `);
+}
+
+/**
+ * Retire unified prices that belong to a deleted scope entity.
+ */
+export async function retireUnifiedPricesByScope(
+  db: DcopDatabase,
+  tenantId: string,
+  scope: Exclude<PriceScope, "base">,
+  scopeId: string,
+): Promise<void> {
+  await db.execute(sql`
+    UPDATE prices
+    SET deleted_at = NOW(), updated_at = NOW()
+    WHERE tenant_id = ${tenantId}
+      AND scope = ${scope}
+      AND scope_id = ${scopeId}
+      AND deleted_at IS NULL
+  `);
+}
+
+/**
+ * Retire unified prices for a product at a specific scope entity.
+ */
+export async function retireUnifiedPricesByProductScope(
+  db: DcopDatabase,
+  tenantId: string,
+  productType: PriceProductType,
+  productId: string,
+  scope: Exclude<PriceScope, "base">,
+  scopeId: string,
+): Promise<void> {
+  await db.execute(sql`
+    UPDATE prices
+    SET deleted_at = NOW(), updated_at = NOW()
+    WHERE tenant_id = ${tenantId}
+      AND product_type = ${productType}
+      AND product_id = ${productId}
+      AND scope = ${scope}
+      AND scope_id = ${scopeId}
+      AND deleted_at IS NULL
   `);
 }

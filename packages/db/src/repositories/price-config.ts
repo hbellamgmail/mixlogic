@@ -12,6 +12,11 @@ import type {
 import { requireDatabase, type DatabaseClients, type DcopDatabase } from "../client";
 import { prices, mixes, plantMixes, additives, extras } from "../schema";
 import type { ListOptions } from "./mappers";
+import {
+  normalizePriceScopeChain,
+  type PriceScopeChainEntry,
+  selectResolvedPriceCandidate,
+} from "./price-rules";
 
 function mapPrice(row: typeof prices.$inferSelect): Price {
   return {
@@ -21,12 +26,12 @@ function mapPrice(row: typeof prices.$inferSelect): Price {
     productId: row.productId,
     scope: row.scope as Price["scope"],
     scopeId: row.scopeId,
-    pricePerUnit: row.pricePerUnit ? Number(row.pricePerUnit) : null,
-    calcRate: row.calcRate ? Number(row.calcRate) : null,
+    pricePerUnit: row.pricePerUnit != null ? Number(row.pricePerUnit) : null,
+    calcRate: row.calcRate != null ? Number(row.calcRate) : null,
     calcMethod: row.calcMethod,
-    calcThreshold: row.calcThreshold ? Number(row.calcThreshold) : null,
+    calcThreshold: row.calcThreshold != null ? Number(row.calcThreshold) : null,
     waived: row.waived,
-    minQuantity: row.minQuantity ? Number(row.minQuantity) : null,
+    minQuantity: row.minQuantity != null ? Number(row.minQuantity) : null,
     effectiveFrom: row.effectiveFrom,
     effectiveTo: row.effectiveTo,
     status: row.status as Price["status"],
@@ -51,6 +56,7 @@ function makeLegacyPrice(
   productId: string,
   scope: PriceScope,
   scopeId: string | null,
+  searchedChain: PriceScopeChainEntry[],
   fields: { pricePerUnit?: number | null; calcRate?: number | null; calcMethod?: string | null; calcThreshold?: number | null },
 ): ResolvedPrice {
   const now = new Date();
@@ -77,8 +83,10 @@ function makeLegacyPrice(
       updatedAt: now,
       deletedAt: null,
     },
+    resolutionSource: "legacy",
     matchedScope: scope,
-    searchedScopes: [scope],
+    searchedScopes: searchedChain.map((entry) => entry.scope),
+    searchedChain: searchedChain.map((entry) => ({ scope: entry.scope, scopeId: entry.scopeId })),
   };
 }
 
@@ -87,7 +95,7 @@ async function resolveLegacyPrice(
   tenantId: string,
   productType: PriceProductType,
   productId: string,
-  scopeChain: Array<{ scope: PriceScope; scopeId: string | null }>,
+  scopeChain: PriceScopeChainEntry[],
 ): Promise<ResolvedPrice | null> {
   if (productType === "mix") {
     // Walk scope chain: try plant first, then base
@@ -98,8 +106,8 @@ async function resolveLegacyPrice(
           .from(plantMixes)
           .where(and(eq(plantMixes.mixId, productId), eq(plantMixes.plantId, entry.scopeId), eq(plantMixes.tenantId, tenantId)))
           .limit(1);
-        if (pm?.plantPricePerUnit) {
-          return makeLegacyPrice(tenantId, "mix", productId, "plant", entry.scopeId, {
+        if (pm?.plantPricePerUnit != null) {
+          return makeLegacyPrice(tenantId, "mix", productId, "plant", entry.scopeId, scopeChain, {
             pricePerUnit: Number(pm.plantPricePerUnit),
           });
         }
@@ -111,8 +119,8 @@ async function resolveLegacyPrice(
       .from(mixes)
       .where(and(eq(mixes.id, productId), eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)))
       .limit(1);
-    if (mix?.listPricePerUnit) {
-      return makeLegacyPrice(tenantId, "mix", productId, "base", null, {
+    if (mix?.listPricePerUnit != null) {
+      return makeLegacyPrice(tenantId, "mix", productId, "base", null, scopeChain, {
         pricePerUnit: Number(mix.listPricePerUnit),
       });
     }
@@ -124,8 +132,8 @@ async function resolveLegacyPrice(
       .from(additives)
       .where(and(eq(additives.id, productId), eq(additives.tenantId, tenantId), isNull(additives.deletedAt)))
       .limit(1);
-    if (add?.pricePerUnit) {
-      return makeLegacyPrice(tenantId, "additive", productId, "base", null, {
+    if (add?.pricePerUnit != null) {
+      return makeLegacyPrice(tenantId, "additive", productId, "base", null, scopeChain, {
         pricePerUnit: Number(add.pricePerUnit),
       });
     }
@@ -137,11 +145,11 @@ async function resolveLegacyPrice(
       .from(extras)
       .where(and(eq(extras.id, productId), eq(extras.tenantId, tenantId), isNull(extras.deletedAt)))
       .limit(1);
-    if (ext?.calcRate) {
-      return makeLegacyPrice(tenantId, "extra", productId, "base", null, {
+    if (ext?.calcRate != null) {
+      return makeLegacyPrice(tenantId, "extra", productId, "base", null, scopeChain, {
         calcRate: Number(ext.calcRate),
         calcMethod: ext.calcMethod,
-        calcThreshold: ext.calcThreshold ? Number(ext.calcThreshold) : null,
+        calcThreshold: ext.calcThreshold != null ? Number(ext.calcThreshold) : null,
       });
     }
   }
@@ -156,6 +164,19 @@ export interface PriceConfigRepository {
   listByProduct(tenantId: string, productType: PriceProductType, productId: string): Promise<Price[]>;
   listByCustomer(tenantId: string, customerId: string): Promise<Price[]>;
   listByJob(tenantId: string, jobId: string): Promise<Price[]>;
+  findOverlappingActivePrice(
+    tenantId: string,
+    data: {
+      productType: PriceProductType;
+      productId: string;
+      scope: PriceScope;
+      scopeId: string | null;
+      minQuantity: number | null;
+      effectiveFrom: Date;
+      effectiveTo: Date | null;
+    },
+    excludePriceId?: string,
+  ): Promise<Price | null>;
   resolvePrice(
     tenantId: string,
     productType: PriceProductType,
@@ -241,11 +262,53 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
       return this.listByScope(tenantId, "job", jobId);
     },
 
+    async findOverlappingActivePrice(tenantId, data, excludePriceId) {
+      const db = requireDatabase(clients);
+      const conditions = [
+        eq(prices.tenantId, tenantId),
+        eq(prices.productType, data.productType),
+        eq(prices.productId, data.productId),
+        eq(prices.scope, data.scope),
+        eq(prices.status, "active"),
+        isNull(prices.deletedAt),
+        or(isNull(prices.effectiveTo), gte(prices.effectiveTo, data.effectiveFrom)),
+      ];
+
+      if (data.scopeId != null) {
+        conditions.push(eq(prices.scopeId, data.scopeId));
+      } else {
+        conditions.push(isNull(prices.scopeId));
+      }
+
+      if (data.minQuantity != null) {
+        conditions.push(eq(prices.minQuantity, String(data.minQuantity)));
+      } else {
+        conditions.push(isNull(prices.minQuantity));
+      }
+
+      if (data.effectiveTo != null) {
+        conditions.push(lte(prices.effectiveFrom, data.effectiveTo));
+      }
+
+      const rows = await db
+        .select()
+        .from(prices)
+        .where(and(...conditions))
+        .orderBy(asc(prices.effectiveFrom));
+
+      const match = rows
+        .map(mapPrice)
+        .find((price) => !excludePriceId || price.id !== excludePriceId);
+
+      return match ?? null;
+    },
+
     async resolvePrice(tenantId, productType, productId, scopeChain, orderDate, quantity) {
       const db = requireDatabase(clients);
+      const normalizedScopeChain = normalizePriceScopeChain(scopeChain);
 
       // Build scope filter: OR of (scope = X AND scopeId = Y) for each chain entry
-      const scopeFilters = scopeChain.map((s) =>
+      const scopeFilters = normalizedScopeChain.map((s) =>
         s.scopeId
           ? and(eq(prices.scope, s.scope), eq(prices.scopeId, s.scopeId))
           : and(eq(prices.scope, s.scope), isNull(prices.scopeId)),
@@ -267,31 +330,19 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
           ),
         );
 
-      // Build priority map from scopeChain order (index 0 = highest priority)
-      const priorityMap = new Map(scopeChain.map((s, i) => [`${s.scope}:${s.scopeId ?? ""}`, i]));
+      const winner = selectResolvedPriceCandidate(rows.map(mapPrice), normalizedScopeChain, quantity);
 
-      // Filter by quantity tier, sort by priority then descending minQuantity
-      const candidates = rows
-        .map(mapPrice)
-        .filter((p) => !quantity || p.minQuantity == null || p.minQuantity <= quantity)
-        .sort((a, b) => {
-          const pa = priorityMap.get(`${a.scope}:${a.scopeId ?? ""}`) ?? 999;
-          const pb = priorityMap.get(`${b.scope}:${b.scopeId ?? ""}`) ?? 999;
-          if (pa !== pb) return pa - pb;
-          // Same scope: prefer highest qualifying minQuantity (volume tier)
-          return (b.minQuantity ?? 0) - (a.minQuantity ?? 0);
-        });
-
-      if (candidates.length === 0) {
+      if (!winner) {
         // Phase 2 fallback: read from legacy pricing columns
-        return resolveLegacyPrice(db, tenantId, productType, productId, scopeChain);
+        return resolveLegacyPrice(db, tenantId, productType, productId, normalizedScopeChain);
       }
 
-      const winner = candidates[0];
       return {
         price: winner,
+        resolutionSource: "unified",
         matchedScope: winner.scope,
-        searchedScopes: scopeChain.map((s) => s.scope),
+        searchedScopes: normalizedScopeChain.map((s) => s.scope),
+        searchedChain: normalizedScopeChain.map((s) => ({ scope: s.scope, scopeId: s.scopeId })),
       };
     },
 

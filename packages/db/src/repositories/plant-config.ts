@@ -5,6 +5,7 @@ import type { Plant, PlantCreateInput, PlantUpdateInput } from "@dcop/types";
 import { requireDatabase, type DatabaseClients } from "../client";
 import { plants } from "../schema";
 import { mapPlant, type ListOptions } from "./mappers";
+import { retireUnifiedPricesByScope } from "./price-sync";
 
 export interface PlantConfigRepository {
   getById(plantId: string, tenantId: string): Promise<Plant | null>;
@@ -106,6 +107,13 @@ export function createPlantConfigRepository(clients: DatabaseClients): PlantConf
         .set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(eq(plants.id, plantId), eq(plants.tenantId, tenantId), isNull(plants.deletedAt)))
         .returning();
+      if (row) {
+        try {
+          await retireUnifiedPricesByScope(db, tenantId, "plant", plantId);
+        } catch (err) {
+          console.warn("Price cleanup failed for plant delete:", err);
+        }
+      }
       return !!row;
     },
   };

@@ -87,6 +87,40 @@ export function offsetDateStr(days: number, timezone?: string | null): string {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * Convert a date-only value from the API into a stable YYYY-MM-DD string.
+ * Uses UTC components to avoid browser-local date shifting.
+ */
+export function dateOnlyStr(date: Date | string): string {
+  if (typeof date === "string") {
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : new Date(date).toISOString().slice(0, 10);
+  }
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Format a date-only value without introducing timezone drift.
+ */
+export function formatDateOnly(date: Date | string): string {
+  const ymd = dateOnlyStr(date);
+  const stableLocalNoon = new Date(`${ymd}T12:00:00`);
+  return stableLocalNoon.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/**
+ * Convert a YYYY-MM-DD value into a UTC Date for API submission.
+ */
+export function dateOnlyToUtcDate(date: string): Date {
+  return new Date(`${date}T00:00:00.000Z`);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Timezone-aware timestamp helpers                                   */
 /*                                                                     */

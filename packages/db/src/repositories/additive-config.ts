@@ -5,7 +5,7 @@ import type { Additive, AdditiveCreateInput, AdditiveUpdateInput } from "@dcop/t
 import { requireDatabase, type DatabaseClients } from "../client";
 import { additives } from "../schema";
 import type { ListOptions } from "./mappers";
-import { syncAdditiveBasePrice } from "./price-sync";
+import { retireUnifiedPricesByProduct, syncAdditiveBasePrice } from "./price-sync";
 
 function mapAdditive(row: typeof additives.$inferSelect): Additive {
   return {
@@ -132,6 +132,13 @@ export function createAdditiveConfigRepository(clients: DatabaseClients): Additi
         .set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(eq(additives.id, additiveId), eq(additives.tenantId, tenantId), isNull(additives.deletedAt)))
         .returning();
+      if (row) {
+        try {
+          await retireUnifiedPricesByProduct(db, tenantId, "additive", additiveId);
+        } catch (err) {
+          console.warn("Price cleanup failed for additive delete:", err);
+        }
+      }
       return !!row;
     },
   };

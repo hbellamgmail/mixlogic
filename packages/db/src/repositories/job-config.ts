@@ -5,6 +5,7 @@ import type { Job, JobCreateInput, JobUpdateInput } from "@dcop/types";
 import { requireDatabase, type DatabaseClients } from "../client";
 import { jobs } from "../schema";
 import type { ListOptions } from "./mappers";
+import { retireUnifiedPricesByScope } from "./price-sync";
 
 function mapJob(row: typeof jobs.$inferSelect): Job {
   return {
@@ -197,6 +198,13 @@ export function createJobConfigRepository(clients: DatabaseClients): JobConfigRe
         .set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(eq(jobs.id, jobId), eq(jobs.tenantId, tenantId), isNull(jobs.deletedAt)))
         .returning();
+      if (row) {
+        try {
+          await retireUnifiedPricesByScope(db, tenantId, "job", jobId);
+        } catch (err) {
+          console.warn("Price cleanup failed for job delete:", err);
+        }
+      }
       return !!row;
     },
   };

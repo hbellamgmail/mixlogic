@@ -1,23 +1,34 @@
 import type {
-  Additive, Customer, Extra, Job, Mix, Plant,
-  PriceConfigViewModel, PriceCreateInput, PriceScope,
+  Additive,
+  Area,
+  Customer,
+  Extra,
+  Job,
+  Mix,
+  Plant,
+  PriceConfigViewModel,
+  PriceCreateInput,
+  PriceScope,
 } from "@dcop/types";
 import { useEffect } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
-import { nanToNull } from "@/lib/form-utils";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
+import { SheetFooter } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-
-/* ------------------------------------------------------------------ */
-/*  Options                                                            */
-/* ------------------------------------------------------------------ */
+import { useTenantSettings } from "@/hooks/use-tenant-settings";
+import { nanToNull } from "@/lib/form-utils";
+import { dateOnlyStr, dateOnlyToUtcDate, localDateStr } from "@/lib/format";
 
 const productTypeOptions = [
   { value: "mix", label: "Mix" },
@@ -39,7 +50,7 @@ const calcMethodOptions = [
   { value: "per_yd_under", label: "Per Yd Under Min ($/yd)" },
   { value: "per_minute", label: "Per Minute ($/min)" },
   { value: "per_mile", label: "Per Mile ($/mi)" },
-  { value: "multiplier", label: "Multiplier (×)" },
+  { value: "multiplier", label: "Multiplier (x)" },
   { value: "percentage", label: "Percentage (%)" },
 ];
 
@@ -63,15 +74,18 @@ function getRateLabel(method: string): string {
   return "Rate ($)";
 }
 
-function toDateInputValue(d: Date | string | null | undefined): string {
-  if (!d) return "";
-  const date = typeof d === "string" ? new Date(d) : d;
-  return date.toISOString().slice(0, 10);
+function getScopeEntityLabel(scope: PriceScope): string {
+  if (scope === "area") return "Area";
+  if (scope === "plant") return "Plant";
+  if (scope === "customer") return "Customer";
+  if (scope === "job") return "Job";
+  return "Scope";
 }
 
-/* ------------------------------------------------------------------ */
-/*  Form values type                                                   */
-/* ------------------------------------------------------------------ */
+function toDateInputValue(date: Date | string | null | undefined): string {
+  if (!date) return "";
+  return dateOnlyStr(date);
+}
 
 interface PricingFormValues {
   productType: "mix" | "additive" | "extra";
@@ -90,16 +104,13 @@ interface PricingFormValues {
   notes: string;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Props                                                              */
-/* ------------------------------------------------------------------ */
-
 interface PricingFormProps {
   price?: PriceConfigViewModel;
-  fixedScope?: { scope: PriceScope; scopeId: string };
+  fixedScope?: { scope: PriceScope; scopeId: string; label?: string };
   mixes: Mix[];
   additives: Additive[];
   extras: Extra[];
+  areas?: Area[];
   customers?: Customer[];
   jobs?: Job[];
   plants?: Plant[];
@@ -108,16 +119,13 @@ interface PricingFormProps {
   isSubmitting: boolean;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Component                                                          */
-/* ------------------------------------------------------------------ */
-
 export function PricingForm({
   price,
   fixedScope,
   mixes,
   additives,
   extras,
+  areas = [],
   customers = [],
   jobs = [],
   plants = [],
@@ -125,11 +133,15 @@ export function PricingForm({
   onCancel,
   isSubmitting,
 }: PricingFormProps) {
+  const { tenantSettings } = useTenantSettings();
+  const tz = tenantSettings?.timezone ?? null;
+
   const {
     register,
     handleSubmit,
     control,
     setValue,
+    formState: { errors, isSubmitting: isFormSubmitting },
   } = useForm<PricingFormValues>({
     defaultValues: price
       ? {
@@ -159,7 +171,7 @@ export function PricingForm({
           calcThreshold: null,
           waived: false,
           minQuantity: null,
-          effectiveFrom: new Date().toISOString().slice(0, 10),
+          effectiveFrom: localDateStr(tz),
           effectiveTo: "",
           status: "draft",
           notes: "",
@@ -171,35 +183,37 @@ export function PricingForm({
   const watchedCalcMethod = useWatch({ control, name: "calcMethod" });
   const watchedWaived = useWatch({ control, name: "waived" });
 
-  // Clear productId when productType changes
   useEffect(() => {
     if (!price) setValue("productId", "");
   }, [watchedProductType, setValue, price]);
 
-  // Clear scopeId when scope changes (unless fixed)
   useEffect(() => {
     if (!fixedScope && !price) setValue("scopeId", "");
   }, [watchedScope, setValue, fixedScope, price]);
 
-  // Product options based on type
   const productOptions = watchedProductType === "mix"
-    ? mixes.map((m) => ({ value: m.id, label: `${m.code} — ${m.name}` }))
+    ? mixes.map((mix) => ({ value: mix.id, label: `${mix.code} — ${mix.name}` }))
     : watchedProductType === "additive"
-      ? additives.map((a) => ({ value: a.id, label: `${a.code} — ${a.name}` }))
-      : extras.map((e) => ({ value: e.id, label: `${e.code} — ${e.name}` }));
+      ? additives.map((additive) => ({ value: additive.id, label: `${additive.code} — ${additive.name}` }))
+      : extras.map((extra) => ({ value: extra.id, label: `${extra.code} — ${extra.name}` }));
 
-  // Scope entity options based on scope
-  const scopeEntityOptions = watchedScope === "customer"
-    ? customers.map((c) => ({ value: c.id, label: c.name }))
-    : watchedScope === "job"
-      ? jobs.map((j) => ({ value: j.id, label: `${j.code} — ${j.name}` }))
-      : watchedScope === "plant"
-        ? plants.map((p) => ({ value: p.id, label: p.name }))
-        : [];
+  const scopeEntityOptions = watchedScope === "area"
+    ? areas.map((area) => ({ value: area.id, label: area.name }))
+    : watchedScope === "customer"
+      ? customers.map((customer) => ({ value: customer.id, label: customer.name }))
+      : watchedScope === "job"
+        ? jobs.map((job) => ({ value: job.id, label: `${job.code} — ${job.name}` }))
+        : watchedScope === "plant"
+          ? plants.map((plant) => ({ value: plant.id, label: plant.name }))
+          : [];
 
   const isExtraProduct = watchedProductType === "extra";
   const showScopeEntity = watchedScope !== "base";
   const hasScopeFixed = !!fixedScope;
+  const isIdentityLocked = !!price;
+  const submitDisabled = isSubmitting || isFormSubmitting;
+  const scopeEntityLabel = getScopeEntityLabel(watchedScope);
+  const fixedScopeValue = fixedScope?.label ?? fixedScope?.scopeId ?? null;
 
   function handleFormSubmit(values: PricingFormValues) {
     onSubmit({
@@ -209,35 +223,44 @@ export function PricingForm({
       scopeId: values.scope === "base" ? null : (values.scopeId || null),
       pricePerUnit: !isExtraProduct ? nanToNull(values.pricePerUnit) : null,
       calcRate: isExtraProduct && !values.waived ? nanToNull(values.calcRate) : null,
-      calcMethod: isExtraProduct ? values.calcMethod as any : null,
+      calcMethod: isExtraProduct ? (values.calcMethod as PriceCreateInput["calcMethod"]) : null,
       calcThreshold: isExtraProduct ? nanToNull(values.calcThreshold) : null,
       waived: values.waived,
       minQuantity: nanToNull(values.minQuantity),
-      effectiveFrom: new Date(values.effectiveFrom),
-      effectiveTo: values.effectiveTo ? new Date(values.effectiveTo) : null,
+      effectiveFrom: dateOnlyToUtcDate(values.effectiveFrom),
+      effectiveTo: values.effectiveTo ? dateOnlyToUtcDate(values.effectiveTo) : null,
       status: values.status,
       notes: values.notes.trim() || null,
     });
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
-      <div className="space-y-6 px-1">
-        {/* Product */}
-        <div className="space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Product</p>
-          <div className="grid grid-cols-2 gap-4">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+        {hasScopeFixed && fixedScopeValue && (
+          <div className="rounded-lg border bg-muted/40 px-4 py-3">
+            <p className="text-sm font-medium">{getScopeEntityLabel(fixedScope.scope)} Override</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              This price applies only to {getScopeEntityLabel(fixedScope.scope).toLowerCase()}{" "}
+              <span className="font-medium text-foreground">{fixedScopeValue}</span>.
+            </p>
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Product</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Product Type</Label>
               <Controller
                 control={control}
                 name="productType"
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} disabled={!!price}>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={isIdentityLocked}>
                     <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                     <SelectContent>
-                      {productTypeOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                      {productTypeOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -251,69 +274,86 @@ export function PricingForm({
                 name="productId"
                 rules={{ required: "Product is required" }}
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} disabled={!!price}>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={isIdentityLocked}>
                     <SelectTrigger><SelectValue placeholder="Select product" /></SelectTrigger>
                     <SelectContent>
-                      {productOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                      {productOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 )}
               />
+              {errors.productId && <p className="text-sm text-destructive">{errors.productId.message}</p>}
             </div>
           </div>
+          {isIdentityLocked && (
+            <p className="text-xs text-muted-foreground">
+              Product and scope are locked after a pricing rule is created. Create a new rule if the identity changes.
+            </p>
+          )}
         </div>
 
-        {/* Scope */}
-        <div className="space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Scope</p>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Pricing Level</Label>
-              <Controller
-                control={control}
-                name="scope"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} disabled={hasScopeFixed}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {scopeOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
-            {showScopeEntity && (
+        {!hasScopeFixed && (
+          <div className="space-y-3">
+            <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Scope</h3>
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>{watchedScope === "customer" ? "Customer" : watchedScope === "job" ? "Job" : watchedScope === "plant" ? "Plant" : "Entity"}</Label>
+                <Label>Pricing Level</Label>
                 <Controller
                   control={control}
-                  name="scopeId"
-                  rules={{ required: "Scope entity is required" }}
+                  name="scope"
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange} disabled={hasScopeFixed}>
-                      <SelectTrigger><SelectValue placeholder={`Select ${watchedScope}`} /></SelectTrigger>
+                    <Select value={field.value} onValueChange={field.onChange} disabled={isIdentityLocked}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {scopeEntityOptions.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                        {scopeOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   )}
                 />
               </div>
-            )}
-          </div>
-        </div>
 
-        {/* Pricing — Mix / Additive */}
+              {showScopeEntity && (
+                <div className="space-y-2">
+                  <Label>{scopeEntityLabel}</Label>
+                  <Controller
+                    control={control}
+                    name="scopeId"
+                    rules={{ required: "Scope entity is required" }}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        disabled={isIdentityLocked || scopeEntityOptions.length === 0}
+                      >
+                        <SelectTrigger><SelectValue placeholder={`Select ${watchedScope}`} /></SelectTrigger>
+                        <SelectContent>
+                          {scopeEntityOptions.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {errors.scopeId && <p className="text-sm text-destructive">{errors.scopeId.message}</p>}
+                  {scopeEntityOptions.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      No {scopeEntityLabel.toLowerCase()} options are available yet.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {!isExtraProduct && (
-          <div className="space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pricing</p>
-            <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-3">
+            <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Pricing</h3>
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="pricePerUnit">Price Per Unit ($)</Label>
                 <Input
@@ -323,21 +363,21 @@ export function PricingForm({
                   min="0"
                   placeholder="0.00"
                   {...register("pricePerUnit", {
-                    setValueAs: (v) => (v === "" ? null : Number(v)),
+                    setValueAs: (value) => (value === "" ? null : Number(value)),
                     required: "Price is required",
                     min: { value: 0, message: "Must be 0 or greater" },
                   })}
                 />
+                {errors.pricePerUnit && <p className="text-sm text-destructive">{errors.pricePerUnit.message}</p>}
               </div>
             </div>
           </div>
         )}
 
-        {/* Pricing — Extra */}
         {isExtraProduct && (
-          <div className="space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pricing</p>
-            <div className="flex items-center gap-3 mb-3">
+          <div className="space-y-3">
+            <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Pricing</h3>
+            <div className="flex items-center gap-3">
               <Controller
                 control={control}
                 name="waived"
@@ -347,9 +387,10 @@ export function PricingForm({
               />
               <Label>Waive this fee at this scope</Label>
             </div>
+
             {!watchedWaived && (
               <>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Calc Method</Label>
                     <Controller
@@ -359,8 +400,8 @@ export function PricingForm({
                         <Select value={field.value} onValueChange={field.onChange}>
                           <SelectTrigger><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            {calcMethodOptions.map((opt) => (
-                              <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                            {calcMethodOptions.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
@@ -375,25 +416,29 @@ export function PricingForm({
                       step="0.01"
                       min="0"
                       {...register("calcRate", {
-                        setValueAs: (v) => (v === "" ? null : Number(v)),
+                        setValueAs: (value) => (value === "" ? null : Number(value)),
                         required: "Rate is required",
                         min: { value: 0, message: "Must be 0 or greater" },
                       })}
                     />
+                    {errors.calcRate && <p className="text-sm text-destructive">{errors.calcRate.message}</p>}
                   </div>
                 </div>
+
                 {methodsWithThreshold.has(watchedCalcMethod) && (
-                  <div className="space-y-2">
-                    <Label htmlFor="calcThreshold">{getThresholdLabel(watchedCalcMethod)}</Label>
-                    <Input
-                      id="calcThreshold"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      {...register("calcThreshold", {
-                        setValueAs: (v) => (v === "" ? null : Number(v)),
-                      })}
-                    />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="calcThreshold">{getThresholdLabel(watchedCalcMethod)}</Label>
+                      <Input
+                        id="calcThreshold"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        {...register("calcThreshold", {
+                          setValueAs: (value) => (value === "" ? null : Number(value)),
+                        })}
+                      />
+                    </div>
                   </div>
                 )}
               </>
@@ -401,10 +446,9 @@ export function PricingForm({
           </div>
         )}
 
-        {/* Volume Tier */}
-        <div className="space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Volume Tier</p>
-          <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-3">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Volume Tier</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="minQuantity">Minimum Quantity (yd)</Label>
               <Input
@@ -414,18 +458,17 @@ export function PricingForm({
                 min="0"
                 placeholder="Optional"
                 {...register("minQuantity", {
-                  setValueAs: (v) => (v === "" ? null : Number(v)),
+                  setValueAs: (value) => (value === "" ? null : Number(value)),
                 })}
               />
-              <p className="text-xs text-muted-foreground">Leave empty for default tier</p>
+              <p className="text-xs text-muted-foreground">Leave empty for the default tier.</p>
             </div>
           </div>
         </div>
 
-        {/* Effective Dates */}
-        <div className="space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Effective Dates</p>
-          <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-3">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Effective Dates</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="effectiveFrom">From</Label>
               <Input
@@ -433,6 +476,7 @@ export function PricingForm({
                 type="date"
                 {...register("effectiveFrom", { required: "Effective date is required" })}
               />
+              {errors.effectiveFrom && <p className="text-sm text-destructive">{errors.effectiveFrom.message}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="effectiveTo">To (optional)</Label>
@@ -441,15 +485,14 @@ export function PricingForm({
                 type="date"
                 {...register("effectiveTo")}
               />
-              <p className="text-xs text-muted-foreground">Leave empty for open-ended</p>
+              <p className="text-xs text-muted-foreground">Leave empty for an open-ended rule.</p>
             </div>
           </div>
         </div>
 
-        {/* Status & Notes */}
-        <div className="space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status & Notes</p>
-          <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-3">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Status & Notes</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Status</Label>
               <Controller
@@ -459,35 +502,39 @@ export function PricingForm({
                   <Select value={field.value} onValueChange={field.onChange}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {statusOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                      {statusOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 )}
               />
+              <p className="text-xs text-muted-foreground">
+                Only active rules participate in price resolution.
+              </p>
             </div>
           </div>
+
           <div className="space-y-2">
             <Label htmlFor="notes">Notes</Label>
             <Textarea
               id="notes"
-              placeholder="e.g. 2026 annual contract, competitive bid"
-              rows={2}
+              placeholder="e.g. 2026 annual contract, plant-specific premium, waived per agreement"
+              rows={3}
               {...register("notes")}
             />
           </div>
         </div>
       </div>
 
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>
+      <SheetFooter>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={submitDisabled}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Saving..." : price ? "Save Changes" : "Add Price"}
+        <Button type="submit" disabled={submitDisabled}>
+          {submitDisabled ? "Saving..." : price ? "Save Changes" : "Add Price"}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }

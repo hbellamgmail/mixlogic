@@ -5,7 +5,7 @@ import type { Extra, ExtraCreateInput, ExtraUpdateInput } from "@dcop/types";
 import { requireDatabase, type DatabaseClients } from "../client";
 import { extras } from "../schema";
 import type { ListOptions } from "./mappers";
-import { syncExtraBasePrice } from "./price-sync";
+import { retireUnifiedPricesByProduct, syncExtraBasePrice } from "./price-sync";
 
 function mapExtra(row: typeof extras.$inferSelect): Extra {
   return {
@@ -18,7 +18,7 @@ function mapExtra(row: typeof extras.$inferSelect): Extra {
     status: row.status as Extra["status"],
     calcMethod: row.calcMethod as Extra["calcMethod"],
     calcRate: Number(row.calcRate),
-    calcThreshold: row.calcThreshold ? Number(row.calcThreshold) : null,
+    calcThreshold: row.calcThreshold != null ? Number(row.calcThreshold) : null,
     trigger: row.trigger as Extra["trigger"],
     appliesOnDays: row.appliesOnDays,
     appliesAfterHour: row.appliesAfterHour,
@@ -129,7 +129,7 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
             extraId,
             Number(row.calcRate),
             row.calcMethod,
-            row.calcThreshold ? Number(row.calcThreshold) : null,
+            row.calcThreshold != null ? Number(row.calcThreshold) : null,
           );
         } catch (err) {
           console.warn("Price sync failed for extra update:", err);
@@ -145,6 +145,13 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
         .set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(eq(extras.id, extraId), eq(extras.tenantId, tenantId), isNull(extras.deletedAt)))
         .returning();
+      if (row) {
+        try {
+          await retireUnifiedPricesByProduct(db, tenantId, "extra", extraId);
+        } catch (err) {
+          console.warn("Price cleanup failed for extra delete:", err);
+        }
+      }
       return !!row;
     },
   };

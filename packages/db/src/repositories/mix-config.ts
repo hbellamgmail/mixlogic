@@ -15,7 +15,12 @@ import type {
 import { requireDatabase, type DatabaseClients } from "../client";
 import { mixes, plantMixes, plantMixMaterials } from "../schema";
 import type { ListOptions } from "./mappers";
-import { syncMixBasePrice, syncPlantMixPrice } from "./price-sync";
+import {
+  retireUnifiedPricesByProduct,
+  retireUnifiedPricesByProductScope,
+  syncMixBasePrice,
+  syncPlantMixPrice,
+} from "./price-sync";
 
 /* ------------------------------------------------------------------ */
 /*  Mappers                                                            */
@@ -36,7 +41,7 @@ function mapMix(row: typeof mixes.$inferSelect): Mix {
     category: row.category,
     tags: row.tags as string[],
     specialInstructions: row.specialInstructions,
-    listPricePerUnit: row.listPricePerUnit ? Number(row.listPricePerUnit) : null,
+    listPricePerUnit: row.listPricePerUnit != null ? Number(row.listPricePerUnit) : null,
     unitOfMeasure: row.unitOfMeasure as Mix["unitOfMeasure"],
     sortOrder: row.sortOrder,
     createdAt: row.createdAt,
@@ -52,8 +57,8 @@ function mapPlantMix(row: typeof plantMixes.$inferSelect): PlantMix {
     plantId: row.plantId,
     mixId: row.mixId,
     plantMixCode: row.plantMixCode,
-    materialCostPerUnit: row.materialCostPerUnit ? Number(row.materialCostPerUnit) : null,
-    plantPricePerUnit: row.plantPricePerUnit ? Number(row.plantPricePerUnit) : null,
+    materialCostPerUnit: row.materialCostPerUnit != null ? Number(row.materialCostPerUnit) : null,
+    plantPricePerUnit: row.plantPricePerUnit != null ? Number(row.plantPricePerUnit) : null,
     available: row.available,
     seasonal: row.seasonal,
     seasonStart: row.seasonStart,
@@ -191,6 +196,13 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
         .set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(and(eq(mixes.id, mixId), eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)))
         .returning();
+      if (row) {
+        try {
+          await retireUnifiedPricesByProduct(db, tenantId, "mix", mixId);
+        } catch (err) {
+          console.warn("Price cleanup failed for mix delete:", err);
+        }
+      }
       return !!row;
     },
   };
@@ -317,6 +329,13 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
         .delete(plantMixes)
         .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
         .returning();
+      if (row) {
+        try {
+          await retireUnifiedPricesByProductScope(db, tenantId, "mix", row.mixId, "plant", row.plantId);
+        } catch (err) {
+          console.warn("Price cleanup failed for plantMix delete:", err);
+        }
+      }
       return !!row;
     },
   };

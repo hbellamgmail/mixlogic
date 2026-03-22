@@ -1,6 +1,7 @@
 import type { PriceConfigViewModel } from "@dcop/types";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
@@ -8,7 +9,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -19,10 +19,6 @@ import {
 } from "@/components/ui/table";
 import { priceStatusBadgeVariant } from "@/lib/status-maps";
 
-/* ------------------------------------------------------------------ */
-/*  Props                                                              */
-/* ------------------------------------------------------------------ */
-
 interface PricingTableProps {
   prices: PriceConfigViewModel[];
   showScope?: boolean;
@@ -30,11 +26,12 @@ interface PricingTableProps {
   onDelete: (price: PriceConfigViewModel) => void;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Component                                                          */
-/* ------------------------------------------------------------------ */
-
-export function PricingTable({ prices, showScope = true, onEdit, onDelete }: PricingTableProps) {
+export function PricingTable({
+  prices,
+  showScope = true,
+  onEdit,
+  onDelete,
+}: PricingTableProps) {
   if (prices.length === 0) {
     return (
       <div className="py-12 text-center text-sm text-muted-foreground">
@@ -48,60 +45,90 @@ export function PricingTable({ prices, showScope = true, onEdit, onDelete }: Pri
       <TableHeader>
         <TableRow>
           <TableHead>Product</TableHead>
-          <TableHead>Type</TableHead>
           {showScope && <TableHead>Scope</TableHead>}
-          <TableHead>Price / Rate</TableHead>
-          <TableHead className="hidden sm:table-cell">Min Qty</TableHead>
+          <TableHead>Commercial</TableHead>
+          <TableHead className="hidden sm:table-cell">Tier</TableHead>
           <TableHead className="hidden md:table-cell">Effective</TableHead>
+          <TableHead className="hidden lg:table-cell">Notes</TableHead>
+          <TableHead className="hidden xl:table-cell">Updated</TableHead>
           <TableHead>Status</TableHead>
           <TableHead className="w-12" />
         </TableRow>
       </TableHeader>
       <TableBody>
-        {prices.map((p) => (
-          <TableRow key={p.id}>
-            <TableCell className="font-medium">{p.productName}</TableCell>
+        {prices.map((price) => (
+          <TableRow key={price.id}>
             <TableCell>
-              <Badge variant="secondary">{p.productTypeLabel}</Badge>
+              <div className="space-y-1">
+                <p className="font-medium">{price.productName}</p>
+                <Badge variant="secondary">{price.productTypeLabel}</Badge>
+              </div>
             </TableCell>
+
             {showScope && (
               <TableCell>
-                <span className="font-medium">{p.scopeLabel}</span>
-                {p.scopeEntityName && (
-                  <span className="ml-1 text-muted-foreground">— {p.scopeEntityName}</span>
-                )}
+                <div className="space-y-1">
+                  <p className="font-medium">{price.scopeLabel}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {price.scopeEntityName ?? "Applies to all"}
+                  </p>
+                </div>
               </TableCell>
             )}
+
             <TableCell>
-              {p.waived ? (
-                <Badge variant="secondary">Waived</Badge>
-              ) : p.pricePerUnitLabel ? (
-                p.pricePerUnitLabel
-              ) : p.calcRateLabel ? (
-                <span>
-                  {p.calcRateLabel}
-                  {p.calcMethodLabel && (
-                    <span className="ml-1 text-xs text-muted-foreground">({p.calcMethodLabel})</span>
-                  )}
-                </span>
+              {price.waived ? (
+                <div className="space-y-1">
+                  <Badge variant="secondary">Waived</Badge>
+                  <p className="text-sm text-muted-foreground">Fee suppressed at this scope.</p>
+                </div>
+              ) : price.pricePerUnitLabel ? (
+                <div className="space-y-1">
+                  <p className="font-medium">{price.pricePerUnitLabel}</p>
+                  <p className="text-sm text-muted-foreground">Unit price</p>
+                </div>
+              ) : price.calcRateLabel ? (
+                <div className="space-y-1">
+                  <p className="font-medium">{price.calcRateLabel}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {price.calcMethodLabel ?? "Calculated"}
+                    {price.calcThresholdLabel ? ` · ${price.calcThresholdLabel}` : ""}
+                  </p>
+                </div>
               ) : (
-                "—"
+                <span className="text-muted-foreground">—</span>
               )}
             </TableCell>
+
             <TableCell className="hidden sm:table-cell">
-              {p.minQuantityLabel ?? "—"}
+              <span>{price.minQuantityLabel ?? "Default tier"}</span>
             </TableCell>
+
             <TableCell className="hidden md:table-cell">
-              <span>{p.effectiveFromLabel}</span>
-              {p.effectiveToLabel && (
-                <span className="text-muted-foreground"> – {p.effectiveToLabel}</span>
-              )}
+              <div className="space-y-1">
+                <p>{price.effectiveFromLabel}</p>
+                <p className="text-sm text-muted-foreground">
+                  {price.effectiveToLabel ? `through ${price.effectiveToLabel}` : "Open-ended"}
+                </p>
+              </div>
             </TableCell>
+
+            <TableCell className="hidden max-w-[18rem] lg:table-cell">
+              <span className="block truncate text-sm text-muted-foreground">
+                {price.notes ?? "—"}
+              </span>
+            </TableCell>
+
+            <TableCell className="hidden xl:table-cell">
+              <span className="text-sm text-muted-foreground">{price.lastUpdateLabel}</span>
+            </TableCell>
+
             <TableCell>
-              <Badge variant={priceStatusBadgeVariant[p.status] ?? "secondary"}>
-                {p.status}
+              <Badge variant={priceStatusBadgeVariant[price.status] ?? "secondary"}>
+                {price.status}
               </Badge>
             </TableCell>
+
             <TableCell className="w-12">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -110,14 +137,13 @@ export function PricingTable({ prices, showScope = true, onEdit, onDelete }: Pri
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => onEdit(p)}>
-                    <Pencil className="mr-2 h-4 w-4" /> Edit
+                  <DropdownMenuItem onClick={() => onEdit(price)}>
+                    <Pencil className="mr-2 h-4 w-4" />
+                    Edit
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="text-destructive"
-                    onClick={() => onDelete(p)}
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" /> Delete
+                  <DropdownMenuItem className="text-destructive" onClick={() => onDelete(price)}>
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
