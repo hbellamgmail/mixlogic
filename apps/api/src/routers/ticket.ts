@@ -611,6 +611,13 @@ export const ticketRouter = router({
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
 
+      // Cancel only allowed pre-loading (scheduled/assigned) — once concrete is in the drum, use reject
+      if (!["scheduled", "assigned"].includes(ticket!.status)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Cannot cancel a ticket in "${ticket!.status}" status. Cancel is only allowed for scheduled or assigned tickets.`,
+        });
+      }
       // Cannot cancel a ticket that already has an outcome
       if (ticket!.outcome) {
         throw new TRPCError({
@@ -618,12 +625,9 @@ export const ticketRouter = router({
           message: `Ticket already has outcome "${ticket!.outcome}".`,
         });
       }
-      // Cannot cancel a completed ticket
-      if (ticket!.status === "completed") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Cannot cancel a completed ticket. Use void instead.",
-        });
+      // Cannot cancel a voided ticket
+      if (ticket!.voidedAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot cancel a voided ticket." });
       }
 
       const now = new Date();
@@ -756,6 +760,10 @@ export const ticketRouter = router({
           message: `Ticket already has outcome "${ticket!.outcome}".`,
         });
       }
+      // Cannot reject a voided ticket
+      if (ticket!.voidedAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot reject a voided ticket." });
+      }
 
       const now = new Date();
       const outcomeMap = {
@@ -817,6 +825,11 @@ export const ticketRouter = router({
         });
       }
 
+      // Cannot modify outcome on a voided ticket
+      if (ticket!.voidedAt) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot modify outcome on a voided ticket." });
+      }
+
       // Cannot un-cancel (truck was released, may be reassigned)
       if (ticket!.outcome === "cancelled" && input.outcome !== "cancelled") {
         throw new TRPCError({
@@ -866,12 +879,16 @@ export const ticketRouter = router({
 
       const faultMap = { billable: "customer", not_billable: "producer", disputed: "disputed" } as const;
 
+      // Only update outcomeAt/outcomeBy when the outcome type changes, not on reason/notes-only edits
+      const outcomeTypeChanged = newOutcome !== ticket!.outcome;
+
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         outcome: newOutcome,
-        outcomeAt: newOutcome !== null ? now : null,
-        outcomeBy: newOutcome !== null ? (ctx.user?.id ?? null) : null,
-        outcomeReason: input.reason ?? null,
-        outcomeNotes: input.notes ?? null,
+        ...(outcomeTypeChanged
+          ? { outcomeAt: newOutcome !== null ? now : null, outcomeBy: newOutcome !== null ? (ctx.user?.id ?? null) : null }
+          : {}),
+        outcomeReason: input.reason ?? ticket!.outcomeReason,
+        outcomeNotes: input.notes ?? ticket!.outcomeNotes,
         billingStatus: newBillingStatus,
         // Backfill deprecated fields
         ...(newOutcome === null ? {

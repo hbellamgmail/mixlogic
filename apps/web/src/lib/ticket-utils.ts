@@ -54,9 +54,9 @@ export function getTicketPermissions(ticket: {
     isRejected,
     hasOutcome,
     canHold: !isTerminal && !isHeld && (ticket.status === "scheduled" || ticket.status === "assigned"),
-    canCancel: !isTerminal && !ticket.outcome,
-    canReject: ["in_transit", "at_site", "pouring", "washing", "returning", "completed"].includes(ticket.status) && !ticket.outcome,
+    canCancel: ["scheduled", "assigned"].includes(ticket.status) && !ticket.outcome && !isVoided,
+    canReject: ["in_transit", "at_site", "pouring", "washing", "returning", "completed"].includes(ticket.status) && !ticket.outcome && !isVoided,
     canVoid: isTerminal && !isVoided,
-    canEditOutcome: hasOutcome && !LOCKED_BILLING.has(ticket.billingStatus),
+    canEditOutcome: hasOutcome && !isVoided && !LOCKED_BILLING.has(ticket.billingStatus),
   };
 }
