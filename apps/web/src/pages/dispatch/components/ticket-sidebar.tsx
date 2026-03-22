@@ -1,20 +1,10 @@
-import { useState } from "react";
-import { TICKET_TRANSITIONS, TICKET_STATUS_LABELS } from "@dcop/types";
 import { ChevronRight, ExternalLink, Loader2, Pause, Play } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -27,6 +17,7 @@ import { ticketStatusBadgeVariant } from "@/lib/status-maps";
 import { getNextStep } from "@/lib/ticket-utils";
 import { useTicketDetail } from "@/hooks/use-ticket-detail";
 import { TicketTimelineTab } from "@/pages/tickets/components/ticket-timeline-tab";
+import { TicketOutcomeActions } from "./ticket-outcome-actions";
 
 interface TicketSidebarProps {
   ticketId: string | null;
@@ -39,17 +30,16 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
     timeline,
     isLoading,
     transitionTicket,
+    holdTicket,
     resumeTicket,
+    cancelTicket,
+    rejectTicket,
+    updateOutcome,
     isTransitioning,
   } = useTicketDetail(ticketId ?? "");
 
-  const [selectedStatus, setSelectedStatus] = useState<string>("");
-  const [transitionReason, setTransitionReason] = useState("");
-
   const nextStep = ticket ? getNextStep(ticket.status, ticket.heldAt, ticket.truckId) : null;
   const isHeld = !!ticket?.heldAt;
-  const isTerminal = ticket?.status === "completed";
-  const allowedTransitions = ticket ? (TICKET_TRANSITIONS[ticket.status] ?? []) : [];
 
   async function handleNextStep() {
     if (!nextStep) return;
@@ -67,18 +57,6 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
       toast.success("Ticket resumed.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to resume ticket.");
-    }
-  }
-
-  async function handleStatusChange() {
-    if (!selectedStatus) return;
-    try {
-      await transitionTicket(selectedStatus);
-      toast.success(`Ticket moved to ${capitalize(selectedStatus)}.`);
-      setSelectedStatus("");
-      setTransitionReason("");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to change status.");
     }
   }
 
@@ -112,6 +90,16 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
               <Badge variant={ticketStatusBadgeVariant[ticket.status]}>
                 {capitalize(ticket.status)}
               </Badge>
+              {ticket.outcome === "cancelled" && <Badge variant="danger">Cancelled</Badge>}
+              {ticket.outcome?.startsWith("rejected") && (
+                <Badge variant="danger">
+                  {ticket.outcome === "rejected_billable"
+                    ? "Rejected (Billable)"
+                    : ticket.outcome === "rejected_disputed"
+                      ? "Rejected (Disputed)"
+                      : "Rejected"}
+                </Badge>
+              )}
               {isHeld && <Badge variant="warning">Held</Badge>}
               {ticket.voidedAt && <Badge variant="danger">Voided</Badge>}
             </div>
@@ -202,41 +190,14 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
               </div>
             </div>
 
-            {/* Change Status */}
-            {!isTerminal && allowedTransitions.length > 0 && (
-              <div className="space-y-3">
-                <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Change Status
-                </h3>
-                <div className="space-y-2">
-                  <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select status..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {allowedTransitions.map((s) => (
-                        <SelectItem key={s} value={s}>
-                          {TICKET_STATUS_LABELS[s] ?? capitalize(s)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    placeholder="Reason (optional)"
-                    value={transitionReason}
-                    onChange={(e) => setTransitionReason(e.target.value)}
-                  />
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    disabled={!selectedStatus || isTransitioning}
-                    onClick={handleStatusChange}
-                  >
-                    Apply
-                  </Button>
-                </div>
-              </div>
-            )}
+            {/* Outcome actions or summary */}
+            <TicketOutcomeActions
+              ticket={ticket}
+              cancelTicket={cancelTicket}
+              rejectTicket={rejectTicket}
+              updateOutcome={updateOutcome}
+              isTransitioning={isTransitioning}
+            />
 
             {/* Timeline */}
             <div className="space-y-3">

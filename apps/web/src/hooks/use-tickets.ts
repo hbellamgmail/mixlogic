@@ -22,7 +22,9 @@ const ticketStatusToneMap: Record<string, UiTone> = {
   in_transit: "info",
   at_site: "success",
   pouring: "success",
+  washing: "success",
   returning: "info",
+  at_plant: "info",
   completed: "success",
 };
 
@@ -34,6 +36,7 @@ const billingStatusToneMap: Record<string, UiTone> = {
   credit_issued: "warning",
   not_billable: "neutral",
   write_off: "danger",
+  review_required: "warning",
 };
 
 function statusToPhase(status: string): TicketStatusPhase {
@@ -48,8 +51,10 @@ function statusToPhase(status: string): TicketStatusPhase {
       return "in_transit";
     case "at_site":
     case "pouring":
+    case "washing":
       return "on_site";
     case "returning":
+    case "at_plant":
       return "returning";
     case "completed":
       return "terminal";
@@ -103,7 +108,7 @@ function mapTicketToViewModel(
     externalId: ticket.externalId,
     status: ticket.status,
     statusTone: ticketStatusToneMap[ticket.status] ?? "neutral",
-    statusPhase: statusToPhase(ticket.status),
+    statusPhase: ticket.outcome === "cancelled" ? "terminal" : statusToPhase(ticket.status),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
     heldAt: ticket.heldAt,

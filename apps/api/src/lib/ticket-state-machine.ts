@@ -1,4 +1,4 @@
-import type { Ticket, TicketOutcome } from "@dcop/types";
+import type { BillingStatus, Ticket, TicketOutcome } from "@dcop/types";
 import type { TruckLiveStatusUpdate } from "@dcop/db";
 
 // ---------------------------------------------------------------------------
@@ -16,7 +16,7 @@ export type TicketStatus = Ticket["status"];
  *
  * Flags (orthogonal to status):
  *   - Hold:     heldAt timestamp (blocks transitions while set)
- *   - Outcome:  outcome column (cancelled / rejected_not_billable / rejected_billable)
+ *   - Outcome:  outcome column (cancelled / rejected_not_billable / rejected_billable / rejected_disputed)
  *   - Void:     voidedAt timestamp + billingStatus: "not_billable"
  */
 export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
@@ -26,8 +26,10 @@ export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> =
   loaded:     ["in_transit"],
   in_transit: ["at_site", "returning"],    // returning = load refused en route
   at_site:    ["pouring", "returning"],    // returning = load refused at site
-  pouring:    ["returning", "completed"],
-  returning:  ["completed"],
+  pouring:    ["washing", "returning", "completed"],  // washing is optional
+  washing:    ["returning"],
+  returning:  ["at_plant", "completed"],   // at_plant is optional
+  at_plant:   ["completed"],
   completed:  [],
 };
 
@@ -47,10 +49,12 @@ export function isTicketTerminal(status: TicketStatus, outcome: TicketOutcome | 
 // ---------------------------------------------------------------------------
 
 /**
- * Returns the timestamp fields that should be set when transitioning to `toStatus`.
- * All timestamps are set to `now`.
+ * Returns the timestamp fields that should be set when transitioning.
+ * `fromStatus` is needed because skippable states (washing, at_plant)
+ * affect which timestamps are set on downstream transitions.
  */
 export function getTransitionTimestamps(
+  fromStatus: TicketStatus,
   toStatus: TicketStatus,
   now: Date = new Date(),
 ): Record<string, Date | null> {
@@ -67,10 +71,23 @@ export function getTransitionTimestamps(
       return { arriveAtSiteTime: now };
     case "pouring":
       return { startPourTime: now };
+    case "washing":
+      // Pour ended, washing started
+      return { endPourTime: now };
     case "returning":
-      return { endPourTime: now, departSiteTime: now };
-    case "completed":
+      // Only set endPourTime if washing was skipped (coming from pouring)
+      if (fromStatus === "pouring") {
+        return { endPourTime: now, departSiteTime: now };
+      }
+      return { departSiteTime: now };
+    case "at_plant":
       return { returnPlantTime: now };
+    case "completed":
+      // Only set returnPlantTime if at_plant was skipped (coming from returning)
+      if (fromStatus === "returning") {
+        return { returnPlantTime: now };
+      }
+      return {};
     default:
       return {};
   }
@@ -87,8 +104,10 @@ const TICKET_TO_TRUCK_STATUS: Partial<Record<TicketStatus, string>> = {
   in_transit: "en_route",
   at_site:    "at_site",
   pouring:    "at_site",
+  washing:    "at_site",    // truck still at job site during wash
   returning:  "returning",
-  completed:  "at_plant",   // truck available again
+  at_plant:   "at_plant",   // truck back at plant, not yet released
+  completed:  "at_plant",   // truck fully available
 };
 
 /**
@@ -146,7 +165,21 @@ export function determineInitialStatus(
 }
 
 // ---------------------------------------------------------------------------
-// 5. Billing auto-derivation
+// 5. Billing lock check
+// ---------------------------------------------------------------------------
+
+const LOCKED_BILLING = new Set(["billed", "partially_billed", "credit_issued", "write_off"]);
+
+/**
+ * Returns true if billing has been manually advanced past auto-derived state.
+ * When locked, the dispatcher cannot modify the ticket outcome.
+ */
+export function isBillingLocked(billingStatus: string): boolean {
+  return LOCKED_BILLING.has(billingStatus);
+}
+
+// ---------------------------------------------------------------------------
+// 6. Billing auto-derivation
 // ---------------------------------------------------------------------------
 
 /**
@@ -156,10 +189,11 @@ export function determineInitialStatus(
 export function deriveBillingStatus(
   outcome: TicketOutcome | null,
   voidedAt: Date | null,
-): string {
+): BillingStatus {
   if (voidedAt) return "not_billable";
   if (outcome === "cancelled") return "not_billable";
   if (outcome === "rejected_not_billable") return "not_billable";
   if (outcome === "rejected_billable") return "ready_to_bill";
+  if (outcome === "rejected_disputed") return "review_required";
   return "ready_to_bill"; // normal completion
 }

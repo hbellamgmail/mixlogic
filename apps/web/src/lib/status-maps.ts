@@ -26,7 +26,9 @@ export const ticketStatusBadgeVariant: Record<string, "secondary" | "info" | "su
   in_transit: "info",
   at_site: "success",
   pouring: "success",
+  washing: "success",
   returning: "info",
+  at_plant: "info",
   completed: "success",
 };
 
@@ -38,6 +40,7 @@ export const billingStatusBadgeVariant: Record<string, "secondary" | "info" | "s
   credit_issued: "warning",
   not_billable: "secondary",
   write_off: "danger",
+  review_required: "warning",
 };
 
 export const plannedLoadStatusBadgeVariant: Record<string, "secondary" | "info" | "success" | "warning" | "danger"> = {
@@ -82,6 +85,50 @@ export const priorityLabels: Record<string, string> = {
   normal: "Normal",
   rush: "Rush",
   hot_load: "Hot Load",
+};
+
+/** Shared reject reasons for tickets (matches RejectReason entity type). */
+export const rejectReasons = [
+  { value: "slump_out_of_spec", label: "Slump Out of Spec" },
+  { value: "wrong_mix", label: "Wrong Mix" },
+  { value: "temperature_out_of_spec", label: "Temperature Out of Spec" },
+  { value: "drum_time_exceeded", label: "Drum Time Exceeded" },
+  { value: "contamination", label: "Contamination" },
+  { value: "air_content_out_of_spec", label: "Air Content Out of Spec" },
+  { value: "customer_not_ready", label: "Customer Not Ready" },
+  { value: "duplicate_delivery", label: "Duplicate Delivery" },
+  { value: "other", label: "Other" },
+] as const;
+
+export function cancelReasonLabel(value: string): string {
+  return orderCancelReasons.find((r) => r.value === value)?.label ?? value;
+}
+
+export function rejectReasonLabel(value: string): string {
+  return rejectReasons.find((r) => r.value === value)?.label ?? value;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Pricing                                                            */
+/* ------------------------------------------------------------------ */
+
+export const priceStatusBadgeVariant: Record<string, "success" | "secondary"> = {
+  active: "success",
+  draft: "secondary",
+};
+
+export const priceScopeLabel: Record<string, string> = {
+  base: "Base",
+  area: "Area",
+  plant: "Plant",
+  customer: "Customer",
+  job: "Job",
+};
+
+export const priceProductTypeLabel: Record<string, string> = {
+  mix: "Mix",
+  additive: "Additive",
+  extra: "Extra",
 };
 
 /** Fill % color threshold — consistent across queue and reconciliation. */

@@ -5,6 +5,7 @@ import type { Extra, ExtraCreateInput, ExtraUpdateInput } from "@dcop/types";
 import { requireDatabase, type DatabaseClients } from "../client";
 import { extras } from "../schema";
 import type { ListOptions } from "./mappers";
+import { syncExtraBasePrice } from "./price-sync";
 
 function mapExtra(row: typeof extras.$inferSelect): Extra {
   return {
@@ -87,6 +88,12 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
           sortOrder: data.sortOrder ?? 0,
         })
         .returning();
+      // Dual-write: sync base-scope price to unified prices table
+      try {
+        await syncExtraBasePrice(db, tenantId, id, data.calcRate, data.calcMethod, data.calcThreshold ?? null);
+      } catch (err) {
+        console.warn("Price sync failed for extra create:", err);
+      }
       return mapExtra(row);
     },
 
@@ -112,7 +119,23 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
         .set(setData)
         .where(and(eq(extras.id, extraId), eq(extras.tenantId, tenantId), isNull(extras.deletedAt)))
         .returning();
-      return row ? mapExtra(row) : null;
+      if (!row) return null;
+      // Dual-write: sync base-scope price using the full returned row values
+      if (data.calcRate !== undefined || data.calcMethod !== undefined || data.calcThreshold !== undefined) {
+        try {
+          await syncExtraBasePrice(
+            db,
+            tenantId,
+            extraId,
+            Number(row.calcRate),
+            row.calcMethod,
+            row.calcThreshold ? Number(row.calcThreshold) : null,
+          );
+        } catch (err) {
+          console.warn("Price sync failed for extra update:", err);
+        }
+      }
+      return mapExtra(row);
     },
 
     async softDelete(extraId, tenantId) {

@@ -1,0 +1,80 @@
+import { z } from "zod";
+
+export const priceProductTypeSchema = z.enum(["mix", "additive", "extra"]);
+export const priceScopeSchema = z.enum(["base", "area", "plant", "customer", "job"]);
+export const priceStatusSchema = z.enum(["draft", "active"]);
+
+export const priceCreateSchema = z
+  .object({
+    productType: priceProductTypeSchema,
+    productId: z.string().min(1),
+    scope: priceScopeSchema,
+    scopeId: z.string().min(1).nullable().optional(),
+    pricePerUnit: z.number().min(0).nullable().optional(),
+    calcRate: z.number().min(0).nullable().optional(),
+    calcMethod: z
+      .enum(["flat", "per_yd", "per_yd_under", "per_minute", "per_mile", "multiplier", "percentage"])
+      .nullable()
+      .optional(),
+    calcThreshold: z.number().min(0).nullable().optional(),
+    waived: z.boolean().default(false),
+    minQuantity: z.number().min(0).nullable().optional(),
+    effectiveFrom: z.coerce.date(),
+    effectiveTo: z.coerce.date().nullable().optional(),
+    status: priceStatusSchema.default("draft"),
+    notes: z.string().max(2000).nullable().optional(),
+  })
+  .refine((d) => (d.scope === "base" ? !d.scopeId : !!d.scopeId), {
+    message: "scopeId must be null for base scope and non-null otherwise",
+  })
+  .refine((d) => d.productType === "extra" || d.pricePerUnit != null, {
+    message: "pricePerUnit is required for mix and additive products",
+  })
+  .refine((d) => d.productType !== "extra" || d.calcRate != null || d.waived, {
+    message: "calcRate is required for extras unless waived",
+  })
+  .refine((d) => !d.effectiveTo || !d.effectiveFrom || d.effectiveTo >= d.effectiveFrom, {
+    message: "effectiveTo must be on or after effectiveFrom",
+  });
+
+export const priceUpdateSchema = z.object({
+  pricePerUnit: z.number().min(0).nullable().optional(),
+  calcRate: z.number().min(0).nullable().optional(),
+  calcMethod: z
+    .enum(["flat", "per_yd", "per_yd_under", "per_minute", "per_mile", "multiplier", "percentage"])
+    .nullable()
+    .optional(),
+  calcThreshold: z.number().min(0).nullable().optional(),
+  waived: z.boolean().optional(),
+  minQuantity: z.number().min(0).nullable().optional(),
+  effectiveFrom: z.coerce.date().optional(),
+  effectiveTo: z.coerce.date().nullable().optional(),
+  status: priceStatusSchema.optional(),
+  notes: z.string().max(2000).nullable().optional(),
+});
+
+/** Input for waterfall price resolution */
+export const priceResolveInputSchema = z.object({
+  productType: priceProductTypeSchema,
+  productId: z.string().min(1),
+  /** Ordered from most-specific to least: [{scope:"job",scopeId:"job_xxx"}, {scope:"customer",scopeId:"cst_xxx"}, ...] */
+  scopeChain: z
+    .array(
+      z.object({
+        scope: priceScopeSchema,
+        scopeId: z.string().nullable(),
+      }),
+    )
+    .min(1),
+  orderDate: z.coerce.date(),
+  quantity: z.number().min(0).optional(),
+});
+
+export const priceBulkCreateSchema = z.object({
+  prices: z.array(priceCreateSchema).min(1).max(500),
+});
+
+export type PriceCreateInput = z.infer<typeof priceCreateSchema>;
+export type PriceUpdateInput = z.infer<typeof priceUpdateSchema>;
+export type PriceResolveInput = z.infer<typeof priceResolveInputSchema>;
+export type PriceBulkCreateInput = z.infer<typeof priceBulkCreateSchema>;

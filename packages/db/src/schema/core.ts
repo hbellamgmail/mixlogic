@@ -1079,6 +1079,42 @@ export const additives = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/*  Prices (unified multi-scope pricing table)                         */
+/* ------------------------------------------------------------------ */
+
+export const prices = pgTable(
+  "prices",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    productType: text("product_type").notNull(),
+    productId: text("product_id").notNull(),
+    scope: text("scope").notNull(),
+    scopeId: text("scope_id"),
+    pricePerUnit: numeric("price_per_unit", { precision: 10, scale: 2 }),
+    calcRate: numeric("calc_rate", { precision: 10, scale: 4 }),
+    calcMethod: text("calc_method"),
+    calcThreshold: numeric("calc_threshold", { precision: 10, scale: 2 }),
+    waived: boolean("waived").notNull().default(false),
+    minQuantity: numeric("min_quantity", { precision: 10, scale: 2 }),
+    effectiveFrom: date("effective_from", { mode: "date" }).notNull(),
+    effectiveTo: date("effective_to", { mode: "date" }),
+    status: text("status").notNull().default("draft"),
+    notes: text("notes"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("prices_tenant_idx").on(table.tenantId),
+    tenantProductIdx: index("prices_tenant_product_idx").on(table.tenantId, table.productType, table.productId),
+    tenantScopeIdx: index("prices_tenant_scope_idx").on(table.tenantId, table.scope, table.scopeId),
+    effectiveIdx: index("prices_effective_idx").on(table.tenantId, table.effectiveFrom, table.effectiveTo),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
 /*  Sequences — tenant-scoped counters for human-readable numbers      */
 /* ------------------------------------------------------------------ */
 

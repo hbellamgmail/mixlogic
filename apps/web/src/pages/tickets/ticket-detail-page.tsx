@@ -39,8 +39,9 @@ import {
   ticketStatusBadgeVariant as statusBadgeVariant,
   billingStatusBadgeVariant as billingBadgeVariant,
   orderCancelReasons as cancelReasons,
+  rejectReasons,
 } from "@/lib/status-maps";
-import { getNextStep } from "@/lib/ticket-utils";
+import { getNextStep, getTicketPermissions } from "@/lib/ticket-utils";
 import { useTicketDetail } from "@/hooks/use-ticket-detail";
 import { TicketTimelineTab } from "./components/ticket-timeline-tab";
 import { TicketBatchQcTab } from "./components/ticket-batch-qc-tab";
@@ -48,20 +49,6 @@ import { TicketCommercialTab } from "./components/ticket-commercial-tab";
 import { TicketReturnsTab } from "./components/ticket-returns-tab";
 
 type CancelReasonValue = (typeof cancelReasons)[number]["value"];
-
-/* ------------------------------------------------------------------ */
-/*  Reject reasons / faults                                            */
-/* ------------------------------------------------------------------ */
-
-const REJECT_REASONS = [
-  { value: "quality_issue", label: "Quality Issue" },
-  { value: "wrong_mix", label: "Wrong Mix" },
-  { value: "late_delivery", label: "Late Delivery" },
-  { value: "over_ordered", label: "Over Ordered" },
-  { value: "site_not_ready", label: "Site Not Ready" },
-  { value: "other", label: "Other" },
-];
-
 
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
@@ -99,8 +86,8 @@ export function TicketDetailPage() {
   const [holdOpen, setHoldOpen] = useState(false);
   const [holdReason, setHoldReason] = useState("");
   const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState("quality_issue");
-  const [rejectBillable, setRejectBillable] = useState(false);
+  const [rejectReason, setRejectReason] = useState("slump_out_of_spec");
+  const [rejectBilling, setRejectBilling] = useState<"billable" | "not_billable" | "disputed">("not_billable");
   const [rejectNotes, setRejectNotes] = useState("");
 
   /* ---- handlers ---- */
@@ -148,14 +135,16 @@ export function TicketDetailPage() {
     }
   }
 
+  const rejectBillingLabels = { billable: "billable", not_billable: "not billable", disputed: "disputed" } as const;
+
   async function handleReject() {
     try {
-      await rejectTicket(rejectReason, rejectBillable, rejectNotes || undefined);
+      await rejectTicket(rejectReason, rejectBilling, rejectNotes || undefined);
       setRejectOpen(false);
-      setRejectReason("quality_issue");
-      setRejectBillable(false);
+      setRejectReason("slump_out_of_spec");
+      setRejectBilling("not_billable");
       setRejectNotes("");
-      toast.success(rejectBillable ? "Ticket rejected (billable)." : "Ticket rejected (not billable).");
+      toast.success(`Ticket rejected (${rejectBillingLabels[rejectBilling]}).`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to reject ticket.");
     }
@@ -221,16 +210,8 @@ export function TicketDetailPage() {
 
   /* ---- derived state ---- */
 
-  const isTerminal = ticket.status === "completed" || ticket.outcome === "cancelled";
-  const isHeld = !!ticket.heldAt;
-  const isRejected = !!ticket.outcome?.startsWith("rejected");
-  const isVoided = !!ticket.voidedAt;
+  const { isTerminal, isHeld, isRejected, isVoided, canHold, canCancel, canReject, canVoid } = getTicketPermissions(ticket);
   const nextStep = getNextStep(ticket.status, ticket.heldAt, ticket.truckId);
-  const canHold = !isTerminal && !isHeld && (ticket.status === "scheduled" || ticket.status === "assigned");
-  const canCancel = !isTerminal && !ticket.outcome;
-  const canReject = ["in_transit", "at_site", "pouring", "returning"].includes(ticket.status) && !ticket.outcome;
-  // Void is a billing-clerk action — keep available for now, gate behind role later
-  const canVoid = isTerminal && !isVoided;
 
   return (
     <AppShell>
@@ -256,7 +237,7 @@ export function TicketDetailPage() {
                 {/* Flag badges */}
                 {ticket.outcome === "cancelled" && <Badge variant="destructive">Cancelled</Badge>}
                 {isHeld && <Badge variant="outline" className="border-warning text-warning">Held</Badge>}
-                {isRejected && <Badge variant="destructive">{ticket.outcome === "rejected_billable" ? "Rejected (Billable)" : "Rejected"}</Badge>}
+                {isRejected && <Badge variant="destructive">{ticket.outcome === "rejected_billable" ? "Rejected (Billable)" : ticket.outcome === "rejected_disputed" ? "Rejected (Disputed)" : "Rejected"}</Badge>}
                 {isVoided && <Badge variant="secondary">Voided</Badge>}
                 <span>
                   Order{" "}
@@ -479,7 +460,7 @@ export function TicketDetailPage() {
       </Dialog>
 
       {/* Reject dialog */}
-      <Dialog open={rejectOpen} onOpenChange={(open) => { if (!open) { setRejectOpen(false); setRejectReason("quality_issue"); setRejectBillable(false); setRejectNotes(""); } }}>
+      <Dialog open={rejectOpen} onOpenChange={(open) => { if (!open) { setRejectOpen(false); setRejectReason("slump_out_of_spec"); setRejectBilling("not_billable"); setRejectNotes(""); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Reject Load</DialogTitle>
@@ -495,7 +476,7 @@ export function TicketDetailPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {REJECT_REASONS.map((r) => (
+                  {rejectReasons.map((r) => (
                     <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
                   ))}
                 </SelectContent>
@@ -503,13 +484,14 @@ export function TicketDetailPage() {
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Billing</label>
-              <Select value={rejectBillable ? "billable" : "not_billable"} onValueChange={(v) => setRejectBillable(v === "billable")}>
+              <Select value={rejectBilling} onValueChange={(v) => setRejectBilling(v as "billable" | "not_billable" | "disputed")}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="not_billable">Not Billable (Our Fault)</SelectItem>
                   <SelectItem value="billable">Billable (Customer Fault)</SelectItem>
+                  <SelectItem value="disputed">Disputed (Undetermined)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -524,9 +506,9 @@ export function TicketDetailPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { setRejectOpen(false); setRejectReason("quality_issue"); setRejectBillable(false); setRejectNotes(""); }}>Back</Button>
+            <Button variant="ghost" onClick={() => { setRejectOpen(false); setRejectReason("slump_out_of_spec"); setRejectBilling("not_billable"); setRejectNotes(""); }}>Back</Button>
             <Button variant="destructive" onClick={handleReject}>
-              {rejectBillable ? "Reject (Billable)" : "Reject (Not Billable)"}
+              Reject ({rejectBilling === "billable" ? "Billable" : rejectBilling === "disputed" ? "Disputed" : "Not Billable"})
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -3,18 +3,19 @@ import { z } from "zod";
 export const ticketStatusSchema = z.enum([
   "scheduled", "assigned",
   "batching", "loaded", "in_transit", "at_site",
-  "pouring", "returning", "completed",
+  "pouring", "washing", "returning", "at_plant", "completed",
 ]);
 
 export const ticketOutcomeSchema = z.enum([
   "cancelled",
   "rejected_not_billable",
   "rejected_billable",
+  "rejected_disputed",
 ]);
 
 export const billingStatusSchema = z.enum([
   "unbilled", "ready_to_bill", "billed", "partially_billed",
-  "credit_issued", "not_billable", "write_off",
+  "credit_issued", "not_billable", "write_off", "review_required",
 ]);
 
 export const returnReasonSchema = z.enum([
@@ -215,8 +216,10 @@ export const TICKET_TRANSITIONS: Record<string, readonly string[]> = {
   loaded:     ["in_transit"],
   in_transit: ["at_site", "returning"],
   at_site:    ["pouring", "returning"],
-  pouring:    ["returning", "completed"],
-  returning:  ["completed"],
+  pouring:    ["washing", "returning", "completed"],
+  washing:    ["returning"],
+  returning:  ["at_plant", "completed"],
+  at_plant:   ["completed"],
   completed:  [],
 };
 
@@ -229,7 +232,9 @@ export const TICKET_STATUS_LABELS: Record<string, string> = {
   in_transit: "In Transit",
   at_site:    "At Site",
   pouring:    "Pouring",
+  washing:    "Washing",
   returning:  "Returning",
+  at_plant:   "At Plant",
   completed:  "Completed",
 };
 
@@ -238,6 +243,7 @@ export const TICKET_OUTCOME_LABELS: Record<string, string> = {
   cancelled:              "Cancelled",
   rejected_not_billable:  "Rejected (Not Billable)",
   rejected_billable:      "Rejected (Billable)",
+  rejected_disputed:      "Rejected (Disputed)",
 };
 
 export const ticketTransitionSchema = z.object({

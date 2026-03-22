@@ -34,6 +34,7 @@ import { MaterialDetailPage } from "@/pages/materials/material-detail-page";
 import { ProductsPage } from "@/pages/products/products-page";
 import { ExtrasPage } from "@/pages/extras/extras-page";
 import { AdditivesPage } from "@/pages/additives/additives-page";
+import { PricingPage } from "@/pages/pricing/pricing-page";
 
 /* Connectors & Data Flow */
 import { ConnectorsPage } from "@/pages/connectors/connectors-page";
@@ -73,6 +74,7 @@ export function App() {
       <Route path="/products" element={<Navigate replace to="/materials" />} />
       <Route path="/extras" element={<ExtrasPage />} />
       <Route path="/additives" element={<AdditivesPage />} />
+      <Route path="/pricing" element={<PricingPage />} />
 
       {/* Connectors & Data Flow */}
       <Route path="/connectors" element={<ConnectorsPage />} />

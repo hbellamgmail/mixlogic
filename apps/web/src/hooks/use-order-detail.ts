@@ -35,14 +35,15 @@ const ticketStatusToneMap: Record<string, UiTone> = {
   scheduled: "neutral",
   assigned: "info", batching: "info", loaded: "info",
   in_transit: "info", at_site: "success", pouring: "success",
-  returning: "info", completed: "success",
-  cancelled: "danger",
+  washing: "success", returning: "info", at_plant: "info",
+  completed: "success", cancelled: "danger",
 };
 
 const billingStatusToneMap: Record<string, UiTone> = {
   unbilled: "neutral", ready_to_bill: "info", billed: "success",
   partially_billed: "warning", credit_issued: "info",
   not_billable: "neutral", write_off: "danger",
+  review_required: "warning",
 };
 
 type TicketStatusPhase = "pre_dispatch" | "at_plant" | "in_transit" | "on_site" | "returning" | "terminal";
@@ -51,8 +52,8 @@ const statusPhaseMap: Record<string, TicketStatusPhase> = {
   scheduled: "pre_dispatch",
   assigned: "at_plant", batching: "at_plant", loaded: "at_plant",
   in_transit: "in_transit",
-  at_site: "on_site", pouring: "on_site",
-  returning: "returning",
+  at_site: "on_site", pouring: "on_site", washing: "on_site",
+  returning: "returning", at_plant: "returning",
   completed: "terminal", cancelled: "terminal",
 };
 
@@ -172,7 +173,7 @@ function mapTicketForOrder(
     externalId: ticket.externalId,
     status: ticket.status,
     statusTone: ticketStatusToneMap[ticket.status] ?? "neutral",
-    statusPhase: statusPhaseMap[ticket.status] ?? "terminal",
+    statusPhase: ticket.outcome === "cancelled" ? "terminal" : (statusPhaseMap[ticket.status] ?? "terminal"),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
     orderId: ticket.orderId,

@@ -3,7 +3,8 @@ import type {
   Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
   ExtraCalcMethod, ExtraTrigger, ExtraType,
   FeatureFlags, FuelType, JobStatus, MaterialStatus, MaterialType, MaxTruckSize, MixSpecs, MixStatus,
-  OperationalDefaults, PaymentTerms, PlacementMethod, Plant, PourType, PriorityTier, Segment, SpecType, Ticket,
+  OperationalDefaults, PaymentTerms, PlacementMethod, Plant, PourType, PriceProductType, PriceScope, PriceStatus,
+  PriorityTier, Segment, SpecType, Ticket,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
 
@@ -769,6 +770,49 @@ export interface ExtraConfigViewModel {
 /* ------------------------------------------------------------------ */
 /*  Additive config view-model (mix modifiers)                         */
 /* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/*  Pricing config view-model                                          */
+/* ------------------------------------------------------------------ */
+
+export interface PriceConfigViewModel {
+  id: string;
+  productType: PriceProductType;
+  productId: string;
+  productName: string;
+  productTypeLabel: string;
+  scope: PriceScope;
+  scopeId: string | null;
+  scopeEntityName: string | null;
+  scopeLabel: string;
+
+  // Pricing
+  pricePerUnit: number | null;
+  pricePerUnitLabel: string | null;
+  calcRate: number | null;
+  calcMethod: string | null;
+  calcRateLabel: string | null;
+  calcMethodLabel: string | null;
+  calcThreshold: number | null;
+  calcThresholdLabel: string | null;
+  waived: boolean;
+
+  // Tiers & dates
+  minQuantity: number | null;
+  minQuantityLabel: string | null;
+  effectiveFrom: Date;
+  effectiveFromLabel: string;
+  effectiveTo: Date | null;
+  effectiveToLabel: string | null;
+
+  // Status
+  status: PriceStatus;
+  statusTone: UiTone;
+
+  notes: string | null;
+  createdBy: string | null;
+  lastUpdateLabel: string;
+}
 
 /* ------------------------------------------------------------------ */
 /*  Mix config view-models (mix designs, plant recipes, BOM)           */

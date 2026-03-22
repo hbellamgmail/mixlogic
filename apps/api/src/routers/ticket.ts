@@ -1,9 +1,11 @@
+import type { BillingStatus, Ticket } from "@dcop/types";
 import {
   ticketCreateSchema,
   ticketUpdateSchema,
   ticketExtraCreateSchema,
   ticketAdditiveCreateSchema,
   ticketStatusSchema,
+  ticketOutcomeSchema,
   billingStatusSchema,
   rejectReasonSchema,
   cancelReasonSchema,
@@ -22,6 +24,7 @@ import {
   getCancelTruckRelease,
   determineInitialStatus,
   deriveBillingStatus,
+  isBillingLocked,
   isTicketTerminal,
   TICKET_TRANSITIONS,
 } from "../lib/ticket-state-machine";
@@ -316,7 +319,7 @@ export const ticketRouter = router({
       }
 
       const now = new Date();
-      const timestamps = getTransitionTimestamps(input.toStatus, now);
+      const timestamps = getTransitionTimestamps(ticket!.status, input.toStatus, now);
 
       // Build the update payload
       const updateData: Record<string, unknown> = {
@@ -731,15 +734,15 @@ export const ticketRouter = router({
     .input(z.object({
       ticketId: z.string(),
       reason: rejectReasonSchema,
-      billable: z.boolean(),
+      billing: z.enum(["billable", "not_billable", "disputed"]),
       notes: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
 
-      // Reject only allowed during physical delivery stages
-      const eligible = ["in_transit", "at_site", "pouring", "returning"];
+      // Reject allowed during physical delivery stages and after completion
+      const eligible = ["in_transit", "at_site", "pouring", "washing", "returning", "completed"];
       if (!eligible.includes(ticket!.status)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -755,8 +758,15 @@ export const ticketRouter = router({
       }
 
       const now = new Date();
-      const outcome = input.billable ? "rejected_billable" as const : "rejected_not_billable" as const;
+      const outcomeMap = {
+        billable: "rejected_billable",
+        not_billable: "rejected_not_billable",
+        disputed: "rejected_disputed",
+      } as const;
+      const outcome = outcomeMap[input.billing];
       const billingStatus = deriveBillingStatus(outcome, null);
+
+      const faultMap = { billable: "customer", not_billable: "producer", disputed: "disputed" } as const;
 
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         // Outcome — do NOT change operational status
@@ -771,9 +781,117 @@ export const ticketRouter = router({
         rejectedAt: now,
         rejectReason: input.reason,
         rejectNotes: input.notes ?? null,
-        rejectFault: input.billable ? "customer" : "producer",
+        rejectFault: faultMap[input.billing],
       });
       ctx.publish(["tickets"]);
+      return updated;
+    }),
+
+  // -- Update outcome (modify existing cancel/reject before billing locks it) --
+
+  updateOutcome: dispatcherProcedure
+    .input(z.object({
+      ticketId: z.string(),
+      outcome: ticketOutcomeSchema.nullable(),
+      billing: z.enum(["billable", "not_billable", "disputed"]).optional(),
+      reason: z.string().optional(),
+      notes: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+
+      // Must already have an outcome — use cancel/reject endpoints to set initial
+      if (!ticket!.outcome) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Ticket has no outcome. Use cancel or reject to set the initial outcome.",
+        });
+      }
+
+      // Cannot modify if billing has been manually advanced
+      if (isBillingLocked(ticket!.billingStatus)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Cannot modify outcome — billing status "${ticket!.billingStatus}" is locked.`,
+        });
+      }
+
+      // Cannot un-cancel (truck was released, may be reassigned)
+      if (ticket!.outcome === "cancelled" && input.outcome !== "cancelled") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot un-cancel a ticket. The truck was released and may have been reassigned.",
+        });
+      }
+
+      // Clearing outcome (null) only allowed for rejections, not cancellations
+      if (input.outcome === null && ticket!.outcome === "cancelled") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot clear a cancellation. The truck was released and may have been reassigned.",
+        });
+      }
+
+      // If new outcome is a rejection, billing is required
+      if (input.outcome?.startsWith("rejected") && !input.billing) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Billing disposition is required for rejection outcomes.",
+        });
+      }
+
+      const now = new Date();
+
+      // Determine new outcome and billing status
+      let newOutcome = input.outcome;
+      let newBillingStatus: BillingStatus;
+
+      if (newOutcome === null) {
+        // Clearing rejection — ticket returns to normal lifecycle
+        newBillingStatus = ticket!.status === "completed" ? "ready_to_bill" : "unbilled";
+      } else if (newOutcome === "cancelled") {
+        // Editing cancel reason/notes only — billing stays not_billable
+        newBillingStatus = "not_billable";
+      } else {
+        // Rejection — derive from billing input
+        const outcomeMap = {
+          billable: "rejected_billable",
+          not_billable: "rejected_not_billable",
+          disputed: "rejected_disputed",
+        } as const;
+        newOutcome = outcomeMap[input.billing!];
+        newBillingStatus = deriveBillingStatus(newOutcome, ticket!.voidedAt);
+      }
+
+      const faultMap = { billable: "customer", not_billable: "producer", disputed: "disputed" } as const;
+
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+        outcome: newOutcome,
+        outcomeAt: newOutcome !== null ? now : null,
+        outcomeBy: newOutcome !== null ? (ctx.user?.id ?? null) : null,
+        outcomeReason: input.reason ?? null,
+        outcomeNotes: input.notes ?? null,
+        billingStatus: newBillingStatus,
+        // Backfill deprecated fields
+        ...(newOutcome === null ? {
+          rejectedAt: null,
+          rejectReason: null,
+          rejectNotes: null,
+          rejectFault: null,
+        } : newOutcome === "cancelled" ? {
+          cancelReason: (input.reason ?? null) as Ticket["cancelReason"],
+        } : {
+          rejectedAt: now,
+          rejectReason: (input.reason ?? null) as Ticket["rejectReason"],
+          rejectNotes: input.notes ?? null,
+          rejectFault: input.billing ? faultMap[input.billing] : null,
+        }),
+      });
+
+      // Sync order status
+      await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
+      ctx.publish(["tickets", "orders"]);
       return updated;
     }),
 

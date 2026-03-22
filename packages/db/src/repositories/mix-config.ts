@@ -15,6 +15,7 @@ import type {
 import { requireDatabase, type DatabaseClients } from "../client";
 import { mixes, plantMixes, plantMixMaterials } from "../schema";
 import type { ListOptions } from "./mappers";
+import { syncMixBasePrice, syncPlantMixPrice } from "./price-sync";
 
 /* ------------------------------------------------------------------ */
 /*  Mappers                                                            */
@@ -138,6 +139,14 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
           sortOrder: data.sortOrder ?? 0,
         })
         .returning();
+      // Dual-write: sync base-scope price to unified prices table
+      if (data.listPricePerUnit != null) {
+        try {
+          await syncMixBasePrice(db, tenantId, id, data.listPricePerUnit);
+        } catch (err) {
+          console.warn("Price sync failed for mix create:", err);
+        }
+      }
       return mapMix(row);
     },
 
@@ -163,7 +172,16 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
         .set(setData)
         .where(and(eq(mixes.id, mixId), eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)))
         .returning();
-      return row ? mapMix(row) : null;
+      if (!row) return null;
+      // Dual-write: sync base-scope price to unified prices table
+      if (data.listPricePerUnit !== undefined) {
+        try {
+          await syncMixBasePrice(db, tenantId, mixId, data.listPricePerUnit ?? null);
+        } catch (err) {
+          console.warn("Price sync failed for mix update:", err);
+        }
+      }
+      return mapMix(row);
     },
 
     async softDelete(mixId, tenantId) {
@@ -244,6 +262,14 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
           dotApprovalExpiry: data.dotApprovalExpiry ?? null,
         })
         .returning();
+      // Dual-write: sync plant-scope price to unified prices table
+      if (data.plantPricePerUnit != null) {
+        try {
+          await syncPlantMixPrice(db, tenantId, data.mixId, data.plantId, data.plantPricePerUnit);
+        } catch (err) {
+          console.warn("Price sync failed for plantMix create:", err);
+        }
+      }
       return mapPlantMix(row);
     },
 
@@ -267,7 +293,22 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
         .set(setData)
         .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
         .returning();
-      return row ? mapPlantMix(row) : null;
+      if (!row) return null;
+      // Dual-write: sync plant-scope price to unified prices table
+      if (data.plantPricePerUnit !== undefined) {
+        try {
+          await syncPlantMixPrice(
+            db,
+            tenantId,
+            row.mixId,
+            row.plantId,
+            data.plantPricePerUnit ?? null,
+          );
+        } catch (err) {
+          console.warn("Price sync failed for plantMix update:", err);
+        }
+      }
+      return mapPlantMix(row);
     },
 
     async delete(plantMixId, tenantId) {

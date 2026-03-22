@@ -14,6 +14,7 @@ import {
   createPlantMixMaterialRepository,
   createExtraConfigRepository,
   createAdditiveConfigRepository,
+  createPriceConfigRepository,
   createCustomerConfigRepository,
   createJobConfigRepository,
   createOrderConfigRepository,
@@ -38,6 +39,7 @@ import {
   type PlantMixMaterialRepository,
   type ExtraConfigRepository,
   type AdditiveConfigRepository,
+  type PriceConfigRepository,
   type CustomerConfigRepository,
   type JobConfigRepository,
   type OrderConfigRepository,
@@ -75,6 +77,7 @@ export interface Context {
     plantMixMaterial: PlantMixMaterialRepository;
     extra: ExtraConfigRepository;
     additive: AdditiveConfigRepository;
+    price: PriceConfigRepository;
     customer: CustomerConfigRepository;
     job: JobConfigRepository;
     order: OrderConfigRepository;
@@ -113,6 +116,7 @@ export async function createContext(args: {
     plantMixMaterial: createPlantMixMaterialRepository(args.clients),
     extra: createExtraConfigRepository(args.clients),
     additive: createAdditiveConfigRepository(args.clients),
+    price: createPriceConfigRepository(args.clients),
     customer: createCustomerConfigRepository(args.clients),
     job: createJobConfigRepository(args.clients),
     order: createOrderConfigRepository(args.clients),

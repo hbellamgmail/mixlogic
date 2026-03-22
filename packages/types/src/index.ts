@@ -12,6 +12,7 @@ export * from "./material-schemas";
 export * from "./mix-schemas";
 export * from "./extra-schemas";
 export * from "./additive-schemas";
+export * from "./price-schemas";
 export * from "./customer-schemas";
 export * from "./job-schemas";
 export * from "./order-schemas";

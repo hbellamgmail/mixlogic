@@ -98,7 +98,9 @@ export function TicketsPage() {
           { value: "in_transit", label: "In Transit" },
           { value: "at_site", label: "At Site" },
           { value: "pouring", label: "Pouring" },
+          { value: "washing", label: "Washing" },
           { value: "returning", label: "Returning" },
+          { value: "at_plant", label: "At Plant" },
           { value: "completed", label: "Completed" },
         ],
       },
@@ -131,6 +133,7 @@ export function TicketsPage() {
           { value: "credit_issued", label: "Credit Issued" },
           { value: "not_billable", label: "Not Billable" },
           { value: "write_off", label: "Write Off" },
+          { value: "review_required", label: "Review Required" },
         ],
       },
     ];

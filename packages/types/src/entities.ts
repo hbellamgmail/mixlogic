@@ -31,13 +31,16 @@ export type TicketStatus =
   | "in_transit"
   | "at_site"
   | "pouring"
+  | "washing"
   | "returning"
+  | "at_plant"
   | "completed";
 
 export type TicketOutcome =
   | "cancelled"
   | "rejected_not_billable"
-  | "rejected_billable";
+  | "rejected_billable"
+  | "rejected_disputed";
 
 /* ------------------------------------------------------------------ */
 /*  Order types                                                        */
@@ -66,7 +69,8 @@ export type BillingStatus =
   | "partially_billed"
   | "credit_issued"
   | "not_billable"
-  | "write_off";
+  | "write_off"
+  | "review_required";
 
 export type ReturnReason =
   | "over_ordered"
@@ -825,6 +829,45 @@ export interface Additive {
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Price types & entity (unified multi-scope pricing)                 */
+/* ------------------------------------------------------------------ */
+
+export type PriceProductType = "mix" | "additive" | "extra";
+export type PriceScope = "base" | "area" | "plant" | "customer" | "job";
+export type PriceStatus = "draft" | "active";
+
+export interface Price {
+  id: string;
+  tenantId: string;
+  productType: PriceProductType;
+  productId: string;
+  scope: PriceScope;
+  scopeId: string | null;
+  pricePerUnit: number | null;
+  calcRate: number | null;
+  calcMethod: string | null;
+  calcThreshold: number | null;
+  waived: boolean;
+  minQuantity: number | null;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  status: PriceStatus;
+  notes: string | null;
+  createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface ResolvedPrice {
+  price: Price;
+  /** Which scope level actually matched */
+  matchedScope: PriceScope;
+  /** The full chain that was searched (for debugging/audit) */
+  searchedScopes: PriceScope[];
 }
 
 export interface Order {

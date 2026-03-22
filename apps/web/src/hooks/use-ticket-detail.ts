@@ -1,6 +1,6 @@
 import type {
   Customer, Job, Mix, Order, Plant, Ticket, TicketDetailViewModel,
-  TicketTimelineEventViewModel, TicketUpdateInput, UiTone, Worker,
+  TicketOutcome, TicketTimelineEventViewModel, TicketUpdateInput, UiTone, Worker,
 } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
@@ -15,13 +15,15 @@ const ticketStatusToneMap: Record<string, UiTone> = {
   scheduled: "neutral",
   assigned: "info", batching: "info", loaded: "info",
   in_transit: "info", at_site: "success", pouring: "success",
-  returning: "info", completed: "success",
+  washing: "success", returning: "info", at_plant: "info",
+  completed: "success",
 };
 
 const billingStatusToneMap: Record<string, UiTone> = {
   unbilled: "neutral", ready_to_bill: "info", billed: "success",
   partially_billed: "warning", credit_issued: "info",
   not_billable: "neutral", write_off: "danger",
+  review_required: "warning",
 };
 
 type TicketStatusPhase = "pre_dispatch" | "at_plant" | "in_transit" | "on_site" | "returning" | "terminal";
@@ -30,8 +32,8 @@ const statusPhaseMap: Record<string, TicketStatusPhase> = {
   scheduled: "pre_dispatch",
   assigned: "at_plant", batching: "at_plant", loaded: "at_plant",
   in_transit: "in_transit",
-  at_site: "on_site", pouring: "on_site",
-  returning: "returning",
+  at_site: "on_site", pouring: "on_site", washing: "on_site",
+  returning: "returning", at_plant: "returning",
   completed: "terminal",
 };
 
@@ -77,7 +79,7 @@ function mapTicketDetail(
     externalId: ticket.externalId,
     status: ticket.status,
     statusTone: ticketStatusToneMap[ticket.status] ?? "neutral",
-    statusPhase: statusPhaseMap[ticket.status] ?? "terminal",
+    statusPhase: ticket.outcome === "cancelled" ? "terminal" : (statusPhaseMap[ticket.status] ?? "terminal"),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
     heldAt: ticket.heldAt,
@@ -297,6 +299,13 @@ export function useTicketDetail(ticketId: string) {
       utils.ticket.listToday.invalidate();
     },
   });
+  const updateOutcomeMut = trpc.ticket.updateOutcome.useMutation({
+    onSuccess: () => {
+      utils.ticket.getById.invalidate({ ticketId });
+      utils.ticket.listToday.invalidate();
+      utils.order.list.invalidate();
+    },
+  });
   // Void is a billing-clerk action — kept available, gate behind role in future
   const voidMut = trpc.ticket.void.useMutation({
     onSuccess: () => {
@@ -358,11 +367,13 @@ export function useTicketDetail(ticketId: string) {
     transitionTicket: (toStatus: string) => transitionMut.mutateAsync({ ticketId, toStatus }),
     holdTicket: (reason?: string) => holdMut.mutateAsync({ ticketId, reason }),
     resumeTicket: () => resumeMut.mutateAsync({ ticketId }),
-    rejectTicket: (reason: string, billable: boolean, notes?: string) =>
-      rejectMut.mutateAsync({ ticketId, reason, billable, notes }),
+    rejectTicket: (reason: string, billing: "billable" | "not_billable" | "disputed", notes?: string) =>
+      rejectMut.mutateAsync({ ticketId, reason, billing, notes }),
+    updateOutcome: (outcome: TicketOutcome | null, billing?: "billable" | "not_billable" | "disputed", reason?: string, notes?: string) =>
+      updateOutcomeMut.mutateAsync({ ticketId, outcome, billing, reason, notes }),
     assignTruckDriver: (truckId?: string, driverId?: string) =>
       updateMut.mutateAsync({ ticketId, ...(truckId !== undefined && { truckId }), ...(driverId !== undefined && { driverId }) }),
     isTransitioning: transitionMut.isPending || holdMut.isPending || resumeMut.isPending ||
-      rejectMut.isPending || cancelMut.isPending,
+      rejectMut.isPending || cancelMut.isPending || updateOutcomeMut.isPending,
   };
 }

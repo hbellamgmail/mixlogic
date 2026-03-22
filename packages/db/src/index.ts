@@ -13,6 +13,8 @@ export * from "./repositories/material-config";
 export * from "./repositories/mix-config";
 export * from "./repositories/extra-config";
 export * from "./repositories/additive-config";
+export * from "./repositories/price-config";
+export * from "./repositories/price-sync";
 export * from "./repositories/customer-config";
 export * from "./repositories/job-config";
 export * from "./repositories/order-config";

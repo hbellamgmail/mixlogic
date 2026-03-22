@@ -12,6 +12,7 @@ import {
   CircleDollarSign,
   ClipboardList,
   Factory,
+  BadgeDollarSign,
   Beaker,
   FlaskConical,
   Gauge,
@@ -89,6 +90,7 @@ const navGroups: NavGroup[] = [
       { label: "Materials", to: "/materials", icon: Blocks },
       { label: "Extras", to: "/extras", icon: CircleDollarSign },
       { label: "Additives", to: "/additives", icon: Beaker },
+      { label: "Pricing", to: "/pricing", icon: BadgeDollarSign },
     ],
   },
   {
@@ -130,6 +132,7 @@ const routeLabels: Record<string, string> = {
   "/materials": "Materials",
   "/extras": "Extras",
   "/additives": "Additives",
+  "/pricing": "Pricing",
   "/connectors": "Connectors",
   "/data-sources": "Data Sources",
   "/data-exports": "Data Exports",

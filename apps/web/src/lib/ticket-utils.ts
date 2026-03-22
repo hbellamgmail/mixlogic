@@ -9,7 +9,9 @@ const NEXT_STEP_LABELS: Record<string, string> = {
   in_transit: "Depart Plant",
   at_site: "Arrive at Site",
   pouring: "Start Pour",
+  washing: "Start Wash",
   returning: "Leave Site",
+  at_plant: "Arrived at Plant",
   completed: "Complete",
 };
 
@@ -28,4 +30,33 @@ export function getNextStep(
   const next = transitions.find((t) => t !== "scheduled");
   if (!next) return null;
   return { label: NEXT_STEP_LABELS[next] ?? capitalize(next), toStatus: next };
+}
+
+const LOCKED_BILLING = new Set(["billed", "partially_billed", "credit_issued", "write_off"]);
+
+export function getTicketPermissions(ticket: {
+  status: string;
+  outcome: string | null;
+  billingStatus: string;
+  heldAt: Date | null;
+  voidedAt: Date | null;
+}) {
+  const isTerminal = ticket.status === "completed" || ticket.outcome === "cancelled";
+  const isHeld = !!ticket.heldAt;
+  const isVoided = !!ticket.voidedAt;
+  const isRejected = !!ticket.outcome?.startsWith("rejected");
+  const hasOutcome = !!ticket.outcome;
+
+  return {
+    isTerminal,
+    isHeld,
+    isVoided,
+    isRejected,
+    hasOutcome,
+    canHold: !isTerminal && !isHeld && (ticket.status === "scheduled" || ticket.status === "assigned"),
+    canCancel: !isTerminal && !ticket.outcome,
+    canReject: ["in_transit", "at_site", "pouring", "washing", "returning", "completed"].includes(ticket.status) && !ticket.outcome,
+    canVoid: isTerminal && !isVoided,
+    canEditOutcome: hasOutcome && !LOCKED_BILLING.has(ticket.billingStatus),
+  };
 }

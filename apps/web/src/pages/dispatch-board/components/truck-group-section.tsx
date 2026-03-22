@@ -37,7 +37,9 @@ function nextActionForTicket(status: string): { label: string; toStatus: string 
     in_transit: "Depart Plant",
     at_site: "Arrived at Site",
     pouring: "Start Pour",
+    washing: "Start Wash",
     returning: "Leave Site",
+    at_plant: "At Plant",
     completed: "Complete",
   };
 

@@ -40,7 +40,9 @@ const STATUS_TO_STAGE: Record<string, TicketStage> = {
   in_transit: "in_transit",
   at_site: "at_site",
   pouring: "pouring",
+  washing: "pouring",
   returning: "returning",
+  at_plant: "at_plant",
   completed: "complete",
 };
 
@@ -200,7 +202,7 @@ export function useDispatchJobs() {
   // ── Mappers ──────────────────────────────────────────────────────────
 
   function mapTicket(ticket: Ticket): DispatchTicketViewModel {
-    const stage = STATUS_TO_STAGE[ticket.status] ?? "queued";
+    const stage = ticket.outcome === "cancelled" ? "complete" as TicketStage : (STATUS_TO_STAGE[ticket.status] ?? "queued");
     const truck = ticket.truckId ? truckMap.get(ticket.truckId) : null;
     const hasTruck = !!ticket.truckId;
 

@@ -1,6 +1,6 @@
 /** Statuses that mean the order is actively being worked on. */
 const ACTIVE_TICKET_STATUSES = new Set([
-  "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning",
+  "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "washing", "returning", "at_plant",
 ]);
 
 type TicketRow = { status: string; outcome?: string | null; voidedAt?: Date | null };

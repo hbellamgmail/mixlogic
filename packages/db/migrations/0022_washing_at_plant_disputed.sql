@@ -1,0 +1,24 @@
+-- Migration 0022: Add washing/at_plant statuses, rejected_disputed outcome, review_required billing status
+--
+-- All three columns (status, outcome, billing_status) are TEXT — no ALTER TYPE needed.
+-- Validation is enforced by Zod schemas and the state machine, not DB constraints.
+-- This migration is documentary: no DDL or DML required.
+--
+-- New valid values:
+--   status:         + "washing" (chute/drum wash at job site after pour)
+--                   + "at_plant" (truck returned to plant geofence, ticket not yet closed)
+--   outcome:        + "rejected_disputed" (fault undetermined, billing clerk decides)
+--   billing_status: + "review_required" (auto-derived from rejected_disputed)
+--
+-- Transition graph changes:
+--   pouring    → washing | returning | completed   (washing is skippable)
+--   washing    → returning
+--   returning  → at_plant | completed              (at_plant is skippable)
+--   at_plant   → completed
+--
+-- Billing derivation:
+--   rejected_disputed → review_required
+--
+-- No data backfill needed — these are net-new values for future tickets.
+
+SELECT 1; -- no-op migration for tooling compatibility

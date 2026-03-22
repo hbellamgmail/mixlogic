@@ -1,7 +1,7 @@
-import type { CustomerCreateInput, JobConfigViewModel } from "@dcop/types";
+import type { CustomerCreateInput, JobConfigViewModel, PriceConfigViewModel, PriceCreateInput } from "@dcop/types";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
@@ -13,9 +13,17 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -26,7 +34,10 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCustomerDetail } from "@/hooks/use-customer-detail";
+import { usePricingByCustomer } from "@/hooks/use-pricing";
 import { CustomerForm } from "./components/customer-form";
+import { PricingForm } from "@/pages/pricing/components/pricing-form";
+import { PricingTable } from "@/pages/pricing/components/pricing-table";
 import { formatCurrency } from "@/lib/format";
 
 const statusBadgeVariant = {
@@ -77,6 +88,59 @@ export function CustomerDetailPage() {
   } = useCustomerDetail(customerId);
 
   const [editOpen, setEditOpen] = useState(false);
+
+  // Pricing
+  const {
+    prices: customerPrices,
+    createPrice, updatePrice, deletePrice,
+    mixes: pricingMixes, additives: pricingAdditives, extras: pricingExtras,
+  } = usePricingByCustomer(customerId);
+  const [addPriceOpen, setAddPriceOpen] = useState(false);
+  const [editingPrice, setEditingPrice] = useState<PriceConfigViewModel | null>(null);
+  const [deletingPrice, setDeletingPrice] = useState<PriceConfigViewModel | null>(null);
+  const [isPriceSaving, setIsPriceSaving] = useState(false);
+  const [isPriceDeleting, setIsPriceDeleting] = useState(false);
+
+  async function handleAddPrice(values: PriceCreateInput) {
+    setIsPriceSaving(true);
+    try {
+      await createPrice(values);
+      setAddPriceOpen(false);
+      toast.success("Price override added.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add price.");
+    } finally {
+      setIsPriceSaving(false);
+    }
+  }
+
+  async function handleUpdatePrice(values: PriceCreateInput) {
+    if (!editingPrice) return;
+    setIsPriceSaving(true);
+    try {
+      await updatePrice(editingPrice.id, values);
+      setEditingPrice(null);
+      toast.success("Price updated.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update price.");
+    } finally {
+      setIsPriceSaving(false);
+    }
+  }
+
+  async function handleDeletePrice() {
+    if (!deletingPrice) return;
+    setIsPriceDeleting(true);
+    try {
+      await deletePrice(deletingPrice.id);
+      setDeletingPrice(null);
+      toast.success("Price deleted.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete price.");
+    } finally {
+      setIsPriceDeleting(false);
+    }
+  }
 
   async function handleUpdate(values: CustomerCreateInput) {
     try {
@@ -170,6 +234,7 @@ export function CustomerDetailPage() {
           <TabsList>
             <TabsTrigger value="details">Details</TabsTrigger>
             <TabsTrigger value="jobs">Jobs ({jobs.length})</TabsTrigger>
+            <TabsTrigger value="pricing">Pricing ({customerPrices.length})</TabsTrigger>
           </TabsList>
 
           {/* Details tab */}
@@ -291,8 +356,100 @@ export function CustomerDetailPage() {
               )}
             </div>
           </TabsContent>
+
+          {/* Pricing tab */}
+          <TabsContent value="pricing">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-muted-foreground">
+                  {customerPrices.length === 0
+                    ? "No price overrides for this customer."
+                    : `${customerPrices.length} price override${customerPrices.length !== 1 ? "s" : ""} for this customer.`}
+                </p>
+                <Button size="sm" onClick={() => setAddPriceOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Price Override
+                </Button>
+              </div>
+
+              {customerPrices.length > 0 && (
+                <Card>
+                  <PricingTable
+                    prices={customerPrices}
+                    showScope={false}
+                    onEdit={setEditingPrice}
+                    onDelete={setDeletingPrice}
+                  />
+                </Card>
+              )}
+            </div>
+          </TabsContent>
         </Tabs>
       </div>
+
+      {/* Add Price Override sheet */}
+      <Sheet open={addPriceOpen} onOpenChange={setAddPriceOpen}>
+        <SheetContent className="sm:max-w-lg overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Add Price Override</SheetTitle>
+            <SheetDescription>Set a customer-specific price for a product.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">
+            <PricingForm
+              fixedScope={{ scope: "customer", scopeId: customerId }}
+              mixes={pricingMixes}
+              additives={pricingAdditives}
+              extras={pricingExtras}
+              onSubmit={handleAddPrice}
+              onCancel={() => setAddPriceOpen(false)}
+              isSubmitting={isPriceSaving}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Edit Price sheet */}
+      <Sheet open={!!editingPrice} onOpenChange={(open) => { if (!open) setEditingPrice(null); }}>
+        <SheetContent className="sm:max-w-lg overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Edit Price</SheetTitle>
+            <SheetDescription>Update pricing details.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">
+            {editingPrice && (
+              <PricingForm
+                key={editingPrice.id}
+                price={editingPrice}
+                fixedScope={{ scope: "customer", scopeId: customerId }}
+                mixes={pricingMixes}
+                additives={pricingAdditives}
+                extras={pricingExtras}
+                onSubmit={handleUpdatePrice}
+                onCancel={() => setEditingPrice(null)}
+                isSubmitting={isPriceSaving}
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Delete Price confirmation */}
+      <Dialog open={!!deletingPrice} onOpenChange={(open) => { if (!open) setDeletingPrice(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete Price</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete the price for <strong>{deletingPrice?.productName}</strong>?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeletingPrice(null)} disabled={isPriceDeleting}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDeletePrice} disabled={isPriceDeleting}>
+              {isPriceDeleting ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Customer dialog */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>

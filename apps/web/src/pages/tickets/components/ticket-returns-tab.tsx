@@ -16,6 +16,7 @@ const OUTCOME_LABELS: Record<string, string> = {
   cancelled: "Cancelled",
   rejected_not_billable: "Rejected (Not Billable)",
   rejected_billable: "Rejected (Billable)",
+  rejected_disputed: "Rejected (Disputed)",
 };
 
 interface TicketReturnsTabProps {

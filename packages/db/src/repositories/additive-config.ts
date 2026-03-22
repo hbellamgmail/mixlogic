@@ -5,6 +5,7 @@ import type { Additive, AdditiveCreateInput, AdditiveUpdateInput } from "@dcop/t
 import { requireDatabase, type DatabaseClients } from "../client";
 import { additives } from "../schema";
 import type { ListOptions } from "./mappers";
+import { syncAdditiveBasePrice } from "./price-sync";
 
 function mapAdditive(row: typeof additives.$inferSelect): Additive {
   return {
@@ -83,6 +84,12 @@ export function createAdditiveConfigRepository(clients: DatabaseClients): Additi
           sortOrder: data.sortOrder ?? 0,
         })
         .returning();
+      // Dual-write: sync base-scope price to unified prices table
+      try {
+        await syncAdditiveBasePrice(db, tenantId, id, data.pricePerUnit);
+      } catch (err) {
+        console.warn("Price sync failed for additive create:", err);
+      }
       return mapAdditive(row);
     },
 
@@ -106,7 +113,16 @@ export function createAdditiveConfigRepository(clients: DatabaseClients): Additi
         .set(setData)
         .where(and(eq(additives.id, additiveId), eq(additives.tenantId, tenantId), isNull(additives.deletedAt)))
         .returning();
-      return row ? mapAdditive(row) : null;
+      if (!row) return null;
+      // Dual-write: sync base-scope price to unified prices table
+      if (data.pricePerUnit !== undefined) {
+        try {
+          await syncAdditiveBasePrice(db, tenantId, additiveId, data.pricePerUnit);
+        } catch (err) {
+          console.warn("Price sync failed for additive update:", err);
+        }
+      }
+      return mapAdditive(row);
     },
 
     async softDelete(additiveId, tenantId) {

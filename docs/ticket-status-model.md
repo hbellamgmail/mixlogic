@@ -9,9 +9,9 @@ A ticket has three independent status layers:
 
 | Layer | Column | Purpose | Who sets it |
 |-------|--------|---------|-------------|
-| **Operational status** | `status` | Physical truck lifecycle (9 values) | System (auto on transition) |
-| **Outcome** | `outcome` | What went wrong, if anything (3 values + null) | Dispatcher (cancel/reject) |
-| **Billing status** | `billingStatus` | Financial state (7 values, auto-derived) | System (auto) → Billing clerk (corrections) |
+| **Operational status** | `status` | Physical truck lifecycle (11 values) | System (auto on transition) |
+| **Outcome** | `outcome` | What went wrong, if anything (4 values + null) | Dispatcher (cancel/reject) |
+| **Billing status** | `billingStatus` | Financial state (8 values, auto-derived) | System (auto) → Billing clerk (corrections) |
 
 Plus independent flags: `heldAt` (pause), `voidedAt` (billing clerk retroactive action).
 
@@ -34,21 +34,26 @@ Pure truck lifecycle progression. Each status answers: "Where is this truck righ
 | `in_transit` | Truck en route to job site | `departPlantTime` |
 | `at_site` | Truck arrived at job site | `arriveAtSiteTime` |
 | `pouring` | Concrete being discharged | `startPourTime` |
-| `returning` | Truck heading back to plant | `endPourTime`, `departSiteTime` |
-| `completed` | Cycle finished — truck returned to plant | `returnPlantTime` |
+| `washing` | Driver washing chute/drum at job site (~15 min) | `endPourTime` |
+| `returning` | Truck heading back to plant | `departSiteTime` (+ `endPourTime` if washing skipped) |
+| `at_plant` | Truck returned to plant geofence | `returnPlantTime` |
+| `completed` | Cycle finished — truck available | (+ `returnPlantTime` if at_plant skipped) |
 
 **Note:** There is no `cancelled` status. Cancellation is an outcome (see below).
 
 ### Allowed transitions
 
 ```
-scheduled → assigned → batching → loaded → in_transit → at_site → pouring → returning → completed
-                ↓                              ↓           ↓                    ↑
-             scheduled                      returning   returning          (natural end)
+scheduled → assigned → batching → loaded → in_transit → at_site → pouring → washing → returning → at_plant → completed
+                ↓                              ↓           ↓          ↑          ↑          ↑
+             scheduled                      returning   returning  returning  completed  completed
 ```
 
 `assigned` can go back to `scheduled` (unassign).
 `in_transit`, `at_site` can skip to `returning` (load refused en route or at site).
+`washing` and `at_plant` are **skippable** — adapters that can't detect them transition past.
+`pouring` can go directly to `returning` or `completed` (skipping `washing`).
+`returning` can go directly to `completed` (skipping `at_plant`).
 
 ---
 
@@ -62,6 +67,7 @@ Single column capturing what went wrong. Null means normal / in progress.
 | `cancelled` | Ticket cancelled, no charge | → `not_billable` |
 | `rejected_not_billable` | Load refused, producer's fault | → `not_billable` |
 | `rejected_billable` | Load refused, customer's fault | → `ready_to_bill` |
+| `rejected_disputed` | Load refused, fault undetermined | → `review_required` |
 
 ### Outcome columns
 
@@ -100,6 +106,7 @@ Auto-derived from outcome and void state. Billing clerk can make corrections.
 | `credit_issued` | Credit memo issued |
 | `not_billable` | Will not be billed |
 | `write_off` | Bad debt / written off |
+| `review_required` | Disputed — billing clerk must decide |
 
 ### Auto-derivation rules
 
@@ -109,13 +116,16 @@ function deriveBillingStatus(outcome, voidedAt) {
   if (outcome === "cancelled") return "not_billable";
   if (outcome === "rejected_not_billable") return "not_billable";
   if (outcome === "rejected_billable") return "ready_to_bill";
+  if (outcome === "rejected_disputed") return "review_required";
   return "ready_to_bill"; // normal completion
 }
 ```
 
 These fire automatically when:
 - A ticket is cancelled → `not_billable`
-- A ticket is rejected → depends on `billable` flag
+- A ticket is rejected (not billable) → `not_billable`
+- A ticket is rejected (billable) → `ready_to_bill`
+- A ticket is rejected (disputed) → `review_required`
 - A ticket completes normally → `ready_to_bill`
 - A ticket is voided → `not_billable`
 
@@ -129,6 +139,7 @@ These fire automatically when:
 | **Cancel** | `outcome = "cancelled"`, releases truck, status unchanged |
 | **Reject (not billable)** | `outcome = "rejected_not_billable"` |
 | **Reject (billable)** | `outcome = "rejected_billable"` |
+| **Reject (disputed)** | `outcome = "rejected_disputed"` |
 | **Hold** | `heldAt` timestamp (blocks transitions) |
 | **Resume** | Clears `heldAt` |
 
@@ -165,6 +176,9 @@ These fire automatically when:
 | Short load (7 of 10 yd) | `completed` | `null` | `ready_to_bill` | `isShortLoad = true` |
 | Customer rejected at site (our fault) | `returning` | `rejected_not_billable` | `not_billable` | — |
 | Customer rejected at site (their fault) | `returning` | `rejected_billable` | `ready_to_bill` | — |
+| Rejected, fault unclear (borderline slump) | `returning` | `rejected_disputed` | `review_required` | — |
+| Truck washing at site after pour | `washing` | `null` | `unbilled` | — |
+| Truck returned to plant, not yet closed | `at_plant` | `null` | `unbilled` | — |
 | Cancelled before dispatch | `scheduled` | `cancelled` | `not_billable` | — |
 | Cancelled while loaded | `loaded` | `cancelled` | `not_billable` | — |
 | Waiting for dispatch | `scheduled` | `null` | `unbilled` | — |
@@ -215,3 +229,11 @@ Cancelled-outcome and voided tickets are excluded from delivered totals.
 - Backfilled rejected tickets: set `outcome` from `rejectFault`
 - Auto-derived billing status from new model
 - Old cancel/reject columns kept as `@deprecated` for audit trail
+
+### Migration 0022: Washing, At Plant, Disputed
+- Added `washing` and `at_plant` operational statuses (skippable — no backfill needed)
+- Added `rejected_disputed` outcome for undetermined fault
+- Added `review_required` billing status (auto-derived from `rejected_disputed`)
+- No DDL changes — all columns are TEXT, new values enforced by Zod schemas
+- Reject API changed from `billable: boolean` to `billing: enum("billable", "not_billable", "disputed")`
+- `getTransitionTimestamps` now takes `fromStatus` parameter for skippable-state awareness
