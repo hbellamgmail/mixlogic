@@ -1,11 +1,13 @@
 import type {
-  Customer, Job, Mix, Order, Plant, Ticket, TicketDetailViewModel,
-  TicketOutcome, TicketTimelineEventViewModel, TicketUpdateInput, UiTone, Worker,
+  CancelReason, Customer, Job, Mix, Order, Plant, RejectReason, ReturnReason, Ticket,
+  TicketDetailViewModel, TicketResponsibility, TicketTimelineEventViewModel,
+  TicketStatus, TicketUpdateInput, UiTone, Worker,
 } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatTime, formatTimestamp } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
+import { getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 
 /* ------------------------------------------------------------------ */
 /*  Label maps                                                         */
@@ -72,6 +74,9 @@ function mapTicketDetail(
     );
   }
 
+  const outcomeType = getEffectiveOutcomeType(ticket);
+  const responsibility = getEffectiveResponsibility(ticket);
+
   return {
     // List fields
     id: ticket.id,
@@ -79,12 +84,14 @@ function mapTicketDetail(
     externalId: ticket.externalId,
     status: ticket.status,
     statusTone: ticketStatusToneMap[ticket.status] ?? "neutral",
-    statusPhase: ticket.outcome === "cancelled" ? "terminal" : (statusPhaseMap[ticket.status] ?? "terminal"),
+    statusPhase: outcomeType === "cancelled" ? "terminal" : (statusPhaseMap[ticket.status] ?? "terminal"),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
     heldAt: ticket.heldAt,
     voidedAt: ticket.voidedAt,
     outcome: ticket.outcome,
+    outcomeType,
+    responsibility,
 
     orderId: ticket.orderId,
     orderNumber: order?.orderNumber ?? "\u2014",
@@ -260,6 +267,7 @@ export function useTicketDetail(ticketId: string) {
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
       utils.ticket.listToday.invalidate();
+      utils.order.list.invalidate();
     },
   });
   const addExtraMut = trpc.ticket.addExtra.useMutation({
@@ -293,13 +301,14 @@ export function useTicketDetail(ticketId: string) {
       utils.ticket.listToday.invalidate();
     },
   });
-  const rejectMut = trpc.ticket.reject.useMutation({
+  const markReturnedMut = trpc.ticket.markReturned.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
       utils.ticket.listToday.invalidate();
+      utils.order.list.invalidate();
     },
   });
-  const updateOutcomeMut = trpc.ticket.updateOutcome.useMutation({
+  const markRejectedMut = trpc.ticket.markRejected.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
       utils.ticket.listToday.invalidate();
@@ -355,7 +364,7 @@ export function useTicketDetail(ticketId: string) {
       workersQuery.isLoading || mixesQuery.isLoading,
     error: ticketQuery.error,
     updateTicket: (input: TicketUpdateInput) => updateMut.mutateAsync({ ticketId, ...input }),
-    cancelTicket: (reason: string, notes?: string) =>
+    cancelTicket: (reason: CancelReason, notes?: string) =>
       cancelMut.mutateAsync({ ticketId, reason, notes }),
     voidTicket: (reason: string) => voidMut.mutateAsync({ ticketId, reason }),
     addExtra: (extraId: string, quantity: number, unitPrice: number, waived?: boolean) =>
@@ -364,16 +373,22 @@ export function useTicketDetail(ticketId: string) {
     addAdditive: (additiveId: string, dosage: number, dosageUom: string) =>
       addAdditiveMut.mutateAsync({ ticketId, additiveId, dosage, dosageUom }),
     removeAdditive: (ticketAdditiveId: string) => removeAdditiveMut.mutateAsync({ ticketAdditiveId }),
-    transitionTicket: (toStatus: string) => transitionMut.mutateAsync({ ticketId, toStatus }),
+    transitionTicket: (toStatus: TicketStatus) => transitionMut.mutateAsync({ ticketId, toStatus }),
     holdTicket: (reason?: string) => holdMut.mutateAsync({ ticketId, reason }),
     resumeTicket: () => resumeMut.mutateAsync({ ticketId }),
-    rejectTicket: (reason: string, billing: "billable" | "not_billable" | "disputed", notes?: string) =>
-      rejectMut.mutateAsync({ ticketId, reason, billing, notes }),
-    updateOutcome: (outcome: TicketOutcome | null, billing?: "billable" | "not_billable" | "disputed", reason?: string, notes?: string) =>
-      updateOutcomeMut.mutateAsync({ ticketId, outcome, billing, reason, notes }),
+    markReturnedTicket: (
+      reason: ReturnReason,
+      responsibility: Exclude<TicketResponsibility, "none">,
+      notes?: string,
+    ) => markReturnedMut.mutateAsync({ ticketId, reason, responsibility, notes }),
+    markRejectedTicket: (
+      reason: RejectReason,
+      responsibility: Exclude<TicketResponsibility, "none">,
+      notes?: string,
+    ) => markRejectedMut.mutateAsync({ ticketId, reason, responsibility, notes }),
     assignTruckDriver: (truckId?: string, driverId?: string) =>
       updateMut.mutateAsync({ ticketId, ...(truckId !== undefined && { truckId }), ...(driverId !== undefined && { driverId }) }),
     isTransitioning: transitionMut.isPending || holdMut.isPending || resumeMut.isPending ||
-      rejectMut.isPending || cancelMut.isPending || updateOutcomeMut.isPending,
+      markReturnedMut.isPending || markRejectedMut.isPending || cancelMut.isPending || voidMut.isPending,
   };
 }

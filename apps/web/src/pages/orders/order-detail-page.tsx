@@ -112,7 +112,9 @@ export function OrderDetailPage() {
         id: t.id,
         ticketNumber: t.ticketNumber,
         loadNumber: t.loadNumber,
-        status: t.status as any,
+        status: t.status,
+        outcomeType: t.outcomeType,
+        outcome: t.outcome,
       })),
     );
   }, [order, tickets]);

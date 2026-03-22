@@ -26,6 +26,7 @@ import {
   ticketStatusBadgeVariant as statusBadgeVariant,
   billingStatusBadgeVariant as billingBadgeVariant,
 } from "@/lib/status-maps";
+import { getTicketOutcomeSummary } from "@/lib/ticket-utils";
 
 interface TicketSearchViewProps {
   tickets: TicketListViewModel[];
@@ -122,38 +123,45 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.slice(0, 100).map((t) => (
-                <TableRow key={t.id}>
-                  <TableCell>
-                    <Link to={`/tickets/${t.id}`} className="font-medium text-primary hover:underline">
-                      {t.ticketNumber}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <Link to={`/orders/${t.orderId}`} className="text-muted-foreground hover:underline">
-                      {t.orderNumber}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{t.customerName}</TableCell>
-                  <TableCell>{t.truckNumber ?? "\u2014"}</TableCell>
-                  <TableCell>{t.driverName ?? "—"}</TableCell>
-                  <TableCell>{t.plantName}</TableCell>
-                  <TableCell className="text-right">{t.quantityYd} {t.quantityUnit}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1">
-                      <Badge variant={statusBadgeVariant[t.status] ?? "secondary"}>{capitalize(t.status)}</Badge>
-                      {t.outcome === "cancelled" && <Badge variant="destructive" className="text-[10px] px-1">Cancel</Badge>}
-                      {t.heldAt && <Badge variant="outline" className="border-warning text-warning text-[10px] px-1">Held</Badge>}
-                      {t.outcome?.startsWith("rejected") && <Badge variant="destructive" className="text-[10px] px-1">Rej</Badge>}
-                      {t.voidedAt && <Badge variant="secondary" className="text-[10px] px-1">Void</Badge>}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={billingBadgeVariant[t.billingStatus] ?? "secondary"}>{capitalize(t.billingStatus)}</Badge>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{t.scheduledTimeLabel}</TableCell>
-                </TableRow>
-              ))}
+              {filtered.slice(0, 100).map((t) => {
+                const outcomeSummary = getTicketOutcomeSummary(t);
+
+                return (
+                  <TableRow key={t.id}>
+                    <TableCell>
+                      <Link to={`/tickets/${t.id}`} className="font-medium text-primary hover:underline">
+                        {t.ticketNumber}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Link to={`/orders/${t.orderId}`} className="text-muted-foreground hover:underline">
+                        {t.orderNumber}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{t.customerName}</TableCell>
+                    <TableCell>{t.truckNumber ?? "\u2014"}</TableCell>
+                    <TableCell>{t.driverName ?? "—"}</TableCell>
+                    <TableCell>{t.plantName}</TableCell>
+                    <TableCell className="text-right">{t.quantityYd} {t.quantityUnit}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <Badge variant={statusBadgeVariant[t.status] ?? "secondary"}>{capitalize(t.status)}</Badge>
+                        {outcomeSummary.shortLabel && outcomeSummary.badgeVariant && (
+                          <Badge variant={outcomeSummary.badgeVariant} className="px-1 text-xs">
+                            {outcomeSummary.shortLabel}
+                          </Badge>
+                        )}
+                        {t.heldAt && <Badge variant="outline" className="border-warning px-1 text-xs text-warning">Held</Badge>}
+                        {t.voidedAt && <Badge variant="secondary" className="px-1 text-xs">Void</Badge>}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={billingBadgeVariant[t.billingStatus] ?? "secondary"}>{capitalize(t.billingStatus)}</Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{t.scheduledTimeLabel}</TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
           {filtered.length > 100 && (

@@ -7,6 +7,7 @@ import {
   ticketStatusSchema,
   ticketOutcomeSchema,
   billingStatusSchema,
+  returnReasonSchema,
   rejectReasonSchema,
   cancelReasonSchema,
   checkDispatchDate,
@@ -24,12 +25,162 @@ import {
   getCancelTruckRelease,
   determineInitialStatus,
   deriveBillingStatus,
+  getEffectiveOutcomeType,
+  getLegacyOutcome,
   isBillingLocked,
   isTicketTerminal,
   TICKET_TRANSITIONS,
+  hasCancelledOutcome,
 } from "../lib/ticket-state-machine";
 import { resolveDriverForTruck } from "../lib/resolve-driver";
 import { syncOrderStatus } from "../lib/sync-order-status";
+
+const REJECTION_RESPONSIBILITY_BY_BILLING = {
+  billable: "customer",
+  not_billable: "producer",
+  disputed: "disputed",
+} as const;
+
+const exceptionResponsibilitySchema = z.enum(["producer", "customer", "disputed"]);
+
+const RETURNABLE_TICKET_STATUSES = [
+  "batching",
+  "loaded",
+  "in_transit",
+  "at_site",
+  "pouring",
+  "washing",
+  "returning",
+  "at_plant",
+  "completed",
+] as const;
+
+const REJECTABLE_TICKET_STATUSES = [
+  "at_site",
+  "pouring",
+  "washing",
+  "returning",
+  "at_plant",
+  "completed",
+] as const;
+
+const LEGACY_REJECTABLE_TICKET_STATUSES = [
+  "in_transit",
+  ...REJECTABLE_TICKET_STATUSES,
+] as const;
+
+const PROTECTED_TICKET_UPDATE_FIELDS = [
+  "status",
+  "billingStatus",
+  "heldAt",
+  "outcomeType",
+  "responsibility",
+  "outcome",
+  "outcomeAt",
+  "outcomeReason",
+  "outcomeNotes",
+  "outcomeBy",
+  "voidedAt",
+  "voidedBy",
+  "voidReason",
+  "cancelledAt",
+  "cancelledBy",
+  "cancelReason",
+  "cancelChargeType",
+  "rejectedAt",
+  "rejectReason",
+  "rejectNotes",
+  "rejectFault",
+  "assignedTime",
+  "batchStartTime",
+  "batchEndTime",
+  "waterAddedTime",
+  "departPlantTime",
+  "arriveAtSiteTime",
+  "startPourTime",
+  "endPourTime",
+  "departSiteTime",
+  "returnPlantTime",
+] as const;
+
+function getProtectedTicketUpdateFields(data: Record<string, unknown>): string[] {
+  return PROTECTED_TICKET_UPDATE_FIELDS.filter((field) => data[field] !== undefined);
+}
+
+function assertCanSetInitialOutcome(
+  ticket: Ticket,
+  actionLabel: string,
+  eligibleStatuses: readonly string[],
+): void {
+  if (!eligibleStatuses.includes(ticket.status)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Cannot ${actionLabel} a ticket in "${ticket.status}" status. Eligible: ${eligibleStatuses.join(", ")}.`,
+    });
+  }
+
+  const currentOutcomeType = getEffectiveOutcomeType(ticket);
+  if (currentOutcomeType) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Ticket already has outcome "${currentOutcomeType}".`,
+    });
+  }
+
+  if (ticket.voidedAt) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Cannot ${actionLabel} a voided ticket.`,
+    });
+  }
+}
+
+function buildExceptionOutcomeUpdate(args: {
+  outcomeType: "returned" | "rejected";
+  responsibility: z.infer<typeof exceptionResponsibilitySchema>;
+  reason: string;
+  notes?: string;
+  actorId?: string | null;
+  returnReason?: Ticket["returnReason"];
+  rejectReason?: Ticket["rejectReason"];
+}) {
+  const now = new Date();
+  const outcome = getLegacyOutcome(args.outcomeType, args.responsibility);
+  const billingStatus = deriveBillingStatus({
+    outcomeType: args.outcomeType,
+    responsibility: args.responsibility,
+    voidedAt: null,
+  });
+
+  return {
+    now,
+    updateData: {
+      outcomeType: args.outcomeType,
+      responsibility: args.responsibility,
+      outcome,
+      outcomeAt: now,
+      outcomeBy: args.actorId ?? null,
+      outcomeReason: args.reason,
+      outcomeNotes: args.notes ?? null,
+      billingStatus,
+      ...(args.outcomeType === "returned"
+        ? {
+            returnReason: args.returnReason ?? null,
+            returnNotes: args.notes ?? null,
+            rejectedAt: null,
+            rejectReason: null,
+            rejectNotes: null,
+            rejectFault: null,
+          }
+        : {
+            rejectedAt: now,
+            rejectReason: args.rejectReason ?? null,
+            rejectNotes: args.notes ?? null,
+            rejectFault: args.responsibility,
+          }),
+    },
+  };
+}
 
 /**
  * Recalculate order.quantityDelivered from completed tickets, excluding a
@@ -43,10 +194,10 @@ async function recalcDelivered(
   repos: { order: { update: Function }; ticket: { listByOrder: Function } },
 ) {
   const orderTickets = await repos.ticket.listByOrder(orderId, tenantId);
-  const total = orderTickets.reduce((sum: number, t: { id: string; status: string; outcome?: string | null; voidedAt?: Date | null; quantityDischarged: number | null; quantityYd: number }) => {
+  const total = orderTickets.reduce((sum: number, t: Pick<Ticket, "id" | "status" | "outcome" | "outcomeType" | "voidedAt" | "quantityDischarged" | "quantityYd">) => {
     if (t.id === excludeTicketId) return sum;
     // Only count completed tickets that aren't cancelled or voided
-    if (t.status === "completed" && t.outcome !== "cancelled" && !t.voidedAt) {
+    if (t.status === "completed" && !hasCancelledOutcome(t) && !t.voidedAt) {
       return sum + (t.quantityDischarged ?? t.quantityYd);
     }
     return sum;
@@ -269,7 +420,7 @@ export const ticketRouter = router({
       }
 
       // Block transitions on cancelled tickets
-      if (ticket!.outcome === "cancelled") {
+      if (hasCancelledOutcome(ticket!)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Ticket has been cancelled. Cannot transition.",
@@ -334,7 +485,7 @@ export const ticketRouter = router({
       }
 
       // Auto-derive billing on completion
-      if (input.toStatus === "completed" && !ticket!.outcome && !ticket!.voidedAt) {
+      if (input.toStatus === "completed" && !getEffectiveOutcomeType(ticket!) && !ticket!.voidedAt) {
         updateData.billingStatus = "ready_to_bill";
       }
 
@@ -356,7 +507,7 @@ export const ticketRouter = router({
         const orderTickets = await ctx.repositories.ticket.listByOrder(ticket!.orderId, ctx.tenantId);
         const totalDelivered = orderTickets.reduce((sum, t) => {
           if (t.id === ticket!.id) return sum + deliveredQty;
-          if (t.status === "completed" && t.outcome !== "cancelled" && !t.voidedAt) {
+          if (t.status === "completed" && !hasCancelledOutcome(t) && !t.voidedAt) {
             return sum + (t.quantityDischarged ?? t.quantityYd);
           }
           return sum;
@@ -566,6 +717,13 @@ export const ticketRouter = router({
     .input(z.object({ ticketId: z.string() }).merge(ticketUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { ticketId, ...data } = input;
+      const protectedFields = getProtectedTicketUpdateFields(data as Record<string, unknown>);
+      if (protectedFields.length > 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `ticket.update cannot modify lifecycle fields (${protectedFields.join(", ")}). Use transition, cancel, markReturned, markRejected, hold/resume, void, or updateBillingStatus instead.`,
+        });
+      }
       // Validate FKs if being updated
       if (data.truckId) {
         const truck = await ctx.repositories.truck.getById(data.truckId, ctx.tenantId);
@@ -618,11 +776,12 @@ export const ticketRouter = router({
           message: `Cannot cancel a ticket in "${ticket!.status}" status. Cancel is only allowed for scheduled or assigned tickets.`,
         });
       }
+      const currentOutcomeType = getEffectiveOutcomeType(ticket!);
       // Cannot cancel a ticket that already has an outcome
-      if (ticket!.outcome) {
+      if (currentOutcomeType) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: `Ticket already has outcome "${ticket!.outcome}".`,
+          message: `Ticket already has outcome "${currentOutcomeType}".`,
         });
       }
       // Cannot cancel a voided ticket
@@ -631,15 +790,18 @@ export const ticketRouter = router({
       }
 
       const now = new Date();
+      const outcomeType = "cancelled" as const;
+      const responsibility = "none" as const;
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         // Outcome — do NOT change operational status
-        outcome: "cancelled",
+        outcomeType,
+        responsibility,
+        outcome: getLegacyOutcome(outcomeType, responsibility),
         outcomeAt: now,
         outcomeBy: ctx.user?.id ?? null,
         outcomeReason: input.reason,
         outcomeNotes: input.notes ?? null,
-        // Auto-derive billing: cancel is always not billable
-        billingStatus: "not_billable",
+        billingStatus: deriveBillingStatus({ outcomeType, responsibility, voidedAt: null }),
         // Backfill deprecated fields for audit trail
         cancelledAt: now,
         cancelledBy: ctx.user?.id ?? null,
@@ -671,7 +833,7 @@ export const ticketRouter = router({
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
       // Void is a flag — only allowed on terminal tickets that aren't already voided
-      if (!isTicketTerminal(ticket!.status, ticket!.outcome)) {
+      if (!isTicketTerminal(ticket!)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Only terminal tickets (completed or cancelled) can be voided.",
@@ -744,54 +906,77 @@ export const ticketRouter = router({
     .mutation(async ({ ctx, input }) => {
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
+      const responsibility = REJECTION_RESPONSIBILITY_BY_BILLING[input.billing];
+      assertCanSetInitialOutcome(ticket!, "reject", LEGACY_REJECTABLE_TICKET_STATUSES);
 
-      // Reject allowed during physical delivery stages and after completion
-      const eligible = ["in_transit", "at_site", "pouring", "washing", "returning", "completed"];
-      if (!eligible.includes(ticket!.status)) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `Cannot reject a ticket in "${ticket!.status}" status. Eligible: ${eligible.join(", ")}.`,
-        });
-      }
-      // Cannot reject if already has an outcome
-      if (ticket!.outcome) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `Ticket already has outcome "${ticket!.outcome}".`,
-        });
-      }
-      // Cannot reject a voided ticket
-      if (ticket!.voidedAt) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot reject a voided ticket." });
-      }
-
-      const now = new Date();
-      const outcomeMap = {
-        billable: "rejected_billable",
-        not_billable: "rejected_not_billable",
-        disputed: "rejected_disputed",
-      } as const;
-      const outcome = outcomeMap[input.billing];
-      const billingStatus = deriveBillingStatus(outcome, null);
-
-      const faultMap = { billable: "customer", not_billable: "producer", disputed: "disputed" } as const;
-
-      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
-        // Outcome — do NOT change operational status
-        outcome,
-        outcomeAt: now,
-        outcomeBy: ctx.user?.id ?? null,
-        outcomeReason: input.reason,
-        outcomeNotes: input.notes ?? null,
-        // Auto-derive billing
-        billingStatus,
-        // Backfill deprecated fields for audit trail
-        rejectedAt: now,
+      const { updateData } = buildExceptionOutcomeUpdate({
+        outcomeType: "rejected",
+        responsibility,
+        reason: input.reason,
+        notes: input.notes,
+        actorId: ctx.user?.id ?? null,
         rejectReason: input.reason,
-        rejectNotes: input.notes ?? null,
-        rejectFault: faultMap[input.billing],
       });
-      ctx.publish(["tickets"]);
+
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+      await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
+      ctx.publish(["tickets", "orders"]);
+      return updated;
+    }),
+
+  markReturned: dispatcherProcedure
+    .input(z.object({
+      ticketId: z.string(),
+      reason: returnReasonSchema,
+      responsibility: exceptionResponsibilitySchema,
+      notes: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+
+      assertCanSetInitialOutcome(ticket!, "mark returned", RETURNABLE_TICKET_STATUSES);
+
+      const { updateData } = buildExceptionOutcomeUpdate({
+        outcomeType: "returned",
+        responsibility: input.responsibility,
+        reason: input.reason,
+        notes: input.notes,
+        actorId: ctx.user?.id ?? null,
+        returnReason: input.reason,
+      });
+
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+      await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
+      ctx.publish(["tickets", "orders"]);
+      return updated;
+    }),
+
+  markRejected: dispatcherProcedure
+    .input(z.object({
+      ticketId: z.string(),
+      reason: rejectReasonSchema,
+      responsibility: exceptionResponsibilitySchema,
+      notes: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+
+      assertCanSetInitialOutcome(ticket!, "mark rejected", REJECTABLE_TICKET_STATUSES);
+
+      const { updateData } = buildExceptionOutcomeUpdate({
+        outcomeType: "rejected",
+        responsibility: input.responsibility,
+        reason: input.reason,
+        notes: input.notes,
+        actorId: ctx.user?.id ?? null,
+        rejectReason: input.reason,
+      });
+
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+      await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
+      ctx.publish(["tickets", "orders"]);
       return updated;
     }),
 
@@ -808,12 +993,20 @@ export const ticketRouter = router({
     .mutation(async ({ ctx, input }) => {
       const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
       if (!ticket) throwNotFound("Ticket", input.ticketId);
+      const currentOutcomeType = getEffectiveOutcomeType(ticket!);
 
       // Must already have an outcome — use cancel/reject endpoints to set initial
-      if (!ticket!.outcome) {
+      if (!currentOutcomeType) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Ticket has no outcome. Use cancel or reject to set the initial outcome.",
+        });
+      }
+
+      if (currentOutcomeType === "returned") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Legacy updateOutcome does not support returned tickets. Use markReturned or markRejected flows instead.",
         });
       }
 
@@ -831,7 +1024,7 @@ export const ticketRouter = router({
       }
 
       // Cannot un-cancel (truck was released, may be reassigned)
-      if (ticket!.outcome === "cancelled" && input.outcome !== "cancelled") {
+      if (currentOutcomeType === "cancelled" && input.outcome !== "cancelled") {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Cannot un-cancel a ticket. The truck was released and may have been reassigned.",
@@ -839,10 +1032,17 @@ export const ticketRouter = router({
       }
 
       // Clearing outcome (null) only allowed for rejections, not cancellations
-      if (input.outcome === null && ticket!.outcome === "cancelled") {
+      if (input.outcome === null && currentOutcomeType === "cancelled") {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Cannot clear a cancellation. The truck was released and may have been reassigned.",
+        });
+      }
+
+      if (currentOutcomeType === "rejected" && input.outcome === "cancelled") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot convert a rejected ticket into a cancellation through updateOutcome.",
         });
       }
 
@@ -856,53 +1056,67 @@ export const ticketRouter = router({
 
       const now = new Date();
 
-      // Determine new outcome and billing status
-      let newOutcome = input.outcome;
+      // Determine new V1 outcome fields, legacy compatibility outcome, and billing status
+      let newOutcomeType: Ticket["outcomeType"] = null;
+      let newResponsibility: Ticket["responsibility"] = "none";
+      let newOutcome: Ticket["outcome"] = null;
       let newBillingStatus: BillingStatus;
 
-      if (newOutcome === null) {
+      if (input.outcome === null) {
         // Clearing rejection — ticket returns to normal lifecycle
         newBillingStatus = ticket!.status === "completed" ? "ready_to_bill" : "unbilled";
-      } else if (newOutcome === "cancelled") {
-        // Editing cancel reason/notes only — billing stays not_billable
-        newBillingStatus = "not_billable";
+      } else if (input.outcome === "cancelled") {
+        newOutcomeType = "cancelled";
+        newResponsibility = "none";
+        newOutcome = getLegacyOutcome(newOutcomeType, newResponsibility);
+        newBillingStatus = deriveBillingStatus({
+          outcomeType: newOutcomeType,
+          responsibility: newResponsibility,
+          voidedAt: ticket!.voidedAt,
+        });
       } else {
-        // Rejection — derive from billing input
-        const outcomeMap = {
-          billable: "rejected_billable",
-          not_billable: "rejected_not_billable",
-          disputed: "rejected_disputed",
-        } as const;
-        newOutcome = outcomeMap[input.billing!];
-        newBillingStatus = deriveBillingStatus(newOutcome, ticket!.voidedAt);
+        newOutcomeType = "rejected";
+        newResponsibility = REJECTION_RESPONSIBILITY_BY_BILLING[input.billing!];
+        newOutcome = getLegacyOutcome(newOutcomeType, newResponsibility);
+        newBillingStatus = deriveBillingStatus({
+          outcomeType: newOutcomeType,
+          responsibility: newResponsibility,
+          voidedAt: ticket!.voidedAt,
+        });
       }
 
-      const faultMap = { billable: "customer", not_billable: "producer", disputed: "disputed" } as const;
-
       // Only update outcomeAt/outcomeBy when the outcome type changes, not on reason/notes-only edits
-      const outcomeTypeChanged = newOutcome !== ticket!.outcome;
+      const outcomeTypeChanged = newOutcomeType !== currentOutcomeType;
 
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+        outcomeType: newOutcomeType,
+        responsibility: newResponsibility,
         outcome: newOutcome,
         ...(outcomeTypeChanged
-          ? { outcomeAt: newOutcome !== null ? now : null, outcomeBy: newOutcome !== null ? (ctx.user?.id ?? null) : null }
+          ? { outcomeAt: newOutcomeType !== null ? now : null, outcomeBy: newOutcomeType !== null ? (ctx.user?.id ?? null) : null }
           : {}),
         outcomeReason: input.reason ?? ticket!.outcomeReason,
         outcomeNotes: input.notes ?? ticket!.outcomeNotes,
         billingStatus: newBillingStatus,
         // Backfill deprecated fields
-        ...(newOutcome === null ? {
+        ...(newOutcomeType === null ? {
           rejectedAt: null,
           rejectReason: null,
           rejectNotes: null,
           rejectFault: null,
-        } : newOutcome === "cancelled" ? {
+        } : newOutcomeType === "cancelled" ? {
+          cancelledAt: ticket!.cancelledAt ?? now,
+          cancelledBy: ticket!.cancelledBy ?? (ctx.user?.id ?? null),
           cancelReason: (input.reason ?? null) as Ticket["cancelReason"],
+          rejectedAt: null,
+          rejectReason: null,
+          rejectNotes: null,
+          rejectFault: null,
         } : {
-          rejectedAt: now,
+          rejectedAt: ticket!.rejectedAt ?? now,
           rejectReason: (input.reason ?? null) as Ticket["rejectReason"],
           rejectNotes: input.notes ?? null,
-          rejectFault: input.billing ? faultMap[input.billing] : null,
+          rejectFault: newResponsibility === "none" ? null : newResponsibility,
         }),
       });
 

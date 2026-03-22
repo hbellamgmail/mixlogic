@@ -142,6 +142,8 @@ function createBaseTicket(tenantId: string, now: Date): Ticket {
     hmaTemperatureF: null,
     acContentPct: null,
     heldAt: null,
+    outcomeType: null,
+    responsibility: "none",
     outcome: null,
     outcomeAt: null,
     outcomeReason: null,

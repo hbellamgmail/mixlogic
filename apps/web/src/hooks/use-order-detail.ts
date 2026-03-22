@@ -6,6 +6,7 @@ import type {
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatTime } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
+import { getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 
 /* ------------------------------------------------------------------ */
 /*  Label maps                                                         */
@@ -167,15 +168,23 @@ function mapTicketForOrder(
     );
   }
 
+  const outcomeType = getEffectiveOutcomeType(ticket);
+  const responsibility = getEffectiveResponsibility(ticket);
+
   return {
     id: ticket.id,
     ticketNumber: ticket.ticketNumber,
     externalId: ticket.externalId,
     status: ticket.status,
     statusTone: ticketStatusToneMap[ticket.status] ?? "neutral",
-    statusPhase: ticket.outcome === "cancelled" ? "terminal" : (statusPhaseMap[ticket.status] ?? "terminal"),
+    statusPhase: outcomeType === "cancelled" ? "terminal" : (statusPhaseMap[ticket.status] ?? "terminal"),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
+    heldAt: ticket.heldAt,
+    voidedAt: ticket.voidedAt,
+    outcome: ticket.outcome,
+    outcomeType,
+    responsibility,
     orderId: ticket.orderId,
     orderNumber: order?.orderNumber ?? "\u2014",
     customerId: ticket.customerId,

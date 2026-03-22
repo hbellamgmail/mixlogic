@@ -1,5 +1,5 @@
 import type {
-  Customer, Job, Mix, Order, Plant, Ticket, TicketUpdateInput,
+  CancelReason, Customer, Job, Mix, Order, Plant, Ticket, TicketStatus, TicketUpdateInput,
   TicketListViewModel, TicketStatusPhase, UiTone, Worker,
 } from "@dcop/types";
 import { useMemo } from "react";
@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatTime } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
+import { getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 
 const REF_STALE_TIME = 5 * 60 * 1000; // 5 min for reference data
 
@@ -102,18 +103,23 @@ function mapTicketToViewModel(
     );
   }
 
+  const outcomeType = getEffectiveOutcomeType(ticket);
+  const responsibility = getEffectiveResponsibility(ticket);
+
   return {
     id: ticket.id,
     ticketNumber: ticket.ticketNumber,
     externalId: ticket.externalId,
     status: ticket.status,
     statusTone: ticketStatusToneMap[ticket.status] ?? "neutral",
-    statusPhase: ticket.outcome === "cancelled" ? "terminal" : statusToPhase(ticket.status),
+    statusPhase: outcomeType === "cancelled" ? "terminal" : statusToPhase(ticket.status),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
     heldAt: ticket.heldAt,
     voidedAt: ticket.voidedAt,
     outcome: ticket.outcome,
+    outcomeType,
+    responsibility,
 
     orderId: ticket.orderId,
     orderNumber: order?.orderNumber ?? "—",
@@ -272,11 +278,11 @@ export function useTickets() {
       workersQuery.error || mixesQuery.error,
     updateTicket: (ticketId: string, input: TicketUpdateInput) =>
       updateMut.mutateAsync({ ticketId, ...input }),
-    cancelTicket: (ticketId: string, reason: string, notes?: string) =>
+    cancelTicket: (ticketId: string, reason: CancelReason, notes?: string) =>
       cancelMut.mutateAsync({ ticketId, reason, notes }),
     deleteTicket: (ticketId: string) =>
       deleteMut.mutateAsync({ ticketId }),
-    transitionTicket: (ticketId: string, toStatus: string) =>
+    transitionTicket: (ticketId: string, toStatus: TicketStatus) =>
       transitionMut.mutateAsync({ ticketId, toStatus }),
     holdTicket: (ticketId: string, reason?: string) =>
       holdMut.mutateAsync({ ticketId, reason }),

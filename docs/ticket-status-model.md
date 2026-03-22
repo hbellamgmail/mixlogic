@@ -1,23 +1,42 @@
 # Ticket Status Model
 
-> Design reference for the three-layer ticket status system in dcop.
-> This document captures the canonical definitions — code and schema must match.
+> Current-state / pre-refactor reference for the ticket lifecycle model.
+> This file describes the older model that current code mostly follows today.
+> For new design and implementation work, use [ticket-lifecycle-v1.md](/Users/davidwen/Documents/git/dcop/docs/ticket-lifecycle-v1.md).
 
 ## Overview
 
-A ticket has three independent status layers:
+A ticket has three independent state layers:
 
 | Layer | Column | Purpose | Who sets it |
 |-------|--------|---------|-------------|
 | **Operational status** | `status` | Physical truck lifecycle (11 values) | System (auto on transition) |
-| **Outcome** | `outcome` | What went wrong, if anything (4 values + null) | Dispatcher (cancel/reject) |
+| **Outcome** | `outcome` | What exception happened, if any (4 values + null) | Dispatcher (cancel/reject) |
 | **Billing status** | `billingStatus` | Financial state (8 values, auto-derived) | System (auto) → Billing clerk (corrections) |
 
-Plus independent flags: `heldAt` (pause), `voidedAt` (billing clerk retroactive action).
+Plus independent flags: `heldAt` (ticket-level dispatch pause), `voidedAt` (billing clerk retroactive action).
+
+### Documentation intent
+
+This doc separates three different concerns that were previously mixed together:
+- physical load progression
+- exception / failure outcome
+- financial disposition
+
+It also distinguishes between:
+- **order-level hold**: the primary business hold for the whole job or customer situation
+- **ticket-level hold**: an optional per-load dispatch pause, only for a single load before it is actively underway
 
 ### Key principle
 
-Operational status tracks **where the truck physically is**. "Cancelled" is not a location — it's an outcome. A ticket at `loaded` status that gets cancelled stays at `loaded` with `outcome = "cancelled"`.
+Operational status tracks **where the truck physically is**. "Cancelled" is not a location — it is an outcome. Ticket status should never be used to represent cancellation, rejection, hold, or void.
+
+### Current documented policy boundary
+
+- **Cancel** means a pre-dispatch dead load. Use it only while the ticket is still `scheduled` or `assigned`.
+- **Reject** means the load entered operational execution and then failed. Use it once batching/loading or later execution has begun.
+- **Order hold** is the primary business hold and should be used when the whole order should stop.
+- **Ticket hold** is a narrow dispatch-control flag used to pause one specific upcoming load without stopping the whole order.
 
 ---
 
@@ -59,7 +78,7 @@ scheduled → assigned → batching → loaded → in_transit → at_site → po
 
 ## 2. Outcome (`outcome`)
 
-Single column capturing what went wrong. Null means normal / in progress.
+Single column capturing what happened from an exception perspective. `null` means normal / in progress.
 
 | Value | Meaning | Auto-derived billing |
 |-------|---------|---------------------|
@@ -85,7 +104,7 @@ Single column capturing what went wrong. Null means normal / in progress.
 isTerminal = status === "completed" || outcome === "cancelled"
 ```
 
-A ticket is terminal (done) if it either completed normally or was cancelled. Rejected tickets are NOT terminal — the truck continues its `returning → completed` cycle.
+A ticket is terminal (done) if it either completed normally or was cancelled. Rejected tickets are **not** terminal in the lifecycle sense — the truck usually still finishes its `returning → completed` cycle.
 
 ### Mutual exclusivity
 
@@ -136,11 +155,11 @@ These fire automatically when:
 ### Dispatcher actions
 | Action | What it sets |
 |--------|-------------|
-| **Cancel** | `outcome = "cancelled"`, releases truck, status unchanged |
+| **Cancel** | `outcome = "cancelled"` on `scheduled` or `assigned` tickets, releases truck, status unchanged |
 | **Reject (not billable)** | `outcome = "rejected_not_billable"` |
 | **Reject (billable)** | `outcome = "rejected_billable"` |
 | **Reject (disputed)** | `outcome = "rejected_disputed"` |
-| **Hold** | `heldAt` timestamp (blocks transitions) |
+| **Ticket hold** | `heldAt` timestamp (blocks transitions for one ticket) |
 | **Resume** | Clears `heldAt` |
 
 ### Billing clerk actions (future role-gated)
@@ -151,13 +170,21 @@ These fire automatically when:
 
 ---
 
-## 5. Independent Flags
+## 5. Independent Flags and Scope
 
-### Hold (`heldAt`)
+### Ticket hold (`heldAt`)
 - Pause flag, not a status
-- Blocks ticket from advancing while retaining current operational status
+- Blocks **one ticket** from advancing while retaining current operational status
 - Clearing `heldAt` (null) resumes normal flow
 - Only allowed on `scheduled` or `assigned` tickets
+- Used for per-load dispatch control, not for whole-order business stops
+- Should not be used once the load is operationally underway
+
+### Order hold (related, but lives on the order)
+- Primary business hold for the whole order
+- Use for site-not-ready, customer stop, credit issue, weather stop, or other order-wide reasons
+- Blocks dispatch of remaining loads across the order
+- Order hold should override ticket-level hold if both exist
 
 ### Void (`voidedAt`)
 - Retroactive billing action by billing clerk
@@ -180,12 +207,14 @@ These fire automatically when:
 | Truck washing at site after pour | `washing` | `null` | `unbilled` | — |
 | Truck returned to plant, not yet closed | `at_plant` | `null` | `unbilled` | — |
 | Cancelled before dispatch | `scheduled` | `cancelled` | `not_billable` | — |
-| Cancelled while loaded | `loaded` | `cancelled` | `not_billable` | — |
+| Cancelled after assignment, before batching | `assigned` | `cancelled` | `not_billable` | — |
 | Waiting for dispatch | `scheduled` | `null` | `unbilled` | — |
-| Paused by dispatcher | `scheduled` | `null` | `unbilled` | `heldAt` set |
+| One future load intentionally deferred | `scheduled` | `null` | `unbilled` | `heldAt` set |
 | Billing error — erase | `completed` | `null` | `not_billable` | `voidedAt` set |
 | Duplicate — void cancelled | `scheduled` | `cancelled` | `not_billable` | `voidedAt` set |
 | Delivered but goodwill credit | `completed` | `null` | `credit_issued` | — |
+
+**Related note:** order-wide holds are modeled on the order, not via ticket `status`, ticket `outcome`, or ticket `billingStatus`.
 
 ---
 

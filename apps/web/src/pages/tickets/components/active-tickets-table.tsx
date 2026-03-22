@@ -1,4 +1,4 @@
-import type { TicketListViewModel, TicketStatusPhase } from "@dcop/types";
+import type { TicketListViewModel, TicketStatus, TicketStatusPhase } from "@dcop/types";
 import { TICKET_TRANSITIONS } from "@dcop/types";
 import { Link } from "react-router-dom";
 import {
@@ -32,6 +32,7 @@ import {
   ticketStatusBadgeVariant as statusBadgeVariant,
   billingStatusBadgeVariant as billingBadgeVariant,
 } from "@/lib/status-maps";
+import { getTicketOutcomeSummary, getTicketPermissions } from "@/lib/ticket-utils";
 
 const phaseOrder: TicketStatusPhase[] = [
   "at_plant",
@@ -68,7 +69,7 @@ interface ActiveTicketsTableProps {
   onCancel: (ticket: TicketListViewModel) => void;
   onHold?: (ticket: TicketListViewModel) => void;
   onResume?: (ticket: TicketListViewModel) => void;
-  onTransition?: (ticket: TicketListViewModel, toStatus: string) => void;
+  onTransition?: (ticket: TicketListViewModel, toStatus: TicketStatus) => void;
 }
 
 export function ActiveTicketsTable({
@@ -86,9 +87,6 @@ export function ActiveTicketsTable({
     existing.push(t);
     grouped.set(t.statusPhase, existing);
   }
-
-  const isTerminal = (status: string, outcome: string | null) =>
-    status === "completed" || outcome === "cancelled";
 
   return (
     <div className="space-y-6">
@@ -121,17 +119,15 @@ export function ActiveTicketsTable({
                 </TableHeader>
                 <TableBody>
                   {group.map((ticket) => {
-                    const held = !!ticket.heldAt;
-                    const cancelled = ticket.outcome === "cancelled";
-                    const rejected = !!ticket.outcome?.startsWith("rejected");
-                    const voided = !!ticket.voidedAt;
-                    const terminal = isTerminal(ticket.status, ticket.outcome);
-                    const canHold = !terminal && !held && !ticket.outcome &&
-                      (ticket.status === "scheduled" || ticket.status === "assigned");
-                    const canCancel = !terminal && !ticket.outcome;
+                    const permissions = getTicketPermissions(ticket);
+                    const outcomeSummary = getTicketOutcomeSummary(ticket);
+                    const held = permissions.isHeld;
+                    const voided = permissions.isVoided;
 
                     // Valid advance transitions (exclude back-to-scheduled)
-                    const transitions = (TICKET_TRANSITIONS[ticket.status] ?? [])
+                    const transitions = ((outcomeSummary.outcomeType === "cancelled"
+                      ? []
+                      : (TICKET_TRANSITIONS[ticket.status] ?? [])) as TicketStatus[])
                       .filter((t) => t !== "scheduled");
 
                     return (
@@ -165,10 +161,13 @@ export function ActiveTicketsTable({
                             <Badge variant={statusBadgeVariant[ticket.status] ?? "secondary"}>
                               {capitalize(ticket.status)}
                             </Badge>
-                            {cancelled && <Badge variant="destructive" className="text-[10px] px-1">Cancel</Badge>}
-                            {held && <Badge variant="outline" className="border-warning text-warning text-[10px] px-1">Held</Badge>}
-                            {rejected && <Badge variant="destructive" className="text-[10px] px-1">Rej</Badge>}
-                            {voided && <Badge variant="secondary" className="text-[10px] px-1">Void</Badge>}
+                            {outcomeSummary.shortLabel && outcomeSummary.badgeVariant && (
+                              <Badge variant={outcomeSummary.badgeVariant} className="px-1 text-xs">
+                                {outcomeSummary.shortLabel}
+                              </Badge>
+                            )}
+                            {held && <Badge variant="outline" className="border-warning px-1 text-xs text-warning">Held</Badge>}
+                            {voided && <Badge variant="secondary" className="px-1 text-xs">Void</Badge>}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -217,7 +216,7 @@ export function ActiveTicketsTable({
                               )}
 
                               {/* Hold / Resume */}
-                              {canHold && onHold && (
+                              {permissions.canHold && onHold && (
                                 <DropdownMenuItem onClick={() => onHold(ticket)}>
                                   <Pause className="mr-2 h-4 w-4" />
                                   Hold
@@ -232,7 +231,7 @@ export function ActiveTicketsTable({
 
                               <DropdownMenuSeparator />
 
-                              {canCancel && (
+                              {permissions.canCancel && (
                                 <DropdownMenuItem onClick={() => onCancel(ticket)} className="text-destructive">
                                   <XCircle className="mr-2 h-4 w-4" />
                                   Cancel

@@ -21,6 +21,7 @@ import type {
 } from "@dcop/types";
 
 import { formatAddress, formatTime, localDateStr } from "@/lib/format";
+import { getEffectiveOutcomeType } from "@/lib/ticket-utils";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useRealtimeInvalidation } from "./use-realtime-invalidation";
@@ -202,7 +203,9 @@ export function useDispatchJobs() {
   // ── Mappers ──────────────────────────────────────────────────────────
 
   function mapTicket(ticket: Ticket): DispatchTicketViewModel {
-    const stage = ticket.outcome === "cancelled" ? "complete" as TicketStage : (STATUS_TO_STAGE[ticket.status] ?? "queued");
+    const stage = getEffectiveOutcomeType(ticket) === "cancelled"
+      ? "complete" as TicketStage
+      : (STATUS_TO_STAGE[ticket.status] ?? "queued");
     const truck = ticket.truckId ? truckMap.get(ticket.truckId) : null;
     const hasTruck = !!ticket.truckId;
 

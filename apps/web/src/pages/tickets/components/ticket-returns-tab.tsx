@@ -2,6 +2,8 @@ import type { TicketDetailViewModel } from "@dcop/types";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { capitalize } from "@/lib/format";
+import { returnReasonLabel } from "@/lib/status-maps";
+import { getTicketOutcomeSummary } from "@/lib/ticket-utils";
 
 function Row({ label, value }: { label: string; value: string | number | null | undefined }) {
   return (
@@ -12,20 +14,14 @@ function Row({ label, value }: { label: string; value: string | number | null | 
   );
 }
 
-const OUTCOME_LABELS: Record<string, string> = {
-  cancelled: "Cancelled",
-  rejected_not_billable: "Rejected (Not Billable)",
-  rejected_billable: "Rejected (Billable)",
-  rejected_disputed: "Rejected (Disputed)",
-};
-
 interface TicketReturnsTabProps {
   ticket: TicketDetailViewModel;
 }
 
 export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
+  const outcomeSummary = getTicketOutcomeSummary(ticket);
   const hasReturn = ticket.returnReason != null;
-  const hasOutcome = ticket.outcome != null;
+  const hasOutcome = outcomeSummary.outcomeType != null;
   const hasVoid = ticket.voidedAt != null;
   const hasAnything = hasReturn || hasOutcome || hasVoid;
 
@@ -49,7 +45,7 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
             <CardTitle className="text-base">Return</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1">
-            <Row label="Reason" value={ticket.returnReason ? capitalize(ticket.returnReason) : null} />
+            <Row label="Reason" value={ticket.returnReason ? returnReasonLabel(ticket.returnReason) : null} />
             <Row label="Disposition" value={ticket.returnDisposition ? capitalize(ticket.returnDisposition) : null} />
             <Row label="Qty Returned" value={ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : null} />
             {ticket.returnNotes && (
@@ -66,17 +62,16 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
       {hasOutcome && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">
-              {ticket.outcome === "cancelled" ? "Cancellation" : "Rejection"}
-            </CardTitle>
+            <CardTitle className="text-base">Outcome</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1">
-            <Row label="Outcome" value={OUTCOME_LABELS[ticket.outcome!] ?? ticket.outcome} />
+            <Row label="Outcome" value={outcomeSummary.label} />
+            <Row label="Responsibility" value={outcomeSummary.responsibilityLabel} />
             <Row
               label="At"
               value={ticket.outcomeAt ? new Date(ticket.outcomeAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : null}
             />
-            <Row label="Reason" value={ticket.outcomeReason ? capitalize(ticket.outcomeReason) : null} />
+            <Row label="Reason" value={outcomeSummary.reasonLabel} />
             <Row label="By" value={ticket.outcomeBy} />
             {ticket.outcomeNotes && (
               <div className="pt-2">
