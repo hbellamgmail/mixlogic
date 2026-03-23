@@ -1,4 +1,5 @@
 import type { Order, Plant, Ticket, TicketAdditive, TicketExtra, Truck } from "@dcop/types";
+import { getEffectiveTicketOutcomeType, getEffectiveTicketResponsibility } from "@dcop/types";
 
 export interface ListOptions {
   cursor?: string;
@@ -145,6 +146,18 @@ export function mapOrder(row: typeof orders.$inferSelect): Order {
 }
 
 export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
+  const outcomeType = getEffectiveTicketOutcomeType({
+    outcomeType: (row.outcomeType as Ticket["outcomeType"]) ?? null,
+    outcome: (row.outcome as Ticket["outcome"]) ?? null,
+    returnReason: (row.returnReason as Ticket["returnReason"]) ?? null,
+    returnDisposition: (row.returnDisposition as Ticket["returnDisposition"]) ?? null,
+    quantityReturned: row.quantityReturned,
+  });
+  const responsibility = getEffectiveTicketResponsibility({
+    responsibility: (row.responsibility as Ticket["responsibility"]) ?? null,
+    outcome: (row.outcome as Ticket["outcome"]) ?? null,
+  });
+
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -170,8 +183,8 @@ export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     status: row.status as Ticket["status"],
     billingStatus: (row.billingStatus ?? "unbilled") as Ticket["billingStatus"],
     heldAt: row.heldAt ?? null,
-    outcomeType: (row.outcomeType as Ticket["outcomeType"]) ?? null,
-    responsibility: (row.responsibility as Ticket["responsibility"]) ?? null,
+    outcomeType,
+    responsibility,
     outcome: (row.outcome as Ticket["outcome"]) ?? null,
     outcomeAt: row.outcomeAt ?? null,
     outcomeReason: row.outcomeReason ?? null,
