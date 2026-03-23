@@ -1,8 +1,17 @@
-import type { TicketOutcome, TicketOutcomeType, TicketResponsibility, TicketStatus } from "@dcop/types";
+import type {
+  ReturnDisposition,
+  ReturnReason,
+  TicketOutcome,
+  TicketOutcomeType,
+  TicketResponsibility,
+  TicketStatus,
+} from "@dcop/types";
 import {
   TICKET_OUTCOME_TYPE_LABELS,
   TICKET_RESPONSIBILITY_LABELS,
   TICKET_TRANSITIONS,
+  getEffectiveTicketOutcomeType,
+  getEffectiveTicketResponsibility,
 } from "@dcop/types";
 
 import { capitalize } from "@/lib/format";
@@ -19,20 +28,6 @@ const NEXT_STEP_LABELS: Record<string, string> = {
   returning: "Leave Site",
   at_plant: "Arrived at Plant",
   completed: "Complete",
-};
-
-const LEGACY_OUTCOME_TYPE_BY_OUTCOME: Record<TicketOutcome, TicketOutcomeType> = {
-  cancelled: "cancelled",
-  rejected_not_billable: "rejected",
-  rejected_billable: "rejected",
-  rejected_disputed: "rejected",
-};
-
-const LEGACY_RESPONSIBILITY_BY_OUTCOME: Record<TicketOutcome, TicketResponsibility> = {
-  cancelled: "none",
-  rejected_not_billable: "producer",
-  rejected_billable: "customer",
-  rejected_disputed: "disputed",
 };
 
 const RETURNABLE_TICKET_STATUSES = new Set([
@@ -63,18 +58,17 @@ type TicketOutcomeStateInput = {
   outcomeType?: TicketOutcomeType | null;
   responsibility?: TicketResponsibility | null;
   outcomeReason?: string | null;
+  returnReason?: ReturnReason | null;
+  returnDisposition?: ReturnDisposition | null;
+  quantityReturned?: number | null;
 };
 
 export function getEffectiveOutcomeType(ticket: TicketOutcomeStateInput): TicketOutcomeType | null {
-  if (ticket.outcomeType) return ticket.outcomeType;
-  if (ticket.outcome) return LEGACY_OUTCOME_TYPE_BY_OUTCOME[ticket.outcome];
-  return null;
+  return getEffectiveTicketOutcomeType(ticket);
 }
 
 export function getEffectiveResponsibility(ticket: TicketOutcomeStateInput): TicketResponsibility | null {
-  if (ticket.responsibility) return ticket.responsibility;
-  if (ticket.outcome) return LEGACY_RESPONSIBILITY_BY_OUTCOME[ticket.outcome];
-  return null;
+  return getEffectiveTicketResponsibility(ticket);
 }
 
 export function getTicketOutcomeSummary(ticket: TicketOutcomeStateInput): {

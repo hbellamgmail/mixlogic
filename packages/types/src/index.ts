@@ -17,6 +17,7 @@ export * from "./customer-schemas";
 export * from "./job-schemas";
 export * from "./order-schemas";
 export * from "./ticket-schemas";
+export * from "./ticket-outcome-utils";
 export * from "./schedule-schemas";
 export * from "./uom";
 export * from "./load-plan";

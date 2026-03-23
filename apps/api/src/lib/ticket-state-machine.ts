@@ -5,6 +5,12 @@ import type {
   TicketOutcomeType,
   TicketResponsibility,
 } from "@dcop/types";
+import {
+  getEffectiveTicketOutcomeType,
+  getEffectiveTicketResponsibility,
+  getLegacyTicketOutcome,
+  hasCancelledTicketOutcome,
+} from "@dcop/types";
 import type { TruckLiveStatusUpdate } from "@dcop/db";
 
 // ---------------------------------------------------------------------------
@@ -48,20 +54,10 @@ export function isValidTransition(from: TicketStatus, to: TicketStatus): boolean
  * falling back to the legacy outcome enum during the transition period.
  */
 export function getEffectiveOutcomeType(
-  ticket: Pick<Ticket, "outcomeType" | "outcome">,
+  ticket: Pick<Ticket, "outcomeType" | "outcome"> &
+    Partial<Pick<Ticket, "returnReason" | "returnDisposition" | "quantityReturned">>,
 ): TicketOutcomeType | null {
-  if (ticket.outcomeType) return ticket.outcomeType;
-
-  switch (ticket.outcome) {
-    case "cancelled":
-      return "cancelled";
-    case "rejected_not_billable":
-    case "rejected_billable":
-    case "rejected_disputed":
-      return "rejected";
-    default:
-      return null;
-  }
+  return getEffectiveTicketOutcomeType(ticket);
 }
 
 /**
@@ -71,19 +67,7 @@ export function getEffectiveOutcomeType(
 export function getEffectiveResponsibility(
   ticket: Pick<Ticket, "responsibility" | "outcome">,
 ): TicketResponsibility {
-  if (ticket.responsibility) return ticket.responsibility;
-
-  switch (ticket.outcome) {
-    case "rejected_not_billable":
-      return "producer";
-    case "rejected_billable":
-      return "customer";
-    case "rejected_disputed":
-      return "disputed";
-    case "cancelled":
-    default:
-      return "none";
-  }
+  return getEffectiveTicketResponsibility(ticket);
 }
 
 /**
@@ -95,26 +79,14 @@ export function getLegacyOutcome(
   outcomeType: TicketOutcomeType | null,
   responsibility: TicketResponsibility | null,
 ): TicketOutcome | null {
-  if (!outcomeType) return null;
-  if (outcomeType === "cancelled") return "cancelled";
-
-  switch (responsibility) {
-    case "customer":
-      return "rejected_billable";
-    case "disputed":
-      return "rejected_disputed";
-    case "producer":
-    case "none":
-    case null:
-    default:
-      return "rejected_not_billable";
-  }
+  return getLegacyTicketOutcome(outcomeType, responsibility);
 }
 
 export function hasCancelledOutcome(
-  ticket: Pick<Ticket, "outcomeType" | "outcome">,
+  ticket: Pick<Ticket, "outcomeType" | "outcome"> &
+    Partial<Pick<Ticket, "returnReason" | "returnDisposition" | "quantityReturned">>,
 ): boolean {
-  return getEffectiveOutcomeType(ticket) === "cancelled";
+  return hasCancelledTicketOutcome(ticket);
 }
 
 /**
