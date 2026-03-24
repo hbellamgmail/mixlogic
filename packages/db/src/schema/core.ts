@@ -610,6 +610,7 @@ export const tickets = pgTable(
     quantityBatched: doublePrecision("quantity_batched"),
     quantityDischarged: doublePrecision("quantity_discharged"),
     quantityReturned: doublePrecision("quantity_returned"),
+    fulfilledQuantityYd: doublePrecision("fulfilled_quantity_yd"),
     cumulativeDelivered: doublePrecision("cumulative_delivered"),
     quantityUnit: text("quantity_unit").notNull().default("yd"),
 

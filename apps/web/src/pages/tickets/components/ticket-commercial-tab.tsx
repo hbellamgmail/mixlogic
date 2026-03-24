@@ -40,6 +40,7 @@ export function TicketCommercialTab({
           <Row label="Wait Time Fee" value={ticket.waitTimeFee != null ? formatCurrency(ticket.waitTimeFee) : null} />
           <Row label="Overtime Surcharge" value={ticket.overtimeSurcharge != null ? formatCurrency(ticket.overtimeSurcharge) : null} />
           <Row label="Wait Time" value={ticket.waitTimeMin != null ? `${ticket.waitTimeMin} min` : null} />
+          <Row label="Qty Fulfilled" value={ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : null} />
           <div className="my-2 border-t" />
           <Row label="Billing Status" value={capitalize(ticket.billingStatus)} />
           {ticket.isShortLoad && (

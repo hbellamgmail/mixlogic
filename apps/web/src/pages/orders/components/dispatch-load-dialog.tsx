@@ -99,7 +99,9 @@ export function DispatchLoadDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Dispatch Load {load.loadNumber}/{load.totalLoads}</DialogTitle>
+          <DialogTitle>
+            {load.isReplacement ? `Dispatch Replacement ${load.displayLabel}` : `Dispatch Load ${load.displayLabel}`}
+          </DialogTitle>
           <DialogDescription>
             Assign a truck to dispatch this load.
           </DialogDescription>

@@ -14,6 +14,8 @@ export type PlannedLoadStatus =
 export interface PlannedLoad {
   loadNumber: number;
   totalLoads: number;
+  displayLabel: string;
+  isReplacement: boolean;
   quantityYd: number;
   /** When the truck should arrive at the job site. */
   plannedArriveTime: Date;
@@ -32,6 +34,7 @@ export interface PlannedLoad {
 
 export interface LoadPlanInput {
   quantityOrdered: number;
+  fulfilledQuantity: number;
   loadSize: number | null;
   loadSpacingMin: number | null;
   requestedTime: Date;
@@ -42,7 +45,9 @@ export interface LoadPlanTicketInfo {
   ticketNumber: string;
   loadNumber: number | null;
   status: TicketStatus;
+  quantityYd: number;
   outcomeType: TicketOutcomeType | null;
+  voidedAt: Date | null;
 }
 
 export interface LoadPlanResult {
@@ -74,6 +79,10 @@ function isCancelledLoad(ticket: Pick<LoadPlanTicketInfo, "outcomeType">): boole
   return ticket.outcomeType === "cancelled";
 }
 
+function isPipelineTicket(ticket: Pick<LoadPlanTicketInfo, "status" | "outcomeType" | "voidedAt">): boolean {
+  return !ticket.voidedAt && ticket.outcomeType === null && ticket.status !== "completed";
+}
+
 function deriveLoadStatus(ticket: Pick<LoadPlanTicketInfo, "status" | "outcomeType">): PlannedLoadStatus {
   if (isCancelledLoad(ticket)) return "cancelled";
   if (ticket.status === "completed") return "completed";
@@ -101,9 +110,13 @@ export function computeLoadPlan(
   const effectiveLoadSize = Math.max(1, input.loadSize ?? DEFAULT_LOAD_SIZE_YD);
   const effectiveSpacing = input.loadSpacingMin ?? DEFAULT_LOAD_SPACING_MIN;
   const totalLoads = Math.ceil(input.quantityOrdered / effectiveLoadSize);
+  const highestExistingLoadNumber = tickets.reduce(
+    (max, ticket) => Math.max(max, ticket.loadNumber ?? 0),
+    0,
+  );
 
   // Build two maps: active tickets and cancelled tickets by loadNumber.
-  // Cancelled/voided loads become re-dispatchable ("planned") with history.
+  // Cancelled loads remain historical rows; replacement loads are modeled as extra rows.
   const activeByLoad = new Map<number, LoadPlanTicketInfo>();
   const cancelledByLoad = new Map<number, LoadPlanTicketInfo>();
 
@@ -116,29 +129,58 @@ export function computeLoadPlan(
     }
   }
 
-  let dispatchedCount = 0;
-  const loads: PlannedLoad[] = [];
-
-  for (let i = 1; i <= totalLoads; i++) {
-    const isLast = i === totalLoads;
+  const pipelineQty = tickets.reduce((sum, ticket) => (
+    sum + (isPipelineTicket(ticket) ? ticket.quantityYd : 0)
+  ), 0);
+  const basePlannedQty = Array.from({ length: totalLoads }, (_, idx) => idx + 1).reduce((sum, loadNumber) => {
+    if (activeByLoad.has(loadNumber) || cancelledByLoad.has(loadNumber)) return sum;
+    const isLast = loadNumber === totalLoads;
     const quantityYd = isLast
       ? input.quantityOrdered - effectiveLoadSize * (totalLoads - 1)
       : effectiveLoadSize;
+    return sum + quantityYd;
+  }, 0);
+  const remainingAfterBaseCoverage = Math.max(
+    0,
+    input.quantityOrdered - input.fulfilledQuantity - pipelineQty - basePlannedQty,
+  );
+  const extraLoadsNeeded = Math.ceil(remainingAfterBaseCoverage / effectiveLoadSize);
+  const renderedLoadCount = Math.max(totalLoads, highestExistingLoadNumber) + extraLoadsNeeded;
+
+  const loads: PlannedLoad[] = [];
+  for (let i = 1; i <= renderedLoadCount; i++) {
+    const isReplacement = i > totalLoads;
+    const activeTicket = activeByLoad.get(i) ?? null;
+    const cancelledTicket = !activeTicket ? (cancelledByLoad.get(i) ?? null) : null;
+    const isLastBaseLoad = i === totalLoads;
+    const replacementIndex = Math.max(0, i - totalLoads);
+
+    let quantityYd: number;
+    if (!isReplacement) {
+      quantityYd = isLastBaseLoad
+        ? input.quantityOrdered - effectiveLoadSize * (totalLoads - 1)
+        : effectiveLoadSize;
+    } else {
+      const plannedReplacementQty = Math.max(
+        0,
+        Math.min(effectiveLoadSize, remainingAfterBaseCoverage - effectiveLoadSize * (replacementIndex - 1)),
+      );
+      quantityYd = activeTicket?.quantityYd ?? cancelledTicket?.quantityYd ?? plannedReplacementQty;
+    }
 
     const plannedArriveTime = addMinutes(input.requestedTime, (i - 1) * effectiveSpacing);
 
-    const activeTicket = activeByLoad.get(i) ?? null;
-    const cancelledTicket = !activeTicket ? (cancelledByLoad.get(i) ?? null) : null;
-
     const status: PlannedLoadStatus = activeTicket
       ? deriveLoadStatus(activeTicket)
-      : "planned";
-
-    if (status !== "planned") dispatchedCount++;
+      : cancelledTicket
+        ? "cancelled"
+        : "planned";
 
     loads.push({
       loadNumber: i,
       totalLoads,
+      displayLabel: isReplacement ? `R${replacementIndex}` : `${i}/${totalLoads}`,
+      isReplacement,
       quantityYd,
       plannedArriveTime,
       status,
@@ -150,6 +192,9 @@ export function computeLoadPlan(
     });
   }
 
+  const dispatchedCount = loads.filter((load) => load.status !== "planned" && load.status !== "cancelled").length;
+  const remainingCount = loads.filter((load) => load.status === "planned").length;
+
   return {
     loads,
     totalLoads,
@@ -157,6 +202,6 @@ export function computeLoadPlan(
     effectiveLoadSize,
     effectiveSpacing,
     dispatchedCount,
-    remainingCount: totalLoads - dispatchedCount,
+    remainingCount,
   };
 }

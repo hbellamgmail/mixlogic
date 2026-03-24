@@ -75,7 +75,7 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
             value={`${order.quantityOrdered} ${order.quantityUnit}`}
           />
           <DetailField
-            label="Quantity Delivered"
+            label="Quantity Fulfilled"
             value={`${order.quantityDelivered} ${order.quantityUnit}`}
           />
           <DetailField label="Fill %" value={order.fillPctLabel} />

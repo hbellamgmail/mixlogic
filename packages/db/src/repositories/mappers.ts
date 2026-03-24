@@ -173,6 +173,7 @@ export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     quantityBatched: row.quantityBatched,
     quantityDischarged: row.quantityDischarged,
     quantityReturned: row.quantityReturned,
+    fulfilledQuantityYd: row.fulfilledQuantityYd,
     cumulativeDelivered: row.cumulativeDelivered,
     quantityUnit: (row.quantityUnit ?? "yd") as Ticket["quantityUnit"],
     status: row.status as Ticket["status"],

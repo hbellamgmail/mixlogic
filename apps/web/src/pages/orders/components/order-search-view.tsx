@@ -196,8 +196,8 @@ export function OrderSearchView() {
                 <TableHead>Customer</TableHead>
                 <TableHead>Job</TableHead>
                 <TableHead>Mix</TableHead>
-                <TableHead className="text-right">Qty</TableHead>
-                <TableHead className="text-right">Fill %</TableHead>
+                <TableHead className="text-right">Fulfilled</TableHead>
+                <TableHead className="text-right">Fulfillment %</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead>Priority</TableHead>
                 <TableHead>Status</TableHead>

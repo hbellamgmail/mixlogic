@@ -146,6 +146,7 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
         "plantId", "truckId", "driverId", "mixId", "plantMixId",
         "loadNumber", "totalLoads", "quantityYd", "quantityOrdered",
         "quantityBatched", "quantityDischarged", "quantityReturned",
+        "fulfilledQuantityYd",
         "cumulativeDelivered", "quantityUnit", "status", "billingStatus",
         "outcomeType", "responsibility",
         "scheduledTime", "assignedTime", "batchStartTime", "batchEndTime",

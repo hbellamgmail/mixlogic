@@ -104,6 +104,7 @@ export function OrderDetailPage() {
     return computeLoadPlan(
       {
         quantityOrdered: order.quantityOrdered,
+        fulfilledQuantity: order.quantityDelivered,
         loadSize: order.loadSize,
         loadSpacingMin: order.loadSpacingMin,
         requestedTime: order.requestedTime,
@@ -113,7 +114,9 @@ export function OrderDetailPage() {
         ticketNumber: t.ticketNumber,
         loadNumber: t.loadNumber,
         status: t.status,
+        quantityYd: t.quantityYd,
         outcomeType: t.outcomeType,
+        voidedAt: t.voidedAt,
       })),
     );
   }, [order, tickets]);
@@ -316,7 +319,7 @@ export function OrderDetailPage() {
         <MetricCardGrid
           items={[
             { label: "Qty Ordered", value: `${order.quantityOrdered} ${order.quantityUnit}` },
-            { label: "Qty Delivered", value: `${order.quantityDelivered} ${order.quantityUnit}` },
+            { label: "Qty Fulfilled", value: `${order.quantityDelivered} ${order.quantityUnit}` },
             { label: "Fill %", value: order.fillPctLabel },
             { label: "Loads Completed", value: loadsCompleted },
             { label: "Loads Remaining", value: loadPlan.remainingCount },

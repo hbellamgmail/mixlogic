@@ -6,7 +6,7 @@ import type {
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatTime } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
-import { getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
+import { formatTicketLoadLabel, getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 
 /* ------------------------------------------------------------------ */
 /*  Label maps                                                         */
@@ -157,9 +157,7 @@ function mapTicketForOrder(
   const driver = ticket.driverId ? driverLookup.get(ticket.driverId) : null;
   const mix = mixLookup.get(ticket.mixId);
 
-  const loadLabel = ticket.loadNumber && ticket.totalLoads
-    ? `${ticket.loadNumber}/${ticket.totalLoads}`
-    : ticket.loadNumber?.toString() ?? "\u2014";
+  const loadLabel = formatTicketLoadLabel(ticket.loadNumber, ticket.totalLoads);
 
   let cycleTimeMin: number | null = null;
   if (ticket.batchStartTime && ticket.returnPlantTime) {
@@ -204,6 +202,7 @@ function mapTicketForOrder(
     quantityBatched: ticket.quantityBatched,
     quantityDischarged: ticket.quantityDischarged,
     quantityReturned: ticket.quantityReturned,
+    fulfilledQuantityYd: ticket.fulfilledQuantityYd,
     quantityUnit: ticket.quantityUnit,
     scheduledTime: ticket.scheduledTime,
     scheduledTimeLabel: formatTime(ticket.scheduledTime, timezone),

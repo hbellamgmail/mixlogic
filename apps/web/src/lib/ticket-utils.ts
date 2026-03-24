@@ -69,6 +69,28 @@ export function getEffectiveResponsibility(ticket: TicketOutcomeStateInput): Tic
   return getEffectiveTicketResponsibility(ticket);
 }
 
+export function formatTicketLoadLabel(
+  loadNumber?: number | null,
+  totalLoads?: number | null,
+): string {
+  if (!loadNumber) return "—";
+  if (totalLoads && loadNumber > totalLoads) return `R${loadNumber - totalLoads}`;
+  if (totalLoads) return `${loadNumber}/${totalLoads}`;
+  return `#${loadNumber}`;
+}
+
+export function getDefaultReturnedFulfilledQuantity(ticket: {
+  quantityDischarged?: number | null;
+}): number {
+  return ticket.quantityDischarged ?? 0;
+}
+
+export function getMaxExceptionFulfilledQuantity(ticket: {
+  quantityDischarged?: number | null;
+}): number {
+  return ticket.quantityDischarged ?? 0;
+}
+
 export function getTicketOutcomeSummary(ticket: TicketOutcomeStateInput): {
   outcomeType: TicketOutcomeType | null;
   responsibility: TicketResponsibility | null;

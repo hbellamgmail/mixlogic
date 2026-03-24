@@ -7,7 +7,7 @@ import type {
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatTime, formatTimestamp } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
-import { getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
+import { formatTicketLoadLabel, getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 
 /* ------------------------------------------------------------------ */
 /*  Label maps                                                         */
@@ -62,10 +62,7 @@ function mapTicketDetail(
   const driver = ticket.driverId ? workerLookup.get(ticket.driverId) : null;
   const mix = mixLookup.get(ticket.mixId);
 
-  const loadLabel =
-    ticket.loadNumber && ticket.totalLoads
-      ? `${ticket.loadNumber}/${ticket.totalLoads}`
-      : ticket.loadNumber?.toString() ?? "\u2014";
+  const loadLabel = formatTicketLoadLabel(ticket.loadNumber, ticket.totalLoads);
 
   let cycleTimeMin: number | null = null;
   if (ticket.departPlantTime && ticket.returnPlantTime) {
@@ -113,6 +110,7 @@ function mapTicketDetail(
     quantityBatched: ticket.quantityBatched,
     quantityDischarged: ticket.quantityDischarged,
     quantityReturned: ticket.quantityReturned,
+    fulfilledQuantityYd: ticket.fulfilledQuantityYd,
     quantityUnit: ticket.quantityUnit,
 
     scheduledTime: ticket.scheduledTime,
@@ -364,12 +362,14 @@ export function useTicketDetail(ticketId: string) {
       reason: ReturnReason,
       responsibility: Exclude<TicketResponsibility, "none">,
       notes?: string,
-    ) => markReturnedMut.mutateAsync({ ticketId, reason, responsibility, notes }),
+      fulfilledQuantityYd?: number,
+    ) => markReturnedMut.mutateAsync({ ticketId, reason, responsibility, notes, fulfilledQuantityYd }),
     markRejectedTicket: (
       reason: RejectReason,
       responsibility: Exclude<TicketResponsibility, "none">,
+      fulfilledQuantityYd: number,
       notes?: string,
-    ) => markRejectedMut.mutateAsync({ ticketId, reason, responsibility, notes }),
+    ) => markRejectedMut.mutateAsync({ ticketId, reason, responsibility, fulfilledQuantityYd, notes }),
     assignTruckDriver: (truckId?: string, driverId?: string) =>
       updateMut.mutateAsync({ ticketId, ...(truckId !== undefined && { truckId }), ...(driverId !== undefined && { driverId }) }),
     isTransitioning: transitionMut.isPending ||

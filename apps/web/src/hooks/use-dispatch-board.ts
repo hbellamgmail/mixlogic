@@ -3,6 +3,7 @@ import type { Order, Plant, Ticket, Truck, UiTone, Worker } from "@dcop/types";
 import { TICKET_STATUS_LABELS } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
+import { formatTicketLoadLabel, getEffectiveOutcomeType } from "@/lib/ticket-utils";
 import { toast } from "sonner";
 
 // ---------------------------------------------------------------------------
@@ -215,7 +216,7 @@ export function useDispatchBoard() {
       orderNumber: order?.orderNumber ?? null,
       status: ticket.status,
       statusLabel: TICKET_STATUS_LABELS[ticket.status] ?? ticket.status,
-      loadLabel: ticket.loadNumber && ticket.totalLoads ? `${ticket.loadNumber}/${ticket.totalLoads}` : "—",
+      loadLabel: formatTicketLoadLabel(ticket.loadNumber, ticket.totalLoads),
       quantityYd: ticket.quantityYd,
       quantityUnit: ticket.quantityUnit,
       customerName: customer?.name ?? null,
@@ -312,7 +313,8 @@ export function useDispatchBoard() {
     // Group active/scheduled ticket quantities by orderId
     const pipelineByOrder = new Map<string, number>();
     for (const t of allTicketsCombined) {
-      if (ACTIVE_TICKET_STATUSES.has(t.status)) {
+      const outcomeType = getEffectiveOutcomeType(t);
+      if (ACTIVE_TICKET_STATUSES.has(t.status) && !t.voidedAt && outcomeType == null) {
         pipelineByOrder.set(t.orderId, (pipelineByOrder.get(t.orderId) ?? 0) + t.quantityYd);
       }
     }

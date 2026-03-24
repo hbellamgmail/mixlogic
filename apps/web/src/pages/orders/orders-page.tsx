@@ -175,8 +175,8 @@ export function OrdersPage() {
   const onHoldCount = orders.filter((o) => !!o.heldAt).length;
   const hotLoadCount = orders.filter((o) => o.priority === "hot_load").length;
   const totalOrdered = orders.reduce((sum, o) => sum + o.quantityOrdered, 0);
-  const totalDelivered = orders.reduce((sum, o) => sum + o.quantityDelivered, 0);
-  const overallFillPct = totalOrdered > 0 ? Math.round((totalDelivered / totalOrdered) * 100) : 0;
+  const totalFulfilled = orders.reduce((sum, o) => sum + o.quantityDelivered, 0);
+  const overallFillPct = totalOrdered > 0 ? Math.round((totalFulfilled / totalOrdered) * 100) : 0;
 
   async function handleAdd(values: OrderCreateInput) {
     try {
@@ -296,7 +296,7 @@ export function OrdersPage() {
                   { label: "In Progress", value: inProgressCount },
                   { label: "On Hold", value: onHoldCount },
                   { label: "Hot Loads", value: hotLoadCount },
-                  { label: "Fill Rate", value: `${overallFillPct}%` },
+                  { label: "Fulfillment %", value: `${overallFillPct}%` },
                 ]}
               />
 

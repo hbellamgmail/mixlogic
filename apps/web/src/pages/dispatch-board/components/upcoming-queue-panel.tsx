@@ -100,6 +100,11 @@ function NeedsLoadsCard({ order }: { order: NeedsLoadsOrderViewModel }) {
         {order.mixName && <span> &middot; {order.mixName}</span>}
       </div>
 
+      <div className="mt-0.5 text-[11px] text-muted-foreground">
+        {order.quantityDelivered} fulfilled
+        {order.quantityInPipeline > 0 && <span> &middot; {order.quantityInPipeline} in pipeline</span>}
+      </div>
+
       {/* Row 3: quantity bar */}
       <div className="mt-1.5 space-y-1">
         <div className="flex items-center justify-between text-[11px]">
@@ -175,7 +180,7 @@ export function UpcomingQueuePanel({ upcomingQueue, needsLoadsOrders }: Upcoming
         <div className="flex-1 space-y-1.5 overflow-y-auto px-2 pb-2">
           {needsLoadsOrders.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">
-              All orders fully covered.
+              All orders fully fulfilled or covered by in-pipeline loads.
             </div>
           ) : (
             needsLoadsOrders.map((order) => (

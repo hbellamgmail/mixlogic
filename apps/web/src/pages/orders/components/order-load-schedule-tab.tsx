@@ -11,6 +11,7 @@ import {
 import { formatTime } from "@/lib/format";
 import { plannedLoadStatusBadgeVariant, plannedLoadStatusLabel, ticketStatusBadgeVariant } from "@/lib/status-maps";
 import { capitalize } from "@/lib/format";
+import { getTicketOutcomeSummary } from "@/lib/ticket-utils";
 
 interface OrderLoadScheduleTabProps {
   order: OrderDetailViewModel;
@@ -46,10 +47,10 @@ export function OrderLoadScheduleTab({
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const isPastDeliveryDate = order.deliveryDate < todayStr;
 
-  // Tickets that have no loadNumber (created outside the load schedule)
-  const unmatchedTickets = tickets.filter(
-    (t) => t.loadNumber == null || t.loadNumber < 1 || t.loadNumber > loadPlan.totalLoads,
+  const scheduledTicketIds = new Set(
+    loadPlan.loads.flatMap((load) => [load.ticketId, load.cancelledTicketId].filter(Boolean)),
   );
+  const unmatchedTickets = tickets.filter((ticket) => !scheduledTicketIds.has(ticket.id));
 
   return (
     <div className="space-y-4">
@@ -73,7 +74,7 @@ export function OrderLoadScheduleTab({
       <Card className="p-4">
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">
-            {order.quantityDelivered} / {order.quantityOrdered} {order.quantityUnit} delivered
+            {order.quantityDelivered} / {order.quantityOrdered} {order.quantityUnit} fulfilled
           </span>
           <span className="font-medium">{fillPct}%</span>
         </div>
@@ -122,11 +123,12 @@ export function OrderLoadScheduleTab({
               const matchedTicket = load.ticketId
                 ? tickets.find((t) => t.id === load.ticketId)
                 : null;
+              const outcomeSummary = matchedTicket ? getTicketOutcomeSummary(matchedTicket) : null;
 
               return (
                 <TableRow key={load.loadNumber}>
                   <TableCell className="font-medium">
-                    {load.loadNumber}/{load.totalLoads}
+                    {load.displayLabel}
                   </TableCell>
                   <TableCell className="text-right">
                     {load.quantityYd} {order.quantityUnit}
@@ -135,9 +137,16 @@ export function OrderLoadScheduleTab({
                     {formatTime(load.plannedArriveTime, timezone)}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={plannedLoadStatusBadgeVariant[load.status]}>
-                      {plannedLoadStatusLabel[load.status]}
-                    </Badge>
+                    <div className="flex items-center gap-1">
+                      <Badge variant={plannedLoadStatusBadgeVariant[load.status]}>
+                        {plannedLoadStatusLabel[load.status]}
+                      </Badge>
+                      {outcomeSummary?.shortLabel && outcomeSummary.badgeVariant && (
+                        <Badge variant={outcomeSummary.badgeVariant} className="px-1 text-xs">
+                          {outcomeSummary.shortLabel}
+                        </Badge>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell>
                     {matchedTicket ? (
@@ -194,7 +203,10 @@ export function OrderLoadScheduleTab({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {unmatchedTickets.map((t) => (
+                {unmatchedTickets.map((t) => {
+                  const outcomeSummary = getTicketOutcomeSummary(t);
+
+                  return (
                   <TableRow key={t.id}>
                     <TableCell>
                       <Link to={`/tickets/${t.id}`} className="font-medium hover:underline">
@@ -205,7 +217,15 @@ export function OrderLoadScheduleTab({
                       {t.quantityYd} {t.quantityUnit}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={ticketStatusBadgeVariant[t.status]}>{capitalize(t.status)}</Badge>
+                      <div className="flex items-center gap-1">
+                        <Badge variant={ticketStatusBadgeVariant[t.status]}>{capitalize(t.status)}</Badge>
+                        {outcomeSummary.shortLabel && outcomeSummary.badgeVariant && (
+                          <Badge variant={outcomeSummary.badgeVariant} className="px-1 text-xs">
+                            {outcomeSummary.shortLabel}
+                          </Badge>
+                        )}
+                        {t.voidedAt && <Badge variant="secondary" className="px-1 text-xs">Void</Badge>}
+                      </div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-muted-foreground">
                       {t.truckNumber}
@@ -214,7 +234,8 @@ export function OrderLoadScheduleTab({
                       {t.driverName ?? "\u2014"}
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           </Card>

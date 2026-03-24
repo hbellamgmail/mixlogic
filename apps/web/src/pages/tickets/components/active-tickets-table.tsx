@@ -107,6 +107,7 @@ export function ActiveTicketsTable({
                     <TableHead>Plant</TableHead>
                     <TableHead>Mix</TableHead>
                     <TableHead className="text-right">Qty</TableHead>
+                    <TableHead className="text-right">Fulfilled</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Billing</TableHead>
                     <TableHead>Scheduled</TableHead>
@@ -150,6 +151,9 @@ export function ActiveTicketsTable({
                         <TableCell className="max-w-[160px] truncate">{ticket.mixName}</TableCell>
                         <TableCell className="text-right">
                           {ticket.quantityYd} {ticket.quantityUnit}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : "\u2014"}
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">

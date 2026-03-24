@@ -48,6 +48,7 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
             <Row label="Reason" value={ticket.returnReason ? returnReasonLabel(ticket.returnReason) : null} />
             <Row label="Disposition" value={ticket.returnDisposition ? capitalize(ticket.returnDisposition) : null} />
             <Row label="Qty Returned" value={ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : null} />
+            <Row label="Credited To Order" value={ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : null} />
             {ticket.returnNotes && (
               <div className="pt-2">
                 <p className="text-xs text-muted-foreground">Notes</p>
@@ -73,6 +74,7 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
             />
             <Row label="Reason" value={outcomeSummary.reasonLabel} />
             <Row label="By" value={ticket.outcomeBy} />
+            <Row label="Credited To Order" value={ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : null} />
             {ticket.outcomeNotes && (
               <div className="pt-2">
                 <p className="text-xs text-muted-foreground">Notes</p>

@@ -144,7 +144,7 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
               <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 Metrics
               </h3>
-              <div className="grid grid-cols-4 gap-3 rounded-lg border p-3">
+              <div className="grid grid-cols-5 gap-3 rounded-lg border p-3">
                 <div className="text-center">
                   <p className="text-[11px] text-muted-foreground">Batched</p>
                   <p className="text-sm font-semibold">{ticket.quantityBatched ?? "—"}</p>
@@ -156,6 +156,10 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
                 <div className="text-center">
                   <p className="text-[11px] text-muted-foreground">Returned</p>
                   <p className="text-sm font-semibold">{ticket.quantityReturned ?? "—"}</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-[11px] text-muted-foreground">Fulfilled</p>
+                  <p className="text-sm font-semibold">{ticket.fulfilledQuantityYd ?? "—"}</p>
                 </div>
                 <div className="text-center">
                   <p className="text-[11px] text-muted-foreground">Cycle Time</p>

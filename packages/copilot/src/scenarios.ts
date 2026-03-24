@@ -108,6 +108,7 @@ function createBaseTicket(tenantId: string, now: Date): Ticket {
     quantityBatched: null,
     quantityDischarged: null,
     quantityReturned: null,
+    fulfilledQuantityYd: null,
     cumulativeDelivered: null,
     quantityUnit: "yd",
     status: "in_transit",

@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -33,7 +34,12 @@ import {
   responsibilityOptions,
   returnReasons,
 } from "@/lib/status-maps";
-import { getTicketOutcomeSummary, getTicketPermissions } from "@/lib/ticket-utils";
+import {
+  getDefaultReturnedFulfilledQuantity,
+  getMaxExceptionFulfilledQuantity,
+  getTicketOutcomeSummary,
+  getTicketPermissions,
+} from "@/lib/ticket-utils";
 
 type CancelReasonValue = (typeof orderCancelReasons)[number]["value"];
 type ResponsibilityValue = Exclude<TicketResponsibility, "none">;
@@ -41,8 +47,18 @@ type ResponsibilityValue = Exclude<TicketResponsibility, "none">;
 interface TicketOutcomeActionsProps {
   ticket: TicketDetailViewModel;
   cancelTicket: (reason: CancelReason, notes?: string) => Promise<unknown>;
-  markReturnedTicket: (reason: ReturnReason, responsibility: ResponsibilityValue, notes?: string) => Promise<unknown>;
-  markRejectedTicket: (reason: RejectReason, responsibility: ResponsibilityValue, notes?: string) => Promise<unknown>;
+  markReturnedTicket: (
+    reason: ReturnReason,
+    responsibility: ResponsibilityValue,
+    notes?: string,
+    fulfilledQuantityYd?: number,
+  ) => Promise<unknown>;
+  markRejectedTicket: (
+    reason: RejectReason,
+    responsibility: ResponsibilityValue,
+    fulfilledQuantityYd: number,
+    notes?: string,
+  ) => Promise<unknown>;
   isTransitioning: boolean;
 }
 
@@ -55,6 +71,8 @@ export function TicketOutcomeActions({
 }: TicketOutcomeActionsProps) {
   const { hasOutcome, canCancel, canMarkReturned, canMarkRejected } = getTicketPermissions(ticket);
   const outcomeSummary = getTicketOutcomeSummary(ticket);
+  const defaultReturnedFulfilledQuantity = getDefaultReturnedFulfilledQuantity(ticket);
+  const maxExceptionFulfilledQuantity = getMaxExceptionFulfilledQuantity(ticket);
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
@@ -64,11 +82,13 @@ export function TicketOutcomeActions({
   const [returnedReason, setReturnedReason] = useState<ReturnReason>("site_not_ready");
   const [returnedResponsibility, setReturnedResponsibility] = useState<ResponsibilityValue>("customer");
   const [returnedNotes, setReturnedNotes] = useState("");
+  const [returnedFulfilledQuantity, setReturnedFulfilledQuantity] = useState(defaultReturnedFulfilledQuantity);
 
   const [rejectedOpen, setRejectedOpen] = useState(false);
   const [rejectedReason, setRejectedReason] = useState<RejectReason>("slump_out_of_spec");
   const [rejectedResponsibility, setRejectedResponsibility] = useState<ResponsibilityValue>("producer");
   const [rejectedNotes, setRejectedNotes] = useState("");
+  const [rejectedFulfilledQuantity, setRejectedFulfilledQuantity] = useState(0);
 
   function resetCancelDialog() {
     setCancelOpen(false);
@@ -81,6 +101,7 @@ export function TicketOutcomeActions({
     setReturnedReason("site_not_ready");
     setReturnedResponsibility("customer");
     setReturnedNotes("");
+    setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity);
   }
 
   function resetRejectedDialog() {
@@ -88,6 +109,11 @@ export function TicketOutcomeActions({
     setRejectedReason("slump_out_of_spec");
     setRejectedResponsibility("producer");
     setRejectedNotes("");
+    setRejectedFulfilledQuantity(0);
+  }
+
+  function isValidExceptionQuantity(value: number): boolean {
+    return Number.isFinite(value) && value >= 0 && value <= maxExceptionFulfilledQuantity;
   }
 
   async function handleCancel() {
@@ -101,8 +127,18 @@ export function TicketOutcomeActions({
   }
 
   async function handleMarkReturned() {
+    if (!isValidExceptionQuantity(returnedFulfilledQuantity)) {
+      toast.error(`Credited quantity must be between 0 and ${maxExceptionFulfilledQuantity}.`);
+      return;
+    }
+
     try {
-      await markReturnedTicket(returnedReason, returnedResponsibility, returnedNotes || undefined);
+      await markReturnedTicket(
+        returnedReason,
+        returnedResponsibility,
+        returnedNotes || undefined,
+        returnedFulfilledQuantity,
+      );
       resetReturnedDialog();
       toast.success("Ticket marked as returned.");
     } catch (err) {
@@ -111,8 +147,18 @@ export function TicketOutcomeActions({
   }
 
   async function handleMarkRejected() {
+    if (!isValidExceptionQuantity(rejectedFulfilledQuantity)) {
+      toast.error(`Credited quantity must be between 0 and ${maxExceptionFulfilledQuantity}.`);
+      return;
+    }
+
     try {
-      await markRejectedTicket(rejectedReason, rejectedResponsibility, rejectedNotes || undefined);
+      await markRejectedTicket(
+        rejectedReason,
+        rejectedResponsibility,
+        rejectedFulfilledQuantity,
+        rejectedNotes || undefined,
+      );
       resetRejectedDialog();
       toast.success("Ticket marked as rejected.");
     } catch (err) {
@@ -173,7 +219,10 @@ export function TicketOutcomeActions({
               size="sm"
               variant="outline"
               disabled={isTransitioning}
-              onClick={() => setReturnedOpen(true)}
+              onClick={() => {
+                setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity);
+                setReturnedOpen(true);
+              }}
             >
               <RotateCcw className="mr-1 h-3 w-3" />
               Mark Returned
@@ -184,7 +233,10 @@ export function TicketOutcomeActions({
               size="sm"
               variant="outline"
               disabled={isTransitioning}
-              onClick={() => setRejectedOpen(true)}
+              onClick={() => {
+                setRejectedFulfilledQuantity(0);
+                setRejectedOpen(true);
+              }}
             >
               <AlertTriangle className="mr-1 h-3 w-3" />
               Mark Rejected
@@ -273,6 +325,20 @@ export function TicketOutcomeActions({
               </Select>
             </div>
             <div>
+              <label className="mb-1 block text-sm font-medium">Credited To Order</label>
+              <Input
+                type="number"
+                min={0}
+                max={maxExceptionFulfilledQuantity}
+                step="0.1"
+                value={returnedFulfilledQuantity}
+                onChange={(e) => setReturnedFulfilledQuantity(Number(e.target.value || 0))}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Defaults to discharged quantity. Max: {maxExceptionFulfilledQuantity} {ticket.quantityUnit}
+              </p>
+            </div>
+            <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
               <Textarea
                 placeholder="Additional details..."
@@ -323,6 +389,20 @@ export function TicketOutcomeActions({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Credited To Order</label>
+              <Input
+                type="number"
+                min={0}
+                max={maxExceptionFulfilledQuantity}
+                step="0.1"
+                value={rejectedFulfilledQuantity}
+                onChange={(e) => setRejectedFulfilledQuantity(Number(e.target.value || 0))}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Enter the quantity that still counts toward the order. Max: {maxExceptionFulfilledQuantity} {ticket.quantityUnit}
+              </p>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>

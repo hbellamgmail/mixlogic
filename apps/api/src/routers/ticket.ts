@@ -19,15 +19,20 @@ import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import {
   isValidTransition,
+  deriveCompletedFulfilledQuantity,
   getTransitionTimestamps,
   getTruckSyncUpdate,
   getCancelTruckRelease,
   determineInitialStatus,
   deriveBillingStatus,
   getEffectiveOutcomeType,
+  getMaxExceptionFulfilledQuantity,
+  getTicketPipelineQuantity,
+  getTotalFulfilledQuantity,
   isTicketTerminal,
   TICKET_TRANSITIONS,
   hasCancelledOutcome,
+  deriveReturnedFulfilledQuantity,
 } from "../lib/ticket-state-machine";
 import { resolveDriverForTruck } from "../lib/resolve-driver";
 import { syncOrderStatus } from "../lib/sync-order-status";
@@ -58,6 +63,7 @@ const REJECTABLE_TICKET_STATUSES = [
 const PROTECTED_TICKET_UPDATE_FIELDS = [
   "status",
   "billingStatus",
+  "fulfilledQuantityYd",
   "outcomeType",
   "responsibility",
   "outcomeAt",
@@ -111,6 +117,20 @@ function assertCanSetInitialOutcome(
   }
 }
 
+function assertValidExceptionFulfilledQuantity(
+  ticket: Pick<Ticket, "quantityDischarged">,
+  fulfilledQuantityYd: number,
+  actionLabel: string,
+): void {
+  const maxFulfilled = getMaxExceptionFulfilledQuantity(ticket);
+  if (fulfilledQuantityYd < 0 || fulfilledQuantityYd > maxFulfilled) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Cannot ${actionLabel} with fulfilled quantity ${fulfilledQuantityYd}. It must be between 0 and discharged quantity ${maxFulfilled}.`,
+    });
+  }
+}
+
 function buildExceptionOutcomeUpdate(args: {
   outcomeType: "returned" | "rejected";
   responsibility: z.infer<typeof exceptionResponsibilitySchema>;
@@ -118,6 +138,7 @@ function buildExceptionOutcomeUpdate(args: {
   notes?: string;
   actorId?: string | null;
   returnReason?: Ticket["returnReason"];
+  fulfilledQuantityYd: number;
 }) {
   const now = new Date();
   const billingStatus = deriveBillingStatus({
@@ -136,6 +157,7 @@ function buildExceptionOutcomeUpdate(args: {
       outcomeReason: args.reason,
       outcomeNotes: args.notes ?? null,
       billingStatus,
+      fulfilledQuantityYd: args.fulfilledQuantityYd,
       ...(args.outcomeType === "returned"
         ? {
             returnReason: args.returnReason ?? null,
@@ -152,26 +174,18 @@ function buildExceptionOutcomeUpdate(args: {
 }
 
 /**
- * Recalculate order.quantityDelivered from completed tickets, excluding a
- * ticket that is being voided/cancelled. Called when voiding or cancelling a
- * previously-completed ticket.
+ * Recalculate order.quantityDelivered from ticket fulfilled quantities,
+ * excluding any voided tickets.
  */
 async function recalcDelivered(
   orderId: string,
   tenantId: string,
-  excludeTicketId: string,
   repos: { order: { update: Function }; ticket: { listByOrder: Function } },
 ) {
   const orderTickets = await repos.ticket.listByOrder(orderId, tenantId);
-  const total = orderTickets.reduce((sum: number, t: Pick<Ticket, "id" | "status" | "outcomeType" | "voidedAt" | "quantityDischarged" | "quantityYd">) => {
-    if (t.id === excludeTicketId) return sum;
-    // Only count completed tickets that aren't cancelled or voided
-    if (t.status === "completed" && !hasCancelledOutcome(t) && !t.voidedAt) {
-      return sum + (t.quantityDischarged ?? t.quantityYd);
-    }
-    return sum;
-  }, 0);
+  const total = getTotalFulfilledQuantity(orderTickets);
   await repos.order.update(orderId, tenantId, { quantityDelivered: total });
+  return total;
 }
 
 /**
@@ -450,6 +464,12 @@ export const ticketRouter = router({
         updateData.billingStatus = "ready_to_bill";
       }
 
+      if (input.toStatus === "completed") {
+        const deliveredQty = deriveCompletedFulfilledQuantity(ticket!);
+        updateData.quantityDischarged = deliveredQty;
+        updateData.fulfilledQuantityYd = deliveredQty;
+      }
+
       // Update ticket
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
 
@@ -464,21 +484,9 @@ export const ticketRouter = router({
 
       // On completion: update order's quantityDelivered
       if (input.toStatus === "completed") {
-        const deliveredQty = ticket!.quantityDischarged ?? ticket!.quantityYd;
-        const orderTickets = await ctx.repositories.ticket.listByOrder(ticket!.orderId, ctx.tenantId);
-        const totalDelivered = orderTickets.reduce((sum, t) => {
-          if (t.id === ticket!.id) return sum + deliveredQty;
-          if (t.status === "completed" && !hasCancelledOutcome(t) && !t.voidedAt) {
-            return sum + (t.quantityDischarged ?? t.quantityYd);
-          }
-          return sum;
-        }, 0);
+        const totalDelivered = await recalcDelivered(ticket!.orderId, ctx.tenantId, ctx.repositories);
         await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
-          quantityDischarged: deliveredQty,
           cumulativeDelivered: totalDelivered,
-        });
-        await ctx.repositories.order.update(ticket!.orderId, ctx.tenantId, {
-          quantityDelivered: totalDelivered,
         });
       }
 
@@ -762,6 +770,7 @@ export const ticketRouter = router({
         outcomeReason: input.reason,
         outcomeNotes: input.notes ?? null,
         billingStatus: deriveBillingStatus({ outcomeType, responsibility, voidedAt: null }),
+        fulfilledQuantityYd: 0,
         returnReason: null,
         returnNotes: null,
         returnDisposition: null,
@@ -775,6 +784,7 @@ export const ticketRouter = router({
         }
       }
 
+      await recalcDelivered(ticket!.orderId, ctx.tenantId, ctx.repositories);
       // Sync order status (may cancel order if all tickets are now terminal)
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       ctx.publish(["tickets", "orders", "trucks"]);
@@ -807,10 +817,7 @@ export const ticketRouter = router({
         voidedBy: ctx.user?.id ?? null,
         voidReason: input.reason,
       });
-      // If voiding a completed ticket, recalculate order's quantityDelivered
-      if (ticket!.status === "completed") {
-        await recalcDelivered(ticket!.orderId, ctx.tenantId, ticket!.id, ctx.repositories);
-      }
+      await recalcDelivered(ticket!.orderId, ctx.tenantId, ctx.repositories);
       // Sync order status (may complete or cancel order if all tickets are terminal)
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       ctx.publish(["tickets", "orders"]);
@@ -822,6 +829,7 @@ export const ticketRouter = router({
       ticketId: z.string(),
       reason: returnReasonSchema,
       responsibility: exceptionResponsibilitySchema,
+      fulfilledQuantityYd: z.number().min(0).optional(),
       notes: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -829,6 +837,8 @@ export const ticketRouter = router({
       if (!ticket) throwNotFound("Ticket", input.ticketId);
 
       assertCanSetInitialOutcome(ticket!, "mark returned", RETURNABLE_TICKET_STATUSES);
+      const fulfilledQuantityYd = deriveReturnedFulfilledQuantity(ticket!, input.fulfilledQuantityYd);
+      assertValidExceptionFulfilledQuantity(ticket!, fulfilledQuantityYd, "mark returned");
 
       const { updateData } = buildExceptionOutcomeUpdate({
         outcomeType: "returned",
@@ -837,9 +847,14 @@ export const ticketRouter = router({
         notes: input.notes,
         actorId: ctx.user?.id ?? null,
         returnReason: input.reason,
+        fulfilledQuantityYd,
       });
 
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+      const totalDelivered = await recalcDelivered(ticket!.orderId, ctx.tenantId, ctx.repositories);
+      await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+        cumulativeDelivered: totalDelivered,
+      });
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       ctx.publish(["tickets", "orders"]);
       return updated;
@@ -850,6 +865,7 @@ export const ticketRouter = router({
       ticketId: z.string(),
       reason: rejectReasonSchema,
       responsibility: exceptionResponsibilitySchema,
+      fulfilledQuantityYd: z.number().min(0),
       notes: z.string().max(2000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -857,6 +873,7 @@ export const ticketRouter = router({
       if (!ticket) throwNotFound("Ticket", input.ticketId);
 
       assertCanSetInitialOutcome(ticket!, "mark rejected", REJECTABLE_TICKET_STATUSES);
+      assertValidExceptionFulfilledQuantity(ticket!, input.fulfilledQuantityYd, "mark rejected");
 
       const { updateData } = buildExceptionOutcomeUpdate({
         outcomeType: "rejected",
@@ -864,9 +881,14 @@ export const ticketRouter = router({
         reason: input.reason,
         notes: input.notes,
         actorId: ctx.user?.id ?? null,
+        fulfilledQuantityYd: input.fulfilledQuantityYd,
       });
 
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+      const totalDelivered = await recalcDelivered(ticket!.orderId, ctx.tenantId, ctx.repositories);
+      await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
+        cumulativeDelivered: totalDelivered,
+      });
       await syncOrderStatus(ticket!.orderId, ctx.tenantId, ctx.repositories);
       ctx.publish(["tickets", "orders"]);
       return updated;

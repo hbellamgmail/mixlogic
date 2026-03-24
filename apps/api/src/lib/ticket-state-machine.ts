@@ -70,6 +70,71 @@ export function hasCancelledOutcome(
   return hasCancelledTicketOutcome(ticket);
 }
 
+const PIPELINE_TICKET_STATUSES = new Set<TicketStatus>([
+  "scheduled",
+  "assigned",
+  "batching",
+  "loaded",
+  "in_transit",
+  "at_site",
+  "pouring",
+  "washing",
+  "returning",
+  "at_plant",
+]);
+
+export function isExceptionedTicket(
+  ticket: Pick<Ticket, "outcomeType">,
+): boolean {
+  return getEffectiveOutcomeType(ticket) !== null;
+}
+
+export function isTicketInPipeline(
+  ticket: Pick<Ticket, "status" | "outcomeType" | "voidedAt">,
+): boolean {
+  return !ticket.voidedAt &&
+    getEffectiveOutcomeType(ticket) === null &&
+    PIPELINE_TICKET_STATUSES.has(ticket.status);
+}
+
+export function getTicketPipelineQuantity(
+  ticket: Pick<Ticket, "status" | "outcomeType" | "voidedAt" | "quantityYd">,
+): number {
+  return isTicketInPipeline(ticket) ? ticket.quantityYd : 0;
+}
+
+export function getTicketFulfilledQuantity(
+  ticket: Pick<Ticket, "fulfilledQuantityYd" | "voidedAt">,
+): number {
+  if (ticket.voidedAt) return 0;
+  return ticket.fulfilledQuantityYd ?? 0;
+}
+
+export function getTotalFulfilledQuantity(
+  tickets: Array<Pick<Ticket, "fulfilledQuantityYd" | "voidedAt">>,
+): number {
+  return tickets.reduce((sum, ticket) => sum + getTicketFulfilledQuantity(ticket), 0);
+}
+
+export function deriveCompletedFulfilledQuantity(
+  ticket: Pick<Ticket, "quantityDischarged" | "quantityYd">,
+): number {
+  return ticket.quantityDischarged ?? ticket.quantityYd;
+}
+
+export function deriveReturnedFulfilledQuantity(
+  ticket: Pick<Ticket, "quantityDischarged">,
+  override?: number | null,
+): number {
+  return override ?? ticket.quantityDischarged ?? 0;
+}
+
+export function getMaxExceptionFulfilledQuantity(
+  ticket: Pick<Ticket, "quantityDischarged">,
+): number {
+  return ticket.quantityDischarged ?? 0;
+}
+
 /**
  * A ticket is terminal if it completed its physical lifecycle OR was cancelled.
  */

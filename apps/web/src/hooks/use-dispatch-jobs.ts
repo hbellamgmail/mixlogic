@@ -21,7 +21,7 @@ import type {
 } from "@dcop/types";
 
 import { formatAddress, formatTime, localDateStr } from "@/lib/format";
-import { getEffectiveOutcomeType } from "@/lib/ticket-utils";
+import { formatTicketLoadLabel, getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useRealtimeInvalidation } from "./use-realtime-invalidation";
@@ -203,7 +203,9 @@ export function useDispatchJobs() {
   // ── Mappers ──────────────────────────────────────────────────────────
 
   function mapTicket(ticket: Ticket): DispatchTicketViewModel {
-    const stage = getEffectiveOutcomeType(ticket) === "cancelled"
+    const outcomeType = getEffectiveOutcomeType(ticket);
+    const responsibility = getEffectiveResponsibility(ticket);
+    const stage = outcomeType === "cancelled"
       ? "complete" as TicketStage
       : (STATUS_TO_STAGE[ticket.status] ?? "queued");
     const truck = ticket.truckId ? truckMap.get(ticket.truckId) : null;
@@ -254,7 +256,11 @@ export function useDispatchJobs() {
 
     // Tone
     let tone: UiTone = STAGE_TONE[stage];
-    if (stage === "queued" && !hasTruck) {
+    if (outcomeType === "rejected") {
+      tone = "danger";
+    } else if (outcomeType === "returned") {
+      tone = "warning";
+    } else if (stage === "queued" && !hasTruck) {
       tone = "danger";
     } else if (stage === "queued" && ticket.scheduledTime) {
       const late = Date.now() - new Date(ticket.scheduledTime).getTime();
@@ -269,6 +275,8 @@ export function useDispatchJobs() {
       truckName: truck?.truckNumber ?? null,
       truckId: ticket.truckId,
       quantityYd: ticket.quantityYd,
+      outcomeType,
+      responsibility,
       metricLabel,
     };
   }
@@ -339,11 +347,16 @@ export function useDispatchJobs() {
       // ── Completed entry ───────────────────────────────────────────
       if (completedOrders.length > 0) {
         const mappedCompleted = completedOrders.map(mapOrder);
+        const completedTickets = mappedCompleted.flatMap((order) => order.tickets);
+        const completedHasDanger = completedTickets.some((ticket) => ticket.tone === "danger");
+        const completedHasWarning = completedTickets.some((ticket) => ticket.tone === "warning");
         jobs.push({
           ...baseFields,
           id: activeOrders.length > 0 ? `${baseId}__completed` : baseId,
-          priority: "success",
-          stageLabel: "Completed",
+          priority: completedHasDanger ? "danger" : completedHasWarning ? "warning" : "success",
+          stageLabel: completedHasDanger || completedHasWarning
+            ? "Completed with exception"
+            : "Completed",
           orders: mappedCompleted,
           suggestions: [],
           timeGroup: "completed",
@@ -738,22 +751,28 @@ export function useDispatchJobs() {
 
       // Compute next load number from existing tickets
       const existingTickets = ticketsByOrderMap.get(orderId) ?? [];
-      const activeTickets = existingTickets.filter(
-        (t) => getEffectiveOutcomeType(t) !== "cancelled" && !t.voidedAt,
-      );
+      const quantityInPipeline = existingTickets.reduce((sum, ticket) => {
+        const outcomeType = getEffectiveOutcomeType(ticket);
+        const isPipelineTicket =
+          !ticket.voidedAt &&
+          outcomeType === null &&
+          ticket.status !== "completed";
+        return sum + (isPipelineTicket ? ticket.quantityYd : 0);
+      }, 0);
+      const remainingQty = Math.max(0, order.quantityOrdered - order.quantityDelivered - quantityInPipeline);
+      if (remainingQty <= 0) {
+        toast.error("This order is already fully covered by fulfilled and in-pipeline quantity.");
+        return;
+      }
+
       const loadSize = order.loadSize ?? 10;
       const totalLoads = Math.ceil(order.quantityOrdered / loadSize);
-      const existingLoadNumbers = activeTickets
+      const existingLoadNumbers = existingTickets
         .map((t) => t.loadNumber)
         .filter((n): n is number => n != null);
       const nextLoadNumber = existingLoadNumbers.length > 0
         ? Math.max(...existingLoadNumbers) + 1
         : 1;
-
-      if (nextLoadNumber > totalLoads) {
-        toast.error("All loads already dispatched for this order.");
-        return;
-      }
 
       // Compute scheduled time: requestedTime + (loadNumber - 1) * spacing
       const spacingMs = (order.loadSpacingMin ?? 15) * 60_000;
@@ -770,14 +789,16 @@ export function useDispatchJobs() {
         mixId: order.mixId,
         loadNumber: nextLoadNumber,
         totalLoads,
-        quantityYd: loadSize,
+        quantityYd: Math.min(loadSize, remainingQty),
         quantityOrdered: order.quantityOrdered,
         quantityUnit: order.quantityUnit,
         scheduledTime,
         createdBy: "manual",
       });
 
-      toast.success(`${truck.truckNumber} dispatched to ${order.orderNumber} load ${nextLoadNumber}/${totalLoads}`);
+      toast.success(
+        `${truck.truckNumber} dispatched to ${order.orderNumber} load ${formatTicketLoadLabel(nextLoadNumber, totalLoads)}`,
+      );
     },
     [orderMap, truckMap, ticketsByOrderMap, createTicketMut],
   );

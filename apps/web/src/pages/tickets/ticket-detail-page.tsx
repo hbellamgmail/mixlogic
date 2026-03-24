@@ -44,7 +44,13 @@ import {
   responsibilityOptions,
   returnReasons,
 } from "@/lib/status-maps";
-import { getNextStep, getTicketOutcomeSummary, getTicketPermissions } from "@/lib/ticket-utils";
+import {
+  getDefaultReturnedFulfilledQuantity,
+  getMaxExceptionFulfilledQuantity,
+  getNextStep,
+  getTicketOutcomeSummary,
+  getTicketPermissions,
+} from "@/lib/ticket-utils";
 import { useTicketDetail } from "@/hooks/use-ticket-detail";
 import { TicketTimelineTab } from "./components/ticket-timeline-tab";
 import { TicketBatchQcTab } from "./components/ticket-batch-qc-tab";
@@ -90,10 +96,12 @@ export function TicketDetailPage() {
   const [returnedReason, setReturnedReason] = useState<ReturnReason>("site_not_ready");
   const [returnedResponsibility, setReturnedResponsibility] = useState<ResponsibilityValue>("customer");
   const [returnedNotes, setReturnedNotes] = useState("");
+  const [returnedFulfilledQuantity, setReturnedFulfilledQuantity] = useState(0);
   const [rejectedOpen, setRejectedOpen] = useState(false);
   const [rejectedReason, setRejectedReason] = useState<RejectReason>("slump_out_of_spec");
   const [rejectedResponsibility, setRejectedResponsibility] = useState<ResponsibilityValue>("producer");
   const [rejectedNotes, setRejectedNotes] = useState("");
+  const [rejectedFulfilledQuantity, setRejectedFulfilledQuantity] = useState(0);
 
   /* ---- handlers ---- */
 
@@ -121,12 +129,29 @@ export function TicketDetailPage() {
   }
 
   async function handleMarkReturned() {
+    if (!ticket) return;
+    const maxExceptionFulfilledQuantity = getMaxExceptionFulfilledQuantity(ticket);
+    if (
+      !Number.isFinite(returnedFulfilledQuantity) ||
+      returnedFulfilledQuantity < 0 ||
+      returnedFulfilledQuantity > maxExceptionFulfilledQuantity
+    ) {
+      toast.error(`Credited quantity must be between 0 and ${maxExceptionFulfilledQuantity}.`);
+      return;
+    }
+
     try {
-      await markReturnedTicket(returnedReason, returnedResponsibility, returnedNotes || undefined);
+      await markReturnedTicket(
+        returnedReason,
+        returnedResponsibility,
+        returnedNotes || undefined,
+        returnedFulfilledQuantity,
+      );
       setReturnedOpen(false);
       setReturnedReason("site_not_ready");
       setReturnedResponsibility("customer");
       setReturnedNotes("");
+      setReturnedFulfilledQuantity(getDefaultReturnedFulfilledQuantity(ticket));
       toast.success("Ticket marked as returned.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to mark ticket as returned.");
@@ -134,12 +159,29 @@ export function TicketDetailPage() {
   }
 
   async function handleMarkRejected() {
+    if (!ticket) return;
+    const maxExceptionFulfilledQuantity = getMaxExceptionFulfilledQuantity(ticket);
+    if (
+      !Number.isFinite(rejectedFulfilledQuantity) ||
+      rejectedFulfilledQuantity < 0 ||
+      rejectedFulfilledQuantity > maxExceptionFulfilledQuantity
+    ) {
+      toast.error(`Credited quantity must be between 0 and ${maxExceptionFulfilledQuantity}.`);
+      return;
+    }
+
     try {
-      await markRejectedTicket(rejectedReason, rejectedResponsibility, rejectedNotes || undefined);
+      await markRejectedTicket(
+        rejectedReason,
+        rejectedResponsibility,
+        rejectedFulfilledQuantity,
+        rejectedNotes || undefined,
+      );
       setRejectedOpen(false);
       setRejectedReason("slump_out_of_spec");
       setRejectedResponsibility("producer");
       setRejectedNotes("");
+      setRejectedFulfilledQuantity(0);
       toast.success("Ticket marked as rejected.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to mark ticket as rejected.");
@@ -215,6 +257,8 @@ export function TicketDetailPage() {
   } = getTicketPermissions(ticket);
   const nextStep = getNextStep(ticket.status, ticket.truckId, ticket.outcomeType);
   const outcomeSummary = getTicketOutcomeSummary(ticket);
+  const defaultReturnedFulfilledQuantity = getDefaultReturnedFulfilledQuantity(ticket);
+  const maxExceptionFulfilledQuantity = getMaxExceptionFulfilledQuantity(ticket);
 
   return (
     <AppShell>
@@ -279,13 +323,19 @@ export function TicketDetailPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     {canMarkReturned && (
-                      <DropdownMenuItem onClick={() => setReturnedOpen(true)}>
+                      <DropdownMenuItem onClick={() => {
+                        setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity);
+                        setReturnedOpen(true);
+                      }}>
                         <RotateCcw className="mr-2 h-4 w-4" />
                         Mark Returned
                       </DropdownMenuItem>
                     )}
                     {canMarkRejected && (
-                      <DropdownMenuItem onClick={() => setRejectedOpen(true)}>
+                      <DropdownMenuItem onClick={() => {
+                        setRejectedFulfilledQuantity(0);
+                        setRejectedOpen(true);
+                      }}>
                         <AlertTriangle className="mr-2 h-4 w-4" />
                         Mark Rejected
                       </DropdownMenuItem>
@@ -324,6 +374,7 @@ export function TicketDetailPage() {
             { label: "Qty Batched", value: ticket.quantityBatched != null ? `${ticket.quantityBatched} ${ticket.quantityUnit}` : "—" },
             { label: "Qty Discharged", value: ticket.quantityDischarged != null ? `${ticket.quantityDischarged} ${ticket.quantityUnit}` : "—" },
             { label: "Qty Returned", value: ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : "—" },
+            { label: "Qty Fulfilled", value: ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : "—" },
             { label: "Cycle Time", value: ticket.cycleTimeLabel },
             { label: "Wait Time", value: ticket.waitTimeMin != null ? `${ticket.waitTimeMin} min` : "—" },
           ]}
@@ -402,7 +453,7 @@ export function TicketDetailPage() {
           <DialogHeader>
             <DialogTitle>Void Ticket</DialogTitle>
             <DialogDescription>
-              Void ticket <strong>{ticket.ticketNumber}</strong>? This marks it as not billable and excludes it from delivered totals.
+              Void ticket <strong>{ticket.ticketNumber}</strong>? This marks it as not billable and excludes it from fulfilled order totals.
             </DialogDescription>
           </DialogHeader>
           <Input placeholder="Reason for voiding..." value={voidReason} onChange={(e) => setVoidReason(e.target.value)} />
@@ -414,7 +465,7 @@ export function TicketDetailPage() {
       </Dialog>
 
       {/* Returned dialog */}
-      <Dialog open={returnedOpen} onOpenChange={(open) => { if (!open) { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedResponsibility("customer"); setReturnedNotes(""); } }}>
+      <Dialog open={returnedOpen} onOpenChange={(open) => { if (!open) { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedResponsibility("customer"); setReturnedNotes(""); setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Mark Returned</DialogTitle>
@@ -450,6 +501,20 @@ export function TicketDetailPage() {
               </Select>
             </div>
             <div>
+              <label className="mb-1 block text-sm font-medium">Credited To Order</label>
+              <Input
+                type="number"
+                min={0}
+                max={maxExceptionFulfilledQuantity}
+                step="0.1"
+                value={returnedFulfilledQuantity}
+                onChange={(e) => setReturnedFulfilledQuantity(Number(e.target.value || 0))}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Defaults to discharged quantity. Max: {maxExceptionFulfilledQuantity} {ticket.quantityUnit}
+              </p>
+            </div>
+            <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
               <Textarea
                 placeholder="Additional details..."
@@ -460,14 +525,14 @@ export function TicketDetailPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedResponsibility("customer"); setReturnedNotes(""); }}>Back</Button>
+            <Button variant="ghost" onClick={() => { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedResponsibility("customer"); setReturnedNotes(""); setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity); }}>Back</Button>
             <Button onClick={handleMarkReturned}>Mark Returned</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Rejected dialog */}
-      <Dialog open={rejectedOpen} onOpenChange={(open) => { if (!open) { setRejectedOpen(false); setRejectedReason("slump_out_of_spec"); setRejectedResponsibility("producer"); setRejectedNotes(""); } }}>
+      <Dialog open={rejectedOpen} onOpenChange={(open) => { if (!open) { setRejectedOpen(false); setRejectedReason("slump_out_of_spec"); setRejectedResponsibility("producer"); setRejectedNotes(""); setRejectedFulfilledQuantity(0); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Mark Rejected</DialogTitle>
@@ -503,6 +568,20 @@ export function TicketDetailPage() {
               </Select>
             </div>
             <div>
+              <label className="mb-1 block text-sm font-medium">Credited To Order</label>
+              <Input
+                type="number"
+                min={0}
+                max={maxExceptionFulfilledQuantity}
+                step="0.1"
+                value={rejectedFulfilledQuantity}
+                onChange={(e) => setRejectedFulfilledQuantity(Number(e.target.value || 0))}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Enter the quantity that still counts toward the order. Max: {maxExceptionFulfilledQuantity} {ticket.quantityUnit}
+              </p>
+            </div>
+            <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
               <Textarea
                 placeholder="Additional details..."
@@ -513,7 +592,7 @@ export function TicketDetailPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { setRejectedOpen(false); setRejectedReason("slump_out_of_spec"); setRejectedResponsibility("producer"); setRejectedNotes(""); }}>Back</Button>
+            <Button variant="ghost" onClick={() => { setRejectedOpen(false); setRejectedReason("slump_out_of_spec"); setRejectedResponsibility("producer"); setRejectedNotes(""); setRejectedFulfilledQuantity(0); }}>Back</Button>
             <Button variant="destructive" onClick={handleMarkRejected}>
               Mark Rejected
             </Button>

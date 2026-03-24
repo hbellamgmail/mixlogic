@@ -107,6 +107,7 @@ export const ticketUpdateSchema = z.object({
   quantityBatched: z.number().min(0).nullable().optional(),
   quantityDischarged: z.number().min(0).nullable().optional(),
   quantityReturned: z.number().min(0).nullable().optional(),
+  fulfilledQuantityYd: z.number().min(0).nullable().optional(),
   cumulativeDelivered: z.number().min(0).nullable().optional(),
   actualWeights: z.record(z.number()).nullable().optional(),
   targetWeights: z.record(z.number()).nullable().optional(),

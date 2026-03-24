@@ -3,7 +3,7 @@ import type {
   Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
   ExtraCalcMethod, ExtraTrigger, ExtraType,
   FeatureFlags, FuelType, JobStatus, MaterialStatus, MaterialType, MaxTruckSize, MixSpecs, MixStatus,
-  OperationalDefaults, PaymentTerms, PlacementMethod, Plant, PourType, PriceProductType, PriceScope, PriceStatus,
+  OperationalDefaults, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
   PriorityTier, Segment, SpecType, Ticket,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
@@ -342,6 +342,8 @@ export interface DispatchTicketViewModel {
   truckName: string | null;
   truckId: string | null;
   quantityYd: number;
+  outcomeType: import("./entities").TicketOutcomeType | null;
+  responsibility: import("./entities").TicketResponsibility | null;
   /** Stage-specific metric shown in the ticket row */
   metricLabel: string;
 }
@@ -775,6 +777,30 @@ export interface ExtraConfigViewModel {
 /*  Pricing config view-model                                          */
 /* ------------------------------------------------------------------ */
 
+export interface PriceCatalogRow extends Price {
+  productName: string;
+  scopeEntityName: string | null;
+}
+
+export interface PriceCatalogPage {
+  items: PriceCatalogRow[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface PriceCatalogSummary {
+  totalRules: number;
+  activeRules: number;
+  draftRules: number;
+  overrideRules: number;
+  baseRules: number;
+  waivedRules: number;
+}
+
 export interface PriceConfigViewModel {
   id: string;
   productType: PriceProductType;
@@ -1123,6 +1149,7 @@ export interface TicketListViewModel {
   quantityBatched: number | null;
   quantityDischarged: number | null;
   quantityReturned: number | null;
+  fulfilledQuantityYd: number | null;
   quantityUnit: import("./entities").QuantityUnit;
 
   // Scheduling

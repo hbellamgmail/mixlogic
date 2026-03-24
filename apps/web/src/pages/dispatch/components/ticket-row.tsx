@@ -14,6 +14,12 @@ const stageBadge: Record<TicketStage, { label: string; className: string }> = {
   complete: { label: "Complete", className: "bg-muted text-muted-foreground" },
 };
 
+const outcomeBadge = {
+  cancelled: { label: "Cancelled", className: "bg-danger/15 text-danger" },
+  returned: { label: "Returned", className: "bg-warning/15 text-warning" },
+  rejected: { label: "Rejected", className: "bg-danger/15 text-danger" },
+} as const;
+
 interface TicketRowProps {
   ticket: DispatchTicketViewModel;
   onTicketClick?: (ticketId: string) => void;
@@ -22,6 +28,7 @@ interface TicketRowProps {
 export function TicketRow({ ticket, onTicketClick }: TicketRowProps) {
   const badge = stageBadge[ticket.stage];
   const isUnassigned = !ticket.truckName;
+  const exceptionBadge = ticket.outcomeType ? outcomeBadge[ticket.outcomeType] : null;
 
   return (
     <div className="flex items-center gap-3 px-3 py-1.5 text-sm">
@@ -61,6 +68,16 @@ export function TicketRow({ ticket, onTicketClick }: TicketRowProps) {
       >
         {badge.label}
       </span>
+      {exceptionBadge && (
+        <span
+          className={cn(
+            "inline-flex shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+            exceptionBadge.className,
+          )}
+        >
+          {exceptionBadge.label}
+        </span>
+      )}
       <span className="ml-auto shrink-0 text-xs text-muted-foreground">{ticket.metricLabel}</span>
       <span className="w-10 shrink-0 text-right text-xs text-muted-foreground">
         {ticket.quantityYd}yd

@@ -97,8 +97,8 @@ export function OrderQueueTable({
                   <TableHead>Customer</TableHead>
                   <TableHead className="hidden sm:table-cell">Job</TableHead>
                   <TableHead className="hidden md:table-cell">Mix</TableHead>
-                  <TableHead className="text-right">Qty</TableHead>
-                  <TableHead className="hidden lg:table-cell text-right">Fill %</TableHead>
+                  <TableHead className="text-right">Fulfilled</TableHead>
+                  <TableHead className="hidden lg:table-cell text-right">Fulfillment %</TableHead>
                   <TableHead className="hidden sm:table-cell">Time</TableHead>
                   <TableHead className="hidden md:table-cell">Priority</TableHead>
                   <TableHead>Status</TableHead>

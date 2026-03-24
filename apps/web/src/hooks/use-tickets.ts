@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatTime } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
-import { getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
+import { formatTicketLoadLabel, getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 
 const REF_STALE_TIME = 5 * 60 * 1000; // 5 min for reference data
 
@@ -87,12 +87,7 @@ function mapTicketToViewModel(
   const driver = ticket.driverId ? workerLookup.get(ticket.driverId) : null;
   const mix = mixLookup.get(ticket.mixId);
 
-  const loadLabel =
-    ticket.loadNumber && ticket.totalLoads
-      ? `${ticket.loadNumber}/${ticket.totalLoads}`
-      : ticket.loadNumber
-        ? `#${ticket.loadNumber}`
-        : "—";
+  const loadLabel = formatTicketLoadLabel(ticket.loadNumber, ticket.totalLoads);
 
   // Cycle time = departPlantTime → returnPlantTime (full round trip)
   let cycleTimeMin: number | null = null;
@@ -141,6 +136,7 @@ function mapTicketToViewModel(
     quantityBatched: ticket.quantityBatched,
     quantityDischarged: ticket.quantityDischarged,
     quantityReturned: ticket.quantityReturned,
+    fulfilledQuantityYd: ticket.fulfilledQuantityYd,
     quantityUnit: ticket.quantityUnit,
 
     scheduledTime: ticket.scheduledTime,

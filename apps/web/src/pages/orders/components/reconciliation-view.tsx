@@ -197,7 +197,7 @@ export function ReconciliationView() {
         items={[
           { label: "Total Orders", value: totalOrders },
           { label: "Qty Ordered", value: `${totalOrdered.toLocaleString()} yd` },
-          { label: "Qty Delivered", value: `${totalDelivered.toLocaleString()} yd` },
+          { label: "Qty Fulfilled", value: `${totalDelivered.toLocaleString()} yd` },
           { label: "Fill Rate", value: `${overallFillPct}%` },
           { label: "Discrepancies", value: discrepancyCount },
           { label: "Cancelled", value: cancelledCount },

@@ -218,6 +218,7 @@ export interface Ticket {
   quantityBatched: number | null;
   quantityDischarged: number | null;
   quantityReturned: number | null;
+  fulfilledQuantityYd: number | null;
   cumulativeDelivered: number | null;
   quantityUnit: QuantityUnit;
 

@@ -117,6 +117,7 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
                 <TableHead>Driver</TableHead>
                 <TableHead>Plant</TableHead>
                 <TableHead className="text-right">Qty</TableHead>
+                <TableHead className="text-right">Fulfilled</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Billing</TableHead>
                 <TableHead>Scheduled</TableHead>
@@ -143,6 +144,9 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
                     <TableCell>{t.driverName ?? "—"}</TableCell>
                     <TableCell>{t.plantName}</TableCell>
                     <TableCell className="text-right">{t.quantityYd} {t.quantityUnit}</TableCell>
+                    <TableCell className="text-right">
+                      {t.fulfilledQuantityYd != null ? `${t.fulfilledQuantityYd} ${t.quantityUnit}` : "\u2014"}
+                    </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
                         <Badge variant={statusBadgeVariant[t.status] ?? "secondary"}>{capitalize(t.status)}</Badge>
