@@ -1,7 +1,11 @@
-import { and, asc, eq, gt, gte, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 
 import type {
   Price,
+  PriceCatalogPage,
+  PriceCatalogQueryInput,
+  PriceCatalogRow,
+  PriceCatalogSummary,
   PriceCreateInput,
   PriceProductType,
   PriceScope,
@@ -10,7 +14,7 @@ import type {
 } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients, type DcopDatabase } from "../client";
-import { prices, mixes, plantMixes, additives, extras } from "../schema";
+import { additives, areas, customers, extras, jobs, mixes, plantMixes, plants, prices } from "../schema";
 import type { ListOptions } from "./mappers";
 import {
   normalizePriceScopeChain,
@@ -40,6 +44,97 @@ function mapPrice(row: typeof prices.$inferSelect): Price {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,
+  };
+}
+
+const productNameExpr = sql<string>`coalesce(
+  case
+    when ${prices.productType} = 'mix' then ${mixes.code} || ' — ' || ${mixes.name}
+    when ${prices.productType} = 'additive' then ${additives.code} || ' — ' || ${additives.name}
+    when ${prices.productType} = 'extra' then ${extras.code} || ' — ' || ${extras.name}
+    else null
+  end,
+  ${prices.productId}
+)`;
+
+const scopeEntityNameExpr = sql<string | null>`case
+  when ${prices.scope} = 'base' then null
+  else coalesce(
+    case
+      when ${prices.scope} = 'area' then ${areas.name}
+      when ${prices.scope} = 'plant' then ${plants.name}
+      when ${prices.scope} = 'customer' then ${customers.name}
+      when ${prices.scope} = 'job' then ${jobs.code} || ' — ' || ${jobs.name}
+      else null
+    end,
+    ${prices.scopeId}
+  )
+end`;
+
+const scopeRankExpr = sql<number>`case
+  when ${prices.scope} = 'base' then 0
+  when ${prices.scope} = 'area' then 1
+  when ${prices.scope} = 'plant' then 2
+  when ${prices.scope} = 'customer' then 3
+  when ${prices.scope} = 'job' then 4
+  else 5
+end`;
+
+const scopeEntityNullRankExpr = sql<number>`case
+  when ${scopeEntityNameExpr} is null then 0
+  else 1
+end`;
+
+const minQuantityNullRankExpr = sql<number>`case
+  when ${prices.minQuantity} is null then 0
+  else 1
+end`;
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+function buildCatalogConditions(tenantId: string, input: PriceCatalogQueryInput) {
+  const conditions = [eq(prices.tenantId, tenantId), isNull(prices.deletedAt)];
+
+  if (input.productTypes?.length) {
+    conditions.push(inArray(prices.productType, input.productTypes));
+  }
+
+  if (input.scopes?.length) {
+    conditions.push(inArray(prices.scope, input.scopes));
+  }
+
+  if (input.statuses?.length) {
+    conditions.push(inArray(prices.status, input.statuses));
+  }
+
+  if (input.search) {
+    const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+    conditions.push(
+      or(
+        sql`lower(${productNameExpr}) like ${pattern} escape '\'`,
+        sql`lower(coalesce(${scopeEntityNameExpr}, '')) like ${pattern} escape '\'`,
+        sql`lower(coalesce(${prices.notes}, '')) like ${pattern} escape '\'`,
+        sql`lower(${prices.productType}) like ${pattern} escape '\'`,
+        sql`lower(${prices.scope}) like ${pattern} escape '\'`,
+      )!,
+    );
+  }
+
+  return conditions;
+}
+
+function mapPriceCatalogRow(row: {
+  price: typeof prices.$inferSelect;
+  productName: string;
+  scopeEntityName: string | null;
+}): PriceCatalogRow {
+  const price = mapPrice(row.price);
+  return {
+    ...price,
+    productName: row.productName,
+    scopeEntityName: row.scopeEntityName,
   };
 }
 
@@ -160,6 +255,8 @@ async function resolveLegacyPrice(
 export interface PriceConfigRepository {
   getById(priceId: string, tenantId: string): Promise<Price | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Price[]>;
+  listCatalogPage(tenantId: string, input: PriceCatalogQueryInput): Promise<PriceCatalogPage>;
+  getCatalogSummary(tenantId: string): Promise<PriceCatalogSummary>;
   listByScope(tenantId: string, scope: PriceScope, scopeId: string | null): Promise<Price[]>;
   listByProduct(tenantId: string, productType: PriceProductType, productId: string): Promise<Price[]>;
   listByCustomer(tenantId: string, customerId: string): Promise<Price[]>;
@@ -219,6 +316,209 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapPrice);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+      const offset = (page - 1) * pageSize;
+      const conditions = buildCatalogConditions(tenantId, input);
+
+      const [countRow] = await db
+        .select({
+          totalItems: sql<number>`count(*)::int`,
+        })
+        .from(prices)
+        .leftJoin(
+          mixes,
+          and(
+            eq(prices.productType, "mix"),
+            eq(prices.productId, mixes.id),
+            eq(mixes.tenantId, tenantId),
+            isNull(mixes.deletedAt),
+          ),
+        )
+        .leftJoin(
+          additives,
+          and(
+            eq(prices.productType, "additive"),
+            eq(prices.productId, additives.id),
+            eq(additives.tenantId, tenantId),
+            isNull(additives.deletedAt),
+          ),
+        )
+        .leftJoin(
+          extras,
+          and(
+            eq(prices.productType, "extra"),
+            eq(prices.productId, extras.id),
+            eq(extras.tenantId, tenantId),
+            isNull(extras.deletedAt),
+          ),
+        )
+        .leftJoin(
+          areas,
+          and(
+            eq(prices.scope, "area"),
+            eq(prices.scopeId, areas.id),
+            eq(areas.tenantId, tenantId),
+            isNull(areas.deletedAt),
+          ),
+        )
+        .leftJoin(
+          plants,
+          and(
+            eq(prices.scope, "plant"),
+            eq(prices.scopeId, plants.id),
+            eq(plants.tenantId, tenantId),
+            isNull(plants.deletedAt),
+          ),
+        )
+        .leftJoin(
+          customers,
+          and(
+            eq(prices.scope, "customer"),
+            eq(prices.scopeId, customers.id),
+            eq(customers.tenantId, tenantId),
+            isNull(customers.deletedAt),
+          ),
+        )
+        .leftJoin(
+          jobs,
+          and(
+            eq(prices.scope, "job"),
+            eq(prices.scopeId, jobs.id),
+            eq(jobs.tenantId, tenantId),
+            isNull(jobs.deletedAt),
+          ),
+        )
+        .where(and(...conditions));
+
+      const totalItems = Number(countRow?.totalItems ?? 0);
+      const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+      const currentPage = Math.min(page, totalPages);
+      const currentOffset = (currentPage - 1) * pageSize;
+
+      const rows = await db
+        .select({
+          price: prices,
+          productName: productNameExpr,
+          scopeEntityName: scopeEntityNameExpr,
+        })
+        .from(prices)
+        .leftJoin(
+          mixes,
+          and(
+            eq(prices.productType, "mix"),
+            eq(prices.productId, mixes.id),
+            eq(mixes.tenantId, tenantId),
+            isNull(mixes.deletedAt),
+          ),
+        )
+        .leftJoin(
+          additives,
+          and(
+            eq(prices.productType, "additive"),
+            eq(prices.productId, additives.id),
+            eq(additives.tenantId, tenantId),
+            isNull(additives.deletedAt),
+          ),
+        )
+        .leftJoin(
+          extras,
+          and(
+            eq(prices.productType, "extra"),
+            eq(prices.productId, extras.id),
+            eq(extras.tenantId, tenantId),
+            isNull(extras.deletedAt),
+          ),
+        )
+        .leftJoin(
+          areas,
+          and(
+            eq(prices.scope, "area"),
+            eq(prices.scopeId, areas.id),
+            eq(areas.tenantId, tenantId),
+            isNull(areas.deletedAt),
+          ),
+        )
+        .leftJoin(
+          plants,
+          and(
+            eq(prices.scope, "plant"),
+            eq(prices.scopeId, plants.id),
+            eq(plants.tenantId, tenantId),
+            isNull(plants.deletedAt),
+          ),
+        )
+        .leftJoin(
+          customers,
+          and(
+            eq(prices.scope, "customer"),
+            eq(prices.scopeId, customers.id),
+            eq(customers.tenantId, tenantId),
+            isNull(customers.deletedAt),
+          ),
+        )
+        .leftJoin(
+          jobs,
+          and(
+            eq(prices.scope, "job"),
+            eq(prices.scopeId, jobs.id),
+            eq(jobs.tenantId, tenantId),
+            isNull(jobs.deletedAt),
+          ),
+        )
+        .where(and(...conditions))
+        .orderBy(
+          asc(prices.productType),
+          asc(productNameExpr),
+          asc(scopeRankExpr),
+          asc(scopeEntityNullRankExpr),
+          asc(scopeEntityNameExpr),
+          desc(prices.effectiveFrom),
+          asc(minQuantityNullRankExpr),
+          asc(prices.minQuantity),
+          desc(prices.updatedAt),
+          asc(prices.id),
+        )
+        .limit(pageSize)
+        .offset(currentOffset);
+
+      return {
+        items: rows.map(mapPriceCatalogRow),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
+    },
+
+    async getCatalogSummary(tenantId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .select({
+          totalRules: sql<number>`count(*)::int`,
+          activeRules: sql<number>`coalesce(sum(case when ${prices.status} = 'active' then 1 else 0 end), 0)::int`,
+          draftRules: sql<number>`coalesce(sum(case when ${prices.status} = 'draft' then 1 else 0 end), 0)::int`,
+          overrideRules: sql<number>`coalesce(sum(case when ${prices.scope} <> 'base' then 1 else 0 end), 0)::int`,
+          baseRules: sql<number>`coalesce(sum(case when ${prices.scope} = 'base' then 1 else 0 end), 0)::int`,
+          waivedRules: sql<number>`coalesce(sum(case when ${prices.waived} then 1 else 0 end), 0)::int`,
+        })
+        .from(prices)
+        .where(and(eq(prices.tenantId, tenantId), isNull(prices.deletedAt)));
+
+      return {
+        totalRules: Number(row?.totalRules ?? 0),
+        activeRules: Number(row?.activeRules ?? 0),
+        draftRules: Number(row?.draftRules ?? 0),
+        overrideRules: Number(row?.overrideRules ?? 0),
+        baseRules: Number(row?.baseRules ?? 0),
+        waivedRules: Number(row?.waivedRules ?? 0),
+      };
     },
 
     async listByScope(tenantId, scope, scopeId) {

@@ -1,4 +1,5 @@
 import {
+  priceCatalogQuerySchema,
   priceCreateSchema,
   priceUpdateSchema,
   priceResolveInputSchema,
@@ -147,6 +148,13 @@ function toCreateShape(input: {
 export const pricingRouter = router({
   list: authedProcedure.query(({ ctx }) =>
     ctx.repositories.price.listByTenant(ctx.tenantId)),
+
+  listCatalog: authedProcedure
+    .input(priceCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.price.listCatalogPage(ctx.tenantId, input)),
+
+  summary: authedProcedure.query(({ ctx }) =>
+    ctx.repositories.price.getCatalogSummary(ctx.tenantId)),
 
   listPaginated: authedProcedure
     .input(paginationInput)

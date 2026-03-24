@@ -1,10 +1,16 @@
-import type { PriceConfigViewModel, PriceCreateInput } from "@dcop/types";
-import { useMemo, useState } from "react";
+import type {
+  PriceConfigViewModel,
+  PriceCreateInput,
+  PriceProductType,
+  PriceScope,
+  PriceStatus,
+} from "@dcop/types";
+import { useEffect, useMemo, useState } from "react";
 import { BadgeDollarSign, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
-import { FilterBar, matchesFilter } from "@/components/filter-bar";
+import { FilterBar } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
 import { Button } from "@/components/ui/button";
@@ -61,10 +67,76 @@ const FILTER_DIMENSIONS: FilterDimension[] = [
   },
 ];
 
+const PAGE_SIZE = 50;
+
+function toSortedFilterValues<T extends string>(values: Set<string> | undefined): T[] | undefined {
+  if (!values || values.size === 0) return undefined;
+  return Array.from(values).sort() as T[];
+}
+
 export function PricingPage() {
+  const [addOpen, setAddOpen] = useState(false);
+  const [editingPrice, setEditingPrice] = useState<PriceConfigViewModel | null>(null);
+  const [deletingPrice, setDeletingPrice] = useState<PriceConfigViewModel | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [filters, setFilters] = useState<FilterState>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const productTypes = useMemo(
+    () => toSortedFilterValues<PriceProductType>(filters.productType),
+    [filters.productType],
+  );
+  const scopes = useMemo(
+    () => toSortedFilterValues<PriceScope>(filters.scope),
+    [filters.scope],
+  );
+  const statuses = useMemo(
+    () => toSortedFilterValues<PriceStatus>(filters.status),
+    [filters.status],
+  );
+  const filterKey = useMemo(
+    () => JSON.stringify({ productTypes, scopes, statuses }),
+    [productTypes, scopes, statuses],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearchQuery, filterKey]);
+
+  const catalogInput = useMemo(
+    () => ({
+      page,
+      pageSize: PAGE_SIZE,
+      search: debouncedSearchQuery || undefined,
+      productTypes,
+      scopes,
+      statuses,
+    }),
+    [page, debouncedSearchQuery, productTypes, scopes, statuses],
+  );
+
   const {
     prices,
+    summary,
+    page: currentPage,
+    pageSize,
+    totalItems,
+    totalPages,
+    hasPrevious,
+    hasNext,
     isLoading,
+    isFetchingCatalog,
     error,
     createPrice,
     updatePrice,
@@ -76,45 +148,17 @@ export function PricingPage() {
     customers,
     jobs,
     plants,
-  } = usePricing();
+  } = usePricing(catalogInput);
 
-  const [addOpen, setAddOpen] = useState(false);
-  const [editingPrice, setEditingPrice] = useState<PriceConfigViewModel | null>(null);
-  const [deletingPrice, setDeletingPrice] = useState<PriceConfigViewModel | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [filters, setFilters] = useState<FilterState>({});
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const filteredPrices = useMemo(() => {
-    let result = prices.filter(
-      (price) =>
-        matchesFilter(filters.productType, price.productType) &&
-        matchesFilter(filters.scope, price.scope) &&
-        matchesFilter(filters.status, price.status),
-    );
-
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (price) =>
-          price.productName.toLowerCase().includes(query) ||
-          price.productTypeLabel.toLowerCase().includes(query) ||
-          price.scopeLabel.toLowerCase().includes(query) ||
-          (price.scopeEntityName ?? "").toLowerCase().includes(query) ||
-          (price.notes ?? "").toLowerCase().includes(query),
-      );
+  useEffect(() => {
+    const maxPage = Math.max(totalPages, 1);
+    if (page > maxPage) {
+      setPage(maxPage);
     }
+  }, [page, totalPages]);
 
-    return result;
-  }, [filters, prices, searchQuery]);
-
-  const totalRules = prices.length;
-  const activeRules = prices.filter((price) => price.status === "active").length;
-  const draftRules = prices.filter((price) => price.status === "draft").length;
-  const overrideRules = prices.filter((price) => price.scope !== "base").length;
-  const baseRules = prices.filter((price) => price.scope === "base").length;
-  const waivedRules = prices.filter((price) => price.waived).length;
+  const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const pageEnd = totalItems === 0 ? 0 : pageStart + prices.length - 1;
 
   async function handleAdd(values: PriceCreateInput) {
     setIsSaving(true);
@@ -201,12 +245,12 @@ export function PricingPage() {
             <div className="space-y-4">
               <MetricCardGrid
                 items={[
-                  { label: "Total Rules", value: totalRules },
-                  { label: "Active", value: activeRules },
-                  { label: "Draft", value: draftRules },
-                  { label: "Overrides", value: overrideRules },
-                  { label: "Base Rules", value: baseRules },
-                  { label: "Waived Fees", value: waivedRules },
+                  { label: "Total Rules", value: summary.totalRules },
+                  { label: "Active", value: summary.activeRules },
+                  { label: "Draft", value: summary.draftRules },
+                  { label: "Overrides", value: summary.overrideRules },
+                  { label: "Base Rules", value: summary.baseRules },
+                  { label: "Waived Fees", value: summary.waivedRules },
                 ]}
               />
 
@@ -219,7 +263,7 @@ export function PricingPage() {
                 searchPlaceholder="Search pricing rules..."
               />
 
-              {prices.length === 0 && (
+              {summary.totalRules === 0 && (
                 <Card className="flex flex-col items-center justify-center py-16 text-center">
                   <BadgeDollarSign className="mb-3 h-10 w-10 text-muted-foreground/50" />
                   <p className="text-sm font-medium">No pricing rules configured</p>
@@ -229,7 +273,7 @@ export function PricingPage() {
                 </Card>
               )}
 
-              {prices.length > 0 && filteredPrices.length === 0 && (
+              {summary.totalRules > 0 && totalItems === 0 && (
                 <Card className="flex flex-col items-center justify-center py-12 text-center">
                   <p className="text-sm font-medium">No matching pricing rules</p>
                   <p className="mt-1 text-sm text-muted-foreground">
@@ -238,14 +282,45 @@ export function PricingPage() {
                 </Card>
               )}
 
-              {filteredPrices.length > 0 && (
-                <div className="overflow-x-auto rounded-lg border bg-card">
-                  <PricingTable
-                    prices={filteredPrices}
-                    showScope
-                    onEdit={setEditingPrice}
-                    onDelete={setDeletingPrice}
-                  />
+              {totalItems > 0 && (
+                <div className="overflow-hidden rounded-lg border bg-card">
+                  <div className="overflow-x-auto">
+                    <PricingTable
+                      prices={prices}
+                      showScope
+                      onEdit={setEditingPrice}
+                      onDelete={setDeletingPrice}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-sm text-muted-foreground">
+                      Showing {pageStart}-{pageEnd} of {totalItems} matching rules
+                      {isFetchingCatalog ? " · Updating..." : ""}
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                      <span className="text-sm text-muted-foreground">
+                        Page {currentPage} of {totalPages}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setPage(Math.max(currentPage - 1, 1))}
+                          disabled={!hasPrevious || isFetchingCatalog}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setPage(currentPage + 1)}
+                          disabled={!hasNext || isFetchingCatalog}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

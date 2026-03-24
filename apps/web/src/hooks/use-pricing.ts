@@ -1,6 +1,6 @@
 import type {
   Additive, Area, Customer, Extra, Job, Mix, Plant, Price,
-  PriceConfigViewModel, PriceCreateInput, PriceUpdateInput, UiTone,
+  PriceCatalogQueryInput, PriceCatalogRow, PriceConfigViewModel, PriceCreateInput, PriceUpdateInput, UiTone,
 } from "@dcop/types";
 import { useMemo } from "react";
 
@@ -99,7 +99,7 @@ function resolveScopeEntityName(
 /* ------------------------------------------------------------------ */
 
 function mapPriceToViewModel(
-  p: Price,
+  p: Price | PriceCatalogRow,
   mixMap: Map<string, Mix>,
   additiveMap: Map<string, Additive>,
   extraMap: Map<string, Extra>,
@@ -108,15 +108,24 @@ function mapPriceToViewModel(
   jobMap: Map<string, Job>,
   plantMap: Map<string, Plant>,
 ): PriceConfigViewModel {
+  const productName =
+    "productName" in p
+      ? p.productName
+      : resolveProductName(p, mixMap, additiveMap, extraMap);
+  const scopeEntityName =
+    "scopeEntityName" in p
+      ? p.scopeEntityName
+      : resolveScopeEntityName(p, areaMap, customerMap, jobMap, plantMap);
+
   return {
     id: p.id,
     productType: p.productType,
     productId: p.productId,
-    productName: resolveProductName(p, mixMap, additiveMap, extraMap),
+    productName,
     productTypeLabel: priceProductTypeLabel[p.productType] ?? p.productType,
     scope: p.scope,
     scopeId: p.scopeId,
-    scopeEntityName: resolveScopeEntityName(p, areaMap, customerMap, jobMap, plantMap),
+    scopeEntityName,
     scopeLabel: priceScopeLabel[p.scope] ?? p.scope,
 
     pricePerUnit: p.pricePerUnit,
@@ -161,10 +170,13 @@ function buildMap<T extends { id: string }>(data: T[] | undefined): Map<string, 
 /*  Main hook — standalone /pricing page                               */
 /* ------------------------------------------------------------------ */
 
-export function usePricing() {
+export function usePricing(catalogInput: PriceCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const pricesQuery = trpc.pricing.list.useQuery();
+  const catalogQuery = trpc.pricing.listCatalog.useQuery(catalogInput, {
+    placeholderData: (previousData) => previousData,
+  });
+  const summaryQuery = trpc.pricing.summary.useQuery();
 
   // Reference data
   const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
@@ -179,6 +191,8 @@ export function usePricing() {
   const createMut = trpc.pricing.create.useMutation({
     onSuccess: () => {
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
       utils.pricing.listByCustomer.invalidate();
       utils.pricing.listByJob.invalidate();
     },
@@ -186,6 +200,8 @@ export function usePricing() {
   const updateMut = trpc.pricing.update.useMutation({
     onSuccess: () => {
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
       utils.pricing.listByCustomer.invalidate();
       utils.pricing.listByJob.invalidate();
     },
@@ -193,6 +209,8 @@ export function usePricing() {
   const deleteMut = trpc.pricing.delete.useMutation({
     onSuccess: () => {
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
       utils.pricing.listByCustomer.invalidate();
       utils.pricing.listByJob.invalidate();
     },
@@ -210,16 +228,31 @@ export function usePricing() {
   // Map to view models
   const prices: PriceConfigViewModel[] = useMemo(
     () =>
-      (pricesQuery.data ?? []).map((p) =>
+      (catalogQuery.data?.items ?? []).map((p) =>
         mapPriceToViewModel(p, mixMap, additiveMap, extraMap, areaMap, customerMap, jobMap, plantMap),
       ),
-    [pricesQuery.data, mixMap, additiveMap, extraMap, areaMap, customerMap, jobMap, plantMap],
+    [catalogQuery.data?.items, mixMap, additiveMap, extraMap, areaMap, customerMap, jobMap, plantMap],
   );
 
   return {
     prices,
-    isLoading: pricesQuery.isLoading,
-    error: pricesQuery.error,
+    summary: summaryQuery.data ?? {
+      totalRules: 0,
+      activeRules: 0,
+      draftRules: 0,
+      overrideRules: 0,
+      baseRules: 0,
+      waivedRules: 0,
+    },
+    page: catalogQuery.data?.page ?? catalogInput.page,
+    pageSize: catalogQuery.data?.pageSize ?? catalogInput.pageSize,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isLoading: catalogQuery.isLoading || summaryQuery.isLoading,
+    isFetchingCatalog: catalogQuery.isFetching,
+    error: catalogQuery.error ?? summaryQuery.error,
     createPrice: (input: PriceCreateInput) => createMut.mutateAsync(input),
     updatePrice: (priceId: string, input: PriceUpdateInput) =>
       updateMut.mutateAsync({ priceId, ...input }),
@@ -254,18 +287,24 @@ export function usePricingByCustomer(customerId: string) {
     onSuccess: () => {
       utils.pricing.listByCustomer.invalidate({ customerId });
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
     },
   });
   const updateMut = trpc.pricing.update.useMutation({
     onSuccess: () => {
       utils.pricing.listByCustomer.invalidate({ customerId });
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
     },
   });
   const deleteMut = trpc.pricing.delete.useMutation({
     onSuccess: () => {
       utils.pricing.listByCustomer.invalidate({ customerId });
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
     },
   });
 
@@ -323,18 +362,24 @@ export function usePricingByJob(jobId: string) {
     onSuccess: () => {
       utils.pricing.listByJob.invalidate({ jobId });
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
     },
   });
   const updateMut = trpc.pricing.update.useMutation({
     onSuccess: () => {
       utils.pricing.listByJob.invalidate({ jobId });
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
     },
   });
   const deleteMut = trpc.pricing.delete.useMutation({
     onSuccess: () => {
       utils.pricing.listByJob.invalidate({ jobId });
       utils.pricing.list.invalidate();
+      utils.pricing.listCatalog.invalidate();
+      utils.pricing.summary.invalidate();
     },
   });
 

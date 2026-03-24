@@ -15,7 +15,7 @@
     "db:migrate": "DATABASE_URL=${DATABASE_URL:-postgresql://dcop:dcop@127.0.0.1:5432/dcop} pnpm --filter @dcop/db migrate",
     "db:seed": "DATABASE_URL=${DATABASE_URL:-postgresql://dcop:dcop@127.0.0.1:5432/dcop} pnpm --filter @dcop/db seed",
     "db:reset": "docker compose down -v && docker compose up -d postgres && pnpm db:migrate && pnpm db:seed",
-    "test:pricing-phase1": "node --import tsx --test packages/db/src/repositories/price-rules.test.ts apps/api/src/routers/pricing.test.ts",
+    "test:pricing-phase1": "node --import tsx --test packages/db/src/repositories/price-rules.test.ts packages/db/src/repositories/price-catalog.test.ts apps/api/src/routers/pricing.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && turbo run typecheck",
     "check": "pnpm typecheck && pnpm design:check && pnpm build && pnpm harness"
   },

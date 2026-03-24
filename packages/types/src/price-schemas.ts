@@ -4,6 +4,28 @@ export const priceProductTypeSchema = z.enum(["mix", "additive", "extra"]);
 export const priceScopeSchema = z.enum(["base", "area", "plant", "customer", "job"]);
 export const priceStatusSchema = z.enum(["draft", "active"]);
 
+const optionalCatalogSearchSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .optional()
+  .transform((value) => (value ? value : undefined));
+
+const optionalCatalogFilterArray = <T extends z.ZodTypeAny>(schema: T) =>
+  z
+    .array(schema)
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined));
+
+export const priceCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  productTypes: optionalCatalogFilterArray(priceProductTypeSchema),
+  scopes: optionalCatalogFilterArray(priceScopeSchema),
+  statuses: optionalCatalogFilterArray(priceStatusSchema),
+});
+
 export const priceCreateSchema = z
   .object({
     productType: priceProductTypeSchema,
@@ -81,3 +103,4 @@ export type PriceCreateInput = z.infer<typeof priceCreateSchema>;
 export type PriceUpdateInput = z.infer<typeof priceUpdateSchema>;
 export type PriceResolveInput = z.infer<typeof priceResolveInputSchema>;
 export type PriceBulkCreateInput = z.infer<typeof priceBulkCreateSchema>;
+export type PriceCatalogQueryInput = z.infer<typeof priceCatalogQuerySchema>;

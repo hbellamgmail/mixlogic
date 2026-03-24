@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { Price, PriceCreateInput } from "@dcop/types";
+import type {
+  Price,
+  PriceCatalogPage,
+  PriceCatalogQueryInput,
+  PriceCatalogSummary,
+  PriceCreateInput,
+} from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 
 import type { Context } from "../context";
@@ -33,9 +39,33 @@ function makePrice(overrides: Partial<Price> = {}): Price {
   };
 }
 
+function makeCatalogPage(): PriceCatalogPage {
+  return {
+    items: [
+      {
+        ...makePrice({
+          scope: "base",
+          scopeId: null,
+        }),
+        productName: "MX-001 — Test Mix",
+        scopeEntityName: null,
+      },
+    ],
+    page: 1,
+    pageSize: 50,
+    totalItems: 1,
+    totalPages: 1,
+    hasPrevious: false,
+    hasNext: false,
+  };
+}
+
 function makeContext(overrides?: {
   overlappingPrice?: Price | null;
   currentPrice?: Price | null;
+  catalogPage?: PriceCatalogPage;
+  summary?: PriceCatalogSummary;
+  onListCatalog?: (input: PriceCatalogQueryInput) => void;
 }) {
   const repositories = {
     price: {
@@ -52,6 +82,19 @@ function makeContext(overrides?: {
       listByProduct: async () => [],
       listByCustomer: async () => [],
       listByJob: async () => [],
+      listCatalogPage: async (_tenantId: string, input: PriceCatalogQueryInput) => {
+        overrides?.onListCatalog?.(input);
+        return overrides?.catalogPage ?? makeCatalogPage();
+      },
+      getCatalogSummary: async () =>
+        overrides?.summary ?? {
+          totalRules: 1,
+          activeRules: 1,
+          draftRules: 0,
+          overrideRules: 0,
+          baseRules: 1,
+          waivedRules: 0,
+        },
       resolvePrice: async () => null,
     },
     mix: { getById: async () => ({ id: "mix_1" }) },
@@ -122,4 +165,73 @@ test("pricing.update validates the merged row before saving", async () => {
       }),
     /effectiveTo must be on or after effectiveFrom/,
   );
+});
+
+test("pricing.listCatalog normalizes trimmed search and forwards catalog filters", async () => {
+  let capturedInput: PriceCatalogQueryInput | null = null;
+  const caller = pricingRouter.createCaller(
+    makeContext({
+      onListCatalog: (input) => {
+        capturedInput = input;
+      },
+    }),
+  );
+
+  const result = await caller.listCatalog({
+    page: 2,
+    pageSize: 50,
+    search: "  acme  ",
+    productTypes: ["mix"],
+    scopes: ["customer"],
+    statuses: ["active"],
+  });
+
+  assert.equal(result.page, 1);
+  assert.deepEqual(capturedInput, {
+    page: 2,
+    pageSize: 50,
+    search: "acme",
+    productTypes: ["mix"],
+    scopes: ["customer"],
+    statuses: ["active"],
+  });
+});
+
+test("pricing.listCatalog rejects invalid pagination input", async () => {
+  const caller = pricingRouter.createCaller(makeContext());
+
+  await assert.rejects(
+    () =>
+      caller.listCatalog({
+        page: 0,
+        pageSize: 50,
+      }),
+    /greater than or equal to 1/,
+  );
+});
+
+test("pricing.summary returns tenant-wide catalog totals", async () => {
+  const caller = pricingRouter.createCaller(
+    makeContext({
+      summary: {
+        totalRules: 55,
+        activeRules: 54,
+        draftRules: 1,
+        overrideRules: 2,
+        baseRules: 53,
+        waivedRules: 0,
+      },
+    }),
+  );
+
+  const summary = await caller.summary();
+
+  assert.deepEqual(summary, {
+    totalRules: 55,
+    activeRules: 54,
+    draftRules: 1,
+    overrideRules: 2,
+    baseRules: 53,
+    waivedRules: 0,
+  });
 });
