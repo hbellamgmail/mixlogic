@@ -1,7 +1,6 @@
 import type {
   ReturnDisposition,
   ReturnReason,
-  TicketOutcome,
   TicketOutcomeType,
   TicketResponsibility,
   TicketStatus,
@@ -54,7 +53,6 @@ const REJECTABLE_TICKET_STATUSES = new Set([
 type TicketOutcomeBadgeVariant = "secondary" | "info" | "warning" | "danger";
 
 type TicketOutcomeStateInput = {
-  outcome?: TicketOutcome | null;
   outcomeType?: TicketOutcomeType | null;
   responsibility?: TicketResponsibility | null;
   outcomeReason?: string | null;
@@ -141,11 +139,10 @@ export function getTicketOutcomeSummary(ticket: TicketOutcomeStateInput): {
 
 export function getNextStep(
   status: TicketStatus,
-  heldAt: Date | null,
   truckId: string | null,
   outcomeType?: TicketOutcomeType | null,
 ): { label: string; toStatus: TicketStatus } | null {
-  if (heldAt || outcomeType === "cancelled") return null; // held/cancelled tickets show no next step
+  if (outcomeType === "cancelled") return null;
   const transitions = TICKET_TRANSITIONS[status];
   if (!transitions || transitions.length === 0) return null;
 
@@ -159,17 +156,14 @@ export function getNextStep(
 
 export function getTicketPermissions(ticket: {
   status: string;
-  outcome: TicketOutcome | null;
   outcomeType?: TicketOutcomeType | null;
   responsibility?: TicketResponsibility | null;
   billingStatus: string;
-  heldAt: Date | null;
   voidedAt: Date | null;
 }) {
   const outcomeType = getEffectiveOutcomeType(ticket);
   const responsibility = getEffectiveResponsibility(ticket);
   const isTerminal = ticket.status === "completed" || outcomeType === "cancelled";
-  const isHeld = !!ticket.heldAt;
   const isVoided = !!ticket.voidedAt;
   const isRejected = outcomeType === "rejected";
   const isReturned = outcomeType === "returned";
@@ -179,12 +173,10 @@ export function getTicketPermissions(ticket: {
     outcomeType,
     responsibility,
     isTerminal,
-    isHeld,
     isVoided,
     isRejected,
     isReturned,
     hasOutcome,
-    canHold: !isTerminal && !isHeld && (ticket.status === "scheduled" || ticket.status === "assigned"),
     canCancel: ["scheduled", "assigned"].includes(ticket.status) && !hasOutcome && !isVoided,
     canMarkReturned: RETURNABLE_TICKET_STATUSES.has(ticket.status) && !hasOutcome && !isVoided,
     canMarkRejected: REJECTABLE_TICKET_STATUSES.has(ticket.status) && !hasOutcome && !isVoided,

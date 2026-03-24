@@ -114,7 +114,6 @@ export function OrderDetailPage() {
         loadNumber: t.loadNumber,
         status: t.status,
         outcomeType: t.outcomeType,
-        outcome: t.outcome,
       })),
     );
   }, [order, tickets]);

@@ -148,14 +148,9 @@ export function mapOrder(row: typeof orders.$inferSelect): Order {
 export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
   const outcomeType = getEffectiveTicketOutcomeType({
     outcomeType: (row.outcomeType as Ticket["outcomeType"]) ?? null,
-    outcome: (row.outcome as Ticket["outcome"]) ?? null,
-    returnReason: (row.returnReason as Ticket["returnReason"]) ?? null,
-    returnDisposition: (row.returnDisposition as Ticket["returnDisposition"]) ?? null,
-    quantityReturned: row.quantityReturned,
   });
   const responsibility = getEffectiveTicketResponsibility({
     responsibility: (row.responsibility as Ticket["responsibility"]) ?? null,
-    outcome: (row.outcome as Ticket["outcome"]) ?? null,
   });
 
   return {
@@ -182,10 +177,8 @@ export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     quantityUnit: (row.quantityUnit ?? "yd") as Ticket["quantityUnit"],
     status: row.status as Ticket["status"],
     billingStatus: (row.billingStatus ?? "unbilled") as Ticket["billingStatus"],
-    heldAt: row.heldAt ?? null,
     outcomeType,
     responsibility,
-    outcome: (row.outcome as Ticket["outcome"]) ?? null,
     outcomeAt: row.outcomeAt ?? null,
     outcomeReason: row.outcomeReason ?? null,
     outcomeNotes: row.outcomeNotes ?? null,
@@ -222,14 +215,6 @@ export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     returnReason: row.returnReason as Ticket["returnReason"],
     returnNotes: row.returnNotes,
     returnDisposition: row.returnDisposition as Ticket["returnDisposition"],
-    rejectedAt: row.rejectedAt,
-    rejectReason: row.rejectReason as Ticket["rejectReason"],
-    rejectNotes: row.rejectNotes,
-    rejectFault: row.rejectFault as Ticket["rejectFault"],
-    cancelledAt: row.cancelledAt,
-    cancelledBy: row.cancelledBy,
-    cancelReason: row.cancelReason as Ticket["cancelReason"],
-    cancelChargeType: row.cancelChargeType as Ticket["cancelChargeType"],
     voidedAt: row.voidedAt,
     voidedBy: row.voidedBy,
     voidReason: row.voidReason,

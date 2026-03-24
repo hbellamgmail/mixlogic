@@ -51,3 +51,5 @@ export const publicProcedure = t.procedure;
 export const authedProcedure = t.procedure.use(isAuthed);
 export const dispatcherProcedure = t.procedure.use(requireRole("dispatcher"));
 export const adminProcedure = t.procedure.use(requireRole("admin"));
+// Temporary billing boundary: use admin until a dedicated billing role exists.
+export const billingProcedure = t.procedure.use(requireRole("admin"));

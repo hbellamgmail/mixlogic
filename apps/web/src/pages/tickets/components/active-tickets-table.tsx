@@ -2,7 +2,7 @@ import type { TicketListViewModel, TicketStatus, TicketStatusPhase } from "@dcop
 import { TICKET_TRANSITIONS } from "@dcop/types";
 import { Link } from "react-router-dom";
 import {
-  MoreHorizontal, Pencil, XCircle, Pause, Play,
+  MoreHorizontal, Pencil, XCircle,
   ChevronRight,
 } from "lucide-react";
 
@@ -67,8 +67,6 @@ interface ActiveTicketsTableProps {
   tickets: TicketListViewModel[];
   onEdit: (ticket: TicketListViewModel) => void;
   onCancel: (ticket: TicketListViewModel) => void;
-  onHold?: (ticket: TicketListViewModel) => void;
-  onResume?: (ticket: TicketListViewModel) => void;
   onTransition?: (ticket: TicketListViewModel, toStatus: TicketStatus) => void;
 }
 
@@ -76,8 +74,6 @@ export function ActiveTicketsTable({
   tickets,
   onEdit,
   onCancel,
-  onHold,
-  onResume,
   onTransition,
 }: ActiveTicketsTableProps) {
   // Group by phase
@@ -121,7 +117,6 @@ export function ActiveTicketsTable({
                   {group.map((ticket) => {
                     const permissions = getTicketPermissions(ticket);
                     const outcomeSummary = getTicketOutcomeSummary(ticket);
-                    const held = permissions.isHeld;
                     const voided = permissions.isVoided;
 
                     // Valid advance transitions (exclude back-to-scheduled)
@@ -166,7 +161,6 @@ export function ActiveTicketsTable({
                                 {outcomeSummary.shortLabel}
                               </Badge>
                             )}
-                            {held && <Badge variant="outline" className="border-warning px-1 text-xs text-warning">Held</Badge>}
                             {voided && <Badge variant="secondary" className="px-1 text-xs">Void</Badge>}
                           </div>
                         </TableCell>
@@ -192,7 +186,7 @@ export function ActiveTicketsTable({
                               </DropdownMenuItem>
 
                               {/* Advance transitions */}
-                              {transitions.length > 0 && onTransition && !held && (
+                              {transitions.length > 0 && onTransition && (
                                 transitions.length === 1 ? (
                                   <DropdownMenuItem onClick={() => onTransition(ticket, transitions[0])}>
                                     <ChevronRight className="mr-2 h-4 w-4" />
@@ -213,20 +207,6 @@ export function ActiveTicketsTable({
                                     </DropdownMenuSubContent>
                                   </DropdownMenuSub>
                                 )
-                              )}
-
-                              {/* Hold / Resume */}
-                              {permissions.canHold && onHold && (
-                                <DropdownMenuItem onClick={() => onHold(ticket)}>
-                                  <Pause className="mr-2 h-4 w-4" />
-                                  Hold
-                                </DropdownMenuItem>
-                              )}
-                              {held && onResume && (
-                                <DropdownMenuItem onClick={() => onResume(ticket)}>
-                                  <Play className="mr-2 h-4 w-4" />
-                                  Resume
-                                </DropdownMenuItem>
                               )}
 
                               <DropdownMenuSeparator />

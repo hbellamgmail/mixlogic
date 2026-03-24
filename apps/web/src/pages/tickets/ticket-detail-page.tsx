@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  ArrowLeft, XCircle, Ban, ChevronRight, Pause, Play,
+  ArrowLeft, XCircle, Ban, ChevronRight,
   AlertTriangle, MoreHorizontal, RotateCcw,
 } from "lucide-react";
 import type { RejectReason, ReturnReason, TicketResponsibility, TicketStatus } from "@dcop/types";
@@ -74,8 +74,6 @@ export function TicketDetailPage() {
     removeExtra,
     removeAdditive,
     transitionTicket,
-    holdTicket,
-    resumeTicket,
     markReturnedTicket,
     markRejectedTicket,
     assignTruckDriver,
@@ -88,8 +86,6 @@ export function TicketDetailPage() {
   const [cancelNotes, setCancelNotes] = useState("");
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
-  const [holdOpen, setHoldOpen] = useState(false);
-  const [holdReason, setHoldReason] = useState("");
   const [returnedOpen, setReturnedOpen] = useState(false);
   const [returnedReason, setReturnedReason] = useState<ReturnReason>("site_not_ready");
   const [returnedResponsibility, setReturnedResponsibility] = useState<ResponsibilityValue>("customer");
@@ -121,26 +117,6 @@ export function TicketDetailPage() {
       toast.success("Ticket voided.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to void ticket.");
-    }
-  }
-
-  async function handleHold() {
-    try {
-      await holdTicket(holdReason || undefined);
-      setHoldOpen(false);
-      setHoldReason("");
-      toast.success("Ticket placed on hold.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to hold ticket.");
-    }
-  }
-
-  async function handleResume() {
-    try {
-      await resumeTicket();
-      toast.success("Ticket resumed.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to resume ticket.");
     }
   }
 
@@ -231,15 +207,13 @@ export function TicketDetailPage() {
   /* ---- derived state ---- */
 
   const {
-    isHeld,
     isVoided,
-    canHold,
     canCancel,
     canMarkReturned,
     canMarkRejected,
     canVoid,
   } = getTicketPermissions(ticket);
-  const nextStep = getNextStep(ticket.status, ticket.heldAt, ticket.truckId, ticket.outcomeType);
+  const nextStep = getNextStep(ticket.status, ticket.truckId, ticket.outcomeType);
   const outcomeSummary = getTicketOutcomeSummary(ticket);
 
   return (
@@ -266,7 +240,6 @@ export function TicketDetailPage() {
                 {outcomeSummary.label && outcomeSummary.badgeVariant && (
                   <Badge variant={outcomeSummary.badgeVariant}>{outcomeSummary.label}</Badge>
                 )}
-                {isHeld && <Badge variant="outline" className="border-warning text-warning">Held</Badge>}
                 {outcomeSummary.responsibilityLabel && outcomeSummary.responsibilityVariant && (
                   <Badge variant={outcomeSummary.responsibilityVariant}>{outcomeSummary.responsibilityLabel}</Badge>
                 )}
@@ -284,22 +257,8 @@ export function TicketDetailPage() {
 
             {/* Primary action + Actions dropdown */}
             <div className="flex items-center gap-2">
-              {/* Resume button when held */}
-              {isHeld && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-warning text-warning hover:bg-warning/10"
-                  disabled={isTransitioning}
-                  onClick={handleResume}
-                >
-                  <Play className="mr-1.5 h-3.5 w-3.5" />
-                  Resume
-                </Button>
-              )}
-
               {/* Next Step primary button */}
-              {nextStep && !isHeld && (
+              {nextStep && (
                 <Button
                   size="sm"
                   disabled={isTransitioning}
@@ -311,7 +270,7 @@ export function TicketDetailPage() {
               )}
 
               {/* Actions dropdown — only render when there are actions */}
-              {(canHold || isHeld || canMarkReturned || canMarkRejected || canCancel || canVoid) && (
+              {(canMarkReturned || canMarkRejected || canCancel || canVoid) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
@@ -319,20 +278,6 @@ export function TicketDetailPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {/* Hold / Resume */}
-                    {canHold && (
-                      <DropdownMenuItem onClick={() => setHoldOpen(true)}>
-                        <Pause className="mr-2 h-4 w-4" />
-                        Hold
-                      </DropdownMenuItem>
-                    )}
-                    {isHeld && (
-                      <DropdownMenuItem onClick={handleResume}>
-                        <Play className="mr-2 h-4 w-4" />
-                        Resume
-                      </DropdownMenuItem>
-                    )}
-
                     {canMarkReturned && (
                       <DropdownMenuItem onClick={() => setReturnedOpen(true)}>
                         <RotateCcw className="mr-2 h-4 w-4" />
@@ -347,7 +292,7 @@ export function TicketDetailPage() {
                     )}
 
                     {/* Separator before destructive actions */}
-                    {(canHold || isHeld || canMarkReturned || canMarkRejected) && (canCancel || canVoid) && (
+                    {(canMarkReturned || canMarkRejected) && (canCancel || canVoid) && (
                       <DropdownMenuSeparator />
                     )}
 
@@ -372,25 +317,6 @@ export function TicketDetailPage() {
             </div>
           </div>
         </div>
-
-        {/* Hold banner */}
-        {isHeld && (
-          <div className="flex items-center gap-3 rounded-lg border border-warning bg-warning/10 px-4 py-3">
-            <Pause className="h-4 w-4 text-warning" />
-            <p className="flex-1 text-sm font-medium text-warning">
-              This ticket is on hold.
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-warning text-warning hover:bg-warning/10"
-              disabled={isTransitioning}
-              onClick={handleResume}
-            >
-              Resume
-            </Button>
-          </div>
-        )}
 
         {/* Metrics */}
         <MetricCardGrid
@@ -483,23 +409,6 @@ export function TicketDetailPage() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => { setVoidOpen(false); setVoidReason(""); }}>Back</Button>
             <Button variant="destructive" onClick={handleVoid}>Void Ticket</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Hold dialog */}
-      <Dialog open={holdOpen} onOpenChange={(open) => { if (!open) { setHoldOpen(false); setHoldReason(""); } }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Hold Ticket</DialogTitle>
-            <DialogDescription>
-              Place ticket <strong>{ticket.ticketNumber}</strong> on hold? Transitions will be blocked until resumed.
-            </DialogDescription>
-          </DialogHeader>
-          <Input placeholder="Reason (optional)..." value={holdReason} onChange={(e) => setHoldReason(e.target.value)} />
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => { setHoldOpen(false); setHoldReason(""); }}>Back</Button>
-            <Button variant="default" onClick={handleHold}>Hold Ticket</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

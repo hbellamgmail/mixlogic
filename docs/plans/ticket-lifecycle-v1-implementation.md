@@ -29,12 +29,12 @@ Move the ticket lifecycle from the current outcome model to the approved V1 cont
   - [pages/tickets/components/active-tickets-table.tsx](/Users/davidwen/Documents/git/dcop/apps/web/src/pages/tickets/components/active-tickets-table.tsx)
   - [pages/tickets/components/ticket-returns-tab.tsx](/Users/davidwen/Documents/git/dcop/apps/web/src/pages/tickets/components/ticket-returns-tab.tsx)
 - contracts that change
-  - `TicketOutcome` -> split into `outcomeType` + `responsibility`
+  - legacy ticket outcome enum -> `outcomeType` + `responsibility`
   - reject/cancel mutations -> `cancelTicket`, `markReturned`, `markRejected`
   - ticket hold -> not actively surfaced in V1 UI
 - harness / eval impact
   - no direct copilot rule change in phase 1
-  - if copilot or mock scenarios consume `ticket.outcome`, add compatibility mapping fixtures before removing old fields
+  - if copilot or mock scenarios consume ticket exception fields, align them to the V1 contract
 
 ## Target Model
 
@@ -59,7 +59,7 @@ Current -> V1:
 | `outcome = rejected_not_billable` | `outcomeType = rejected`, `responsibility = producer` | direct map |
 | `outcome = rejected_billable` | `outcomeType = rejected`, `responsibility = customer` | direct map |
 | `outcome = rejected_disputed` | `outcomeType = rejected`, `responsibility = disputed` | direct map |
-| `heldAt` on ticket | keep physically for compatibility, but remove from V1 UI flow | do not expand further |
+| `heldAt` on ticket | remove from the ticket model | order hold remains the supported hold concept |
 
 Important limitation:
 - historical data does **not** reliably distinguish `returned` from `rejected`
@@ -67,7 +67,7 @@ Important limitation:
 
 ## Rollout Strategy
 
-Use an additive migration first, then move behavior, then remove obsolete paths.
+Use an additive migration first, then move behavior, then remove obsolete paths. The final pre-launch cleanup removes the obsolete ticket fields entirely.
 
 ### Phase 0: Contract Freeze
 
@@ -154,9 +154,8 @@ Target mutations:
   - unchanged in concept, but billing derivation should use V1 fields
 
 Compatibility strategy:
-- keep existing `reject` route temporarily as an alias/wrapper if needed
 - remove direct lifecycle writes from generic `ticket.update`
-- leave `updateOutcome` either deprecated or rewritten as a narrow V1 outcome editor
+- remove legacy `reject` and `updateOutcome` routes before launch so dispatcher-facing APIs use only V1 actions
 
 Files:
 - [apps/api/src/routers/ticket.ts](/Users/davidwen/Documents/git/dcop/apps/api/src/routers/ticket.ts)
@@ -197,13 +196,21 @@ Verification:
 
 ### Phase 6: Compatibility Cleanup
 
-After the UI and API are stable:
-- deprecate old `outcome` reads in app code
-- reduce legacy `rejectFault` / `cancelReason` coupling
-- decide whether to keep old columns for audit only or remove them in a later migration
+Completed in the pre-launch cleanup pass:
+- stop live mutations from backfilling legacy ticket exception columns
+- remove old ticket `outcome` reads from app code
+- remove ticket-level `heldAt` from the active ticket model
+- add [0026_drop_ticket_legacy_exception_fields.sql](/Users/davidwen/Documents/git/dcop/packages/db/migrations/0026_drop_ticket_legacy_exception_fields.sql) to drop the old ticket columns
 - refresh [ticket-status-flow.drawio](/Users/davidwen/Documents/git/dcop/docs/ticket-status-flow.drawio) to reflect V1
 
 ## Specific Design Decisions to Implement
+
+### Temporary Billing Boundary
+
+Until a dedicated billing role exists in tenant membership:
+- gate `void` behind `admin`
+- gate `updateBillingStatus` behind `admin`
+- treat this as a temporary finance boundary for pre-launch use
 
 ### Cancel Boundary
 
@@ -228,7 +235,7 @@ Implement as:
 V1 implementation recommendation:
 - do not remove the DB column immediately
 - remove it from primary UI flows
-- stop expanding business logic around it
+- stop expanding business logic around it and remove active ticket hold/resume routes before launch
 - keep order hold as the real first-class hold
 
 ### Billing Lock

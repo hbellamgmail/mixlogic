@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, notInArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt } from "drizzle-orm";
 
 import type {
   Ticket,
@@ -157,11 +157,8 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
         "grossWeightLbs", "tareWeightLbs", "netWeightLbs",
         "hmaTemperatureF", "acContentPct",
         "returnReason", "returnNotes", "returnDisposition",
-        "rejectedAt", "rejectReason", "rejectNotes", "rejectFault",
-        "cancelledAt", "cancelledBy", "cancelReason", "cancelChargeType",
         "voidedAt", "voidedBy", "voidReason",
-        "heldAt",
-        "outcome", "outcomeAt", "outcomeReason", "outcomeNotes", "outcomeBy",
+        "outcomeAt", "outcomeReason", "outcomeNotes", "outcomeBy",
         "customerSignature", "signedByName", "signedAt",
         "waitTimeMin", "isShortLoad", "isOvertime",
         "shortLoadFee", "waitTimeFee", "overtimeSurcharge",
@@ -216,7 +213,6 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
 
     async listByDriverAndDate(tenantId, driverId, startOfDay, endOfDay) {
       const db = requireDatabase(clients);
-      const terminalStatuses = ["cancelled", "void"];
       const rows = await db
         .select()
         .from(tickets)
@@ -226,10 +222,11 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
           gte(tickets.scheduledTime, startOfDay),
           lt(tickets.scheduledTime, endOfDay),
           isNull(tickets.deletedAt),
-          notInArray(tickets.status, terminalStatuses),
         ))
         .orderBy(asc(tickets.scheduledTime));
-      return rows.map(mapTicket);
+      return rows
+        .map(mapTicket)
+        .filter((ticket) => ticket.outcomeType !== "cancelled" && !ticket.voidedAt);
     },
 
     async ticketCountsByOrderIds(tenantId, orderIds) {

@@ -7,7 +7,7 @@ const ACTIVE_TICKET_STATUSES = new Set([
   "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "washing", "returning", "at_plant",
 ]);
 
-type TicketRow = Pick<Ticket, "status" | "outcome" | "outcomeType" | "voidedAt">;
+type TicketRow = Pick<Ticket, "status" | "outcomeType" | "voidedAt">;
 
 /** A ticket is terminal if it completed its physical lifecycle OR has outcomeType = cancelled. */
 function isTerminalTicket(t: TicketRow): boolean {
@@ -17,7 +17,7 @@ function isTerminalTicket(t: TicketRow): boolean {
 /**
  * Derives and applies the correct order status based on the current state of
  * all tickets belonging to that order. Called as a side-effect after any ticket
- * status/outcome change (create, transition, cancel, reject).
+ * status/outcome change (create, transition, cancel, markReturned, markRejected).
  *
  * Rules:
  *  - Any ticket in an active status (not cancelled) → order "in_progress"

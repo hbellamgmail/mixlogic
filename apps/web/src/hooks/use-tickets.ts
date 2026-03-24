@@ -115,9 +115,7 @@ function mapTicketToViewModel(
     statusPhase: outcomeType === "cancelled" ? "terminal" : statusToPhase(ticket.status),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
-    heldAt: ticket.heldAt,
     voidedAt: ticket.voidedAt,
-    outcome: ticket.outcome,
     outcomeType,
     responsibility,
 
@@ -198,13 +196,6 @@ export function useTickets() {
       utils.order.list.invalidate();
     },
   });
-  const holdMut = trpc.ticket.hold.useMutation({
-    onSuccess: () => utils.ticket.listToday.invalidate(),
-  });
-  const resumeMut = trpc.ticket.resume.useMutation({
-    onSuccess: () => utils.ticket.listToday.invalidate(),
-  });
-
   // Lookup maps (memoized to avoid rebuilding on every render)
   const orderLookup = useMemo(() => {
     const map = new Map<string, Order>();
@@ -284,9 +275,5 @@ export function useTickets() {
       deleteMut.mutateAsync({ ticketId }),
     transitionTicket: (ticketId: string, toStatus: TicketStatus) =>
       transitionMut.mutateAsync({ ticketId, toStatus }),
-    holdTicket: (ticketId: string, reason?: string) =>
-      holdMut.mutateAsync({ ticketId, reason }),
-    resumeTicket: (ticketId: string) =>
-      resumeMut.mutateAsync({ ticketId }),
   };
 }

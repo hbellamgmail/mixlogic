@@ -1,4 +1,4 @@
-import type { TicketOutcome, TicketOutcomeType, TicketStatus } from "./entities";
+import type { TicketOutcomeType, TicketStatus } from "./entities";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -42,8 +42,7 @@ export interface LoadPlanTicketInfo {
   ticketNumber: string;
   loadNumber: number | null;
   status: TicketStatus;
-  outcomeType?: TicketOutcomeType | null;
-  outcome: TicketOutcome | null;
+  outcomeType: TicketOutcomeType | null;
 }
 
 export interface LoadPlanResult {
@@ -71,11 +70,11 @@ const DISPATCHED_ONLY_STATUSES: ReadonlySet<string> = new Set([
   "scheduled", "assigned",
 ]);
 
-function isCancelledLoad(ticket: Pick<LoadPlanTicketInfo, "outcomeType" | "outcome">): boolean {
-  return ticket.outcomeType === "cancelled" || (ticket.outcomeType == null && ticket.outcome === "cancelled");
+function isCancelledLoad(ticket: Pick<LoadPlanTicketInfo, "outcomeType">): boolean {
+  return ticket.outcomeType === "cancelled";
 }
 
-function deriveLoadStatus(ticket: Pick<LoadPlanTicketInfo, "status" | "outcomeType" | "outcome">): PlannedLoadStatus {
+function deriveLoadStatus(ticket: Pick<LoadPlanTicketInfo, "status" | "outcomeType">): PlannedLoadStatus {
   if (isCancelledLoad(ticket)) return "cancelled";
   if (ticket.status === "completed") return "completed";
   if (DISPATCHED_ONLY_STATUSES.has(ticket.status)) return "dispatched";

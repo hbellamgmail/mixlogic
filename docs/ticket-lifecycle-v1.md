@@ -1,8 +1,8 @@
 # Ticket Lifecycle V1 Contract
 
-> Canonical target-state contract for the next ticket lifecycle refactor.
-> Use this document for new design and implementation work.
-> The current codebase still reflects an older model in some places; this file defines the V1 direction.
+> Canonical pre-launch contract for the ticket lifecycle.
+> Use this document for current implementation work and future design changes.
+> The live workflow now follows this V1 model directly.
 > Implementation companion: [docs/plans/ticket-lifecycle-v1-implementation.md](/Users/davidwen/Documents/git/dcop/docs/plans/ticket-lifecycle-v1-implementation.md).
 
 ## Goal

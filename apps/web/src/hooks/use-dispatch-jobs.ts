@@ -739,7 +739,7 @@ export function useDispatchJobs() {
       // Compute next load number from existing tickets
       const existingTickets = ticketsByOrderMap.get(orderId) ?? [];
       const activeTickets = existingTickets.filter(
-        (t) => t.outcome !== "cancelled" && !t.voidedAt,
+        (t) => getEffectiveOutcomeType(t) !== "cancelled" && !t.voidedAt,
       );
       const loadSize = order.loadSize ?? 10;
       const totalLoads = Math.ceil(order.quantityOrdered / loadSize);

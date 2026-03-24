@@ -1,7 +1,7 @@
 # Ticket Status Model
 
-> Current-state / pre-refactor reference for the ticket lifecycle model.
-> This file describes the older model that current code mostly follows today.
+> Historical pre-V1 reference for the ticket lifecycle model.
+> This file describes the older outcome model and should not be used for new implementation work.
 > For new design and implementation work, use [ticket-lifecycle-v1.md](/Users/davidwen/Documents/git/dcop/docs/ticket-lifecycle-v1.md).
 
 ## Overview

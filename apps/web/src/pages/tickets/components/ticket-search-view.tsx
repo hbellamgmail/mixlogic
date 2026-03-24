@@ -151,7 +151,6 @@ export function TicketSearchView({ tickets }: TicketSearchViewProps) {
                             {outcomeSummary.shortLabel}
                           </Badge>
                         )}
-                        {t.heldAt && <Badge variant="outline" className="border-warning px-1 text-xs text-warning">Held</Badge>}
                         {t.voidedAt && <Badge variant="secondary" className="px-1 text-xs">Void</Badge>}
                       </div>
                     </TableCell>

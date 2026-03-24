@@ -6,13 +6,6 @@ export const ticketStatusSchema = z.enum([
   "pouring", "washing", "returning", "at_plant", "completed",
 ]);
 
-export const ticketOutcomeSchema = z.enum([
-  "cancelled",
-  "rejected_not_billable",
-  "rejected_billable",
-  "rejected_disputed",
-]);
-
 export const ticketOutcomeTypeSchema = z.enum([
   "cancelled",
   "returned",
@@ -48,17 +41,11 @@ export const rejectReasonSchema = z.enum([
   "customer_not_ready", "duplicate_delivery", "other",
 ]);
 
-/** @deprecated Use ticketOutcomeSchema instead — fault is encoded in the outcome value */
-export const rejectFaultSchema = z.enum(["producer", "customer", "disputed"]);
-
 export const cancelReasonSchema = z.enum([
   "customer_request", "credit_hold", "weather",
   "plant_breakdown", "truck_unavailable", "dispatcher_decision",
   "duplicate", "other",
 ]);
-
-/** @deprecated Cancel is always no-charge — charge type removed */
-export const cancelChargeTypeSchema = z.enum(["none", "partial", "full"]);
 
 import { quantityUnitSchema } from "./order-schemas";
 
@@ -160,34 +147,18 @@ export const ticketUpdateSchema = z.object({
   returnNotes: z.string().max(2000).nullable().optional(),
   returnDisposition: returnDispositionSchema.nullable().optional(),
 
-  // Outcome (unified cancel/reject)
+  // Outcome (V1 exception state)
   outcomeType: ticketOutcomeTypeSchema.nullable().optional(),
   responsibility: ticketResponsibilitySchema.nullable().optional(),
-  outcome: ticketOutcomeSchema.nullable().optional(),
   outcomeAt: z.coerce.date().nullable().optional(),
   outcomeReason: z.string().nullable().optional(),
   outcomeNotes: z.string().max(2000).nullable().optional(),
   outcomeBy: z.string().nullable().optional(),
 
-  // @deprecated — old rejection fields kept for migration/audit
-  rejectedAt: z.coerce.date().nullable().optional(),
-  rejectReason: rejectReasonSchema.nullable().optional(),
-  rejectNotes: z.string().max(2000).nullable().optional(),
-  rejectFault: rejectFaultSchema.nullable().optional(),
-
-  // @deprecated — old cancellation fields kept for migration/audit
-  cancelledAt: z.coerce.date().nullable().optional(),
-  cancelledBy: z.string().nullable().optional(),
-  cancelReason: cancelReasonSchema.nullable().optional(),
-  cancelChargeType: cancelChargeTypeSchema.nullable().optional(),
-
   // Void (billing clerk action — not set by dispatcher)
   voidedAt: z.coerce.date().nullable().optional(),
   voidedBy: z.string().nullable().optional(),
   voidReason: z.string().max(2000).nullable().optional(),
-
-  // Hold
-  heldAt: z.coerce.date().nullable().optional(),
 
   // POD
   customerSignature: z.string().nullable().optional(),
@@ -253,14 +224,6 @@ export const TICKET_STATUS_LABELS: Record<string, string> = {
   returning:  "Returning",
   at_plant:   "At Plant",
   completed:  "Completed",
-};
-
-/** Human-readable labels for ticket outcomes. */
-export const TICKET_OUTCOME_LABELS: Record<string, string> = {
-  cancelled:              "Cancelled",
-  rejected_not_billable:  "Rejected (Not Billable)",
-  rejected_billable:      "Rejected (Billable)",
-  rejected_disputed:      "Rejected (Disputed)",
 };
 
 /** Human-readable labels for V1 outcome types. */

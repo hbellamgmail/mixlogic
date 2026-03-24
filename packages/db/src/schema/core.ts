@@ -616,14 +616,10 @@ export const tickets = pgTable(
     // D. Status
     status: text("status").notNull(),
     billingStatus: text("billing_status").notNull().default("unbilled"),
-    heldAt: timestamp("held_at", { withTimezone: true, mode: "date" }),
 
     // D2. V1 exception fields
     outcomeType: text("outcome_type"),
     responsibility: text("responsibility"),
-
-    // D3. Legacy outcome model kept during the V1 rollout
-    outcome: text("outcome"),
     outcomeAt: timestamp("outcome_at", { withTimezone: true, mode: "date" }),
     outcomeReason: text("outcome_reason"),
     outcomeNotes: text("outcome_notes"),
@@ -673,18 +669,6 @@ export const tickets = pgTable(
     returnNotes: text("return_notes"),
     returnDisposition: text("return_disposition"),
 
-    // K. Rejection
-    rejectedAt: timestamp("rejected_at", { withTimezone: true, mode: "date" }),
-    rejectReason: text("reject_reason"),
-    rejectNotes: text("reject_notes"),
-    rejectFault: text("reject_fault"),
-
-    // L. Cancellation
-    cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
-    cancelledBy: text("cancelled_by"),
-    cancelReason: text("cancel_reason"),
-    cancelChargeType: text("cancel_charge_type"),
-
     // M. Void
     voidedAt: timestamp("voided_at", { withTimezone: true, mode: "date" }),
     voidedBy: text("voided_by"),
@@ -732,7 +716,6 @@ export const tickets = pgTable(
     billingStatusIdx: index("tickets_billing_status_idx").on(table.tenantId, table.billingStatus),
     outcomeTypeIdx: index("tickets_outcome_type_idx").on(table.tenantId, table.outcomeType),
     responsibilityIdx: index("tickets_responsibility_idx").on(table.tenantId, table.responsibility),
-    outcomeIdx: index("tickets_outcome_idx").on(table.tenantId, table.outcome),
     driverIdx: index("tickets_driver_idx").on(table.tenantId, table.driverId),
     customerIdx: index("tickets_customer_idx").on(table.tenantId, table.customerId),
   }),

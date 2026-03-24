@@ -58,7 +58,7 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
         </Card>
       )}
 
-      {/* Outcome (cancel or reject) */}
+      {/* Outcome (cancel, return, reject) */}
       {hasOutcome && (
         <Card>
           <CardHeader>

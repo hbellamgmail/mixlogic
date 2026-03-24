@@ -87,9 +87,7 @@ function mapTicketDetail(
     statusPhase: outcomeType === "cancelled" ? "terminal" : (statusPhaseMap[ticket.status] ?? "terminal"),
     billingStatus: ticket.billingStatus,
     billingStatusTone: billingStatusToneMap[ticket.billingStatus] ?? "neutral",
-    heldAt: ticket.heldAt,
     voidedAt: ticket.voidedAt,
-    outcome: ticket.outcome,
     outcomeType,
     responsibility,
 
@@ -165,7 +163,7 @@ function mapTicketDetail(
     returnNotes: ticket.returnNotes,
     returnDisposition: ticket.returnDisposition,
 
-    // Outcome (unified cancel/reject)
+    // Outcome (unified exception audit)
     outcomeAt: ticket.outcomeAt ?? null,
     outcomeReason: ticket.outcomeReason ?? null,
     outcomeNotes: ticket.outcomeNotes ?? null,
@@ -289,18 +287,6 @@ export function useTicketDetail(ticketId: string) {
       utils.order.list.invalidate();
     },
   });
-  const holdMut = trpc.ticket.hold.useMutation({
-    onSuccess: () => {
-      utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
-    },
-  });
-  const resumeMut = trpc.ticket.resume.useMutation({
-    onSuccess: () => {
-      utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
-    },
-  });
   const markReturnedMut = trpc.ticket.markReturned.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
@@ -315,7 +301,7 @@ export function useTicketDetail(ticketId: string) {
       utils.order.list.invalidate();
     },
   });
-  // Void is a billing-clerk action — kept available, gate behind role in future
+  // Void is admin-gated on the backend. The web app does not have role-aware UI gating yet.
   const voidMut = trpc.ticket.void.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
@@ -374,8 +360,6 @@ export function useTicketDetail(ticketId: string) {
       addAdditiveMut.mutateAsync({ ticketId, additiveId, dosage, dosageUom }),
     removeAdditive: (ticketAdditiveId: string) => removeAdditiveMut.mutateAsync({ ticketAdditiveId }),
     transitionTicket: (toStatus: TicketStatus) => transitionMut.mutateAsync({ ticketId, toStatus }),
-    holdTicket: (reason?: string) => holdMut.mutateAsync({ ticketId, reason }),
-    resumeTicket: () => resumeMut.mutateAsync({ ticketId }),
     markReturnedTicket: (
       reason: ReturnReason,
       responsibility: Exclude<TicketResponsibility, "none">,
@@ -388,7 +372,7 @@ export function useTicketDetail(ticketId: string) {
     ) => markRejectedMut.mutateAsync({ ticketId, reason, responsibility, notes }),
     assignTruckDriver: (truckId?: string, driverId?: string) =>
       updateMut.mutateAsync({ ticketId, ...(truckId !== undefined && { truckId }), ...(driverId !== undefined && { driverId }) }),
-    isTransitioning: transitionMut.isPending || holdMut.isPending || resumeMut.isPending ||
+    isTransitioning: transitionMut.isPending ||
       markReturnedMut.isPending || markRejectedMut.isPending || cancelMut.isPending || voidMut.isPending,
   };
 }

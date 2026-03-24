@@ -1,14 +1,12 @@
 import type {
   BillingStatus,
   Ticket,
-  TicketOutcome,
   TicketOutcomeType,
   TicketResponsibility,
 } from "@dcop/types";
 import {
   getEffectiveTicketOutcomeType,
   getEffectiveTicketResponsibility,
-  getLegacyTicketOutcome,
   hasCancelledTicketOutcome,
 } from "@dcop/types";
 import type { TruckLiveStatusUpdate } from "@dcop/db";
@@ -26,9 +24,8 @@ export type TicketStatus = Ticket["status"];
  * Cancellation is NOT a status transition — it's an outcome.
  * Use the cancel mutation to set outcomeType = "cancelled" without changing status.
  *
- * Flags (orthogonal to status):
- *   - Hold:     heldAt timestamp (blocks transitions while set)
- *   - Outcome:  outcomeType + responsibility (with legacy outcome kept temporarily for compatibility)
+ * Orthogonal flags:
+ *   - Outcome:  outcomeType + responsibility
  *   - Void:     voidedAt timestamp + billingStatus: "not_billable"
  */
 export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
@@ -50,41 +47,25 @@ export function isValidTransition(from: TicketStatus, to: TicketStatus): boolean
 }
 
 /**
- * Resolve the effective V1 outcome type, preferring additive fields and
- * falling back to the legacy outcome enum during the transition period.
+ * Resolve the effective V1 outcome type.
  */
 export function getEffectiveOutcomeType(
-  ticket: Pick<Ticket, "outcomeType" | "outcome"> &
-    Partial<Pick<Ticket, "returnReason" | "returnDisposition" | "quantityReturned">>,
+  ticket: Pick<Ticket, "outcomeType">,
 ): TicketOutcomeType | null {
   return getEffectiveTicketOutcomeType(ticket);
 }
 
 /**
- * Resolve the effective V1 responsibility, preferring additive fields and
- * falling back to the legacy outcome enum during the transition period.
+ * Resolve the effective V1 responsibility.
  */
 export function getEffectiveResponsibility(
-  ticket: Pick<Ticket, "responsibility" | "outcome">,
+  ticket: Pick<Ticket, "responsibility">,
 ): TicketResponsibility {
   return getEffectiveTicketResponsibility(ticket);
 }
 
-/**
- * Compatibility mapper for legacy clients that still consume `outcome`.
- * `returned` is temporarily represented as a rejection-shaped outcome with
- * equivalent billing semantics until the API/UI move fully to V1 fields.
- */
-export function getLegacyOutcome(
-  outcomeType: TicketOutcomeType | null,
-  responsibility: TicketResponsibility | null,
-): TicketOutcome | null {
-  return getLegacyTicketOutcome(outcomeType, responsibility);
-}
-
 export function hasCancelledOutcome(
-  ticket: Pick<Ticket, "outcomeType" | "outcome"> &
-    Partial<Pick<Ticket, "returnReason" | "returnDisposition" | "quantityReturned">>,
+  ticket: Pick<Ticket, "outcomeType">,
 ): boolean {
   return hasCancelledTicketOutcome(ticket);
 }
@@ -93,7 +74,7 @@ export function hasCancelledOutcome(
  * A ticket is terminal if it completed its physical lifecycle OR was cancelled.
  */
 export function isTicketTerminal(
-  ticket: Pick<Ticket, "status" | "outcomeType" | "outcome">,
+  ticket: Pick<Ticket, "status" | "outcomeType">,
 ): boolean {
   return ticket.status === "completed" || hasCancelledOutcome(ticket);
 }

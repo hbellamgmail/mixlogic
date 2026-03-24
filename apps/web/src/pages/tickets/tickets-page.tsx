@@ -17,7 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -50,8 +49,6 @@ export function TicketsPage() {
     error,
     cancelTicket,
     transitionTicket,
-    holdTicket,
-    resumeTicket,
   } = useTickets();
 
   const [filters, setFilters] = useState<FilterState>({});
@@ -60,10 +57,6 @@ export function TicketsPage() {
   // Cancel dialog state
   const [cancellingTicket, setCancellingTicket] = useState<TicketListViewModel | null>(null);
   const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
-
-  // Hold dialog state
-  const [holdingTicket, setHoldingTicket] = useState<TicketListViewModel | null>(null);
-  const [holdReason, setHoldReason] = useState("");
 
   // Edit — navigate to detail page
   const [editingTicket, setEditingTicket] = useState<TicketListViewModel | null>(null);
@@ -193,27 +186,6 @@ export function TicketsPage() {
     }
   }
 
-  async function handleConfirmHold() {
-    if (!holdingTicket) return;
-    try {
-      await holdTicket(holdingTicket.id, holdReason || undefined);
-      setHoldingTicket(null);
-      setHoldReason("");
-      toast.success("Ticket placed on hold.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to hold ticket.");
-    }
-  }
-
-  async function handleResume(ticket: TicketListViewModel) {
-    try {
-      await resumeTicket(ticket.id);
-      toast.success("Ticket resumed.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to resume ticket.");
-    }
-  }
-
   async function handleTransition(ticket: TicketListViewModel, toStatus: TicketStatus) {
     try {
       await transitionTicket(ticket.id, toStatus);
@@ -305,8 +277,6 @@ export function TicketsPage() {
                   tickets={filtered}
                   onEdit={setEditingTicket}
                   onCancel={setCancellingTicket}
-                  onHold={setHoldingTicket}
-                  onResume={handleResume}
                   onTransition={handleTransition}
                 />
               )}
@@ -364,45 +334,6 @@ export function TicketsPage() {
             </Button>
             <Button variant="destructive" onClick={handleConfirmCancel}>
               Cancel Ticket
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Hold dialog */}
-      <Dialog
-        open={!!holdingTicket}
-        onOpenChange={(open) => {
-          if (!open) {
-            setHoldingTicket(null);
-            setHoldReason("");
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Hold Ticket</DialogTitle>
-            <DialogDescription>
-              Place ticket <strong>{holdingTicket?.ticketNumber}</strong> on hold? Transitions will be blocked until resumed.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            placeholder="Reason (optional)..."
-            value={holdReason}
-            onChange={(e) => setHoldReason(e.target.value)}
-          />
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setHoldingTicket(null);
-                setHoldReason("");
-              }}
-            >
-              Back
-            </Button>
-            <Button variant="default" onClick={handleConfirmHold}>
-              Hold Ticket
             </Button>
           </DialogFooter>
         </DialogContent>

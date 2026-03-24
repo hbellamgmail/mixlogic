@@ -1095,9 +1095,7 @@ export interface TicketListViewModel {
   statusPhase: TicketStatusPhase;
   billingStatus: import("./entities").BillingStatus;
   billingStatusTone: UiTone;
-  heldAt: Date | null;
   voidedAt: Date | null;
-  outcome: import("./entities").TicketOutcome | null;
   outcomeType: import("./entities").TicketOutcomeType | null;
   responsibility: import("./entities").TicketResponsibility | null;
 
@@ -1186,7 +1184,7 @@ export interface TicketDetailViewModel extends TicketListViewModel {
   returnNotes: string | null;
   returnDisposition: import("./entities").ReturnDisposition | null;
 
-  // Outcome (unified cancel/reject)
+  // Outcome (unified exception audit)
   outcomeAt: Date | null;
   outcomeReason: string | null;
   outcomeNotes: string | null;

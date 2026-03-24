@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, Loader2, Pause, Play } from "lucide-react";
+import { ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -30,16 +30,13 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
     timeline,
     isLoading,
     transitionTicket,
-    holdTicket,
-    resumeTicket,
     cancelTicket,
     markReturnedTicket,
     markRejectedTicket,
     isTransitioning,
   } = useTicketDetail(ticketId ?? "");
 
-  const nextStep = ticket ? getNextStep(ticket.status, ticket.heldAt, ticket.truckId, ticket.outcomeType) : null;
-  const isHeld = !!ticket?.heldAt;
+  const nextStep = ticket ? getNextStep(ticket.status, ticket.truckId, ticket.outcomeType) : null;
   const outcomeSummary = ticket ? getTicketOutcomeSummary(ticket) : null;
 
   async function handleNextStep() {
@@ -49,15 +46,6 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
       toast.success(`Ticket advanced to ${capitalize(nextStep.toStatus)}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to advance ticket.");
-    }
-  }
-
-  async function handleResume() {
-    try {
-      await resumeTicket();
-      toast.success("Ticket resumed.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to resume ticket.");
     }
   }
 
@@ -99,24 +87,11 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
                   {outcomeSummary.responsibilityLabel}
                 </Badge>
               )}
-              {isHeld && <Badge variant="warning">Held</Badge>}
               {ticket.voidedAt && <Badge variant="danger">Voided</Badge>}
             </div>
 
-            {/* Hold banner */}
-            {isHeld && (
-              <div className="flex items-center gap-2 rounded-md border border-yellow-500/30 bg-yellow-500/10 px-3 py-2">
-                <Pause className="h-3.5 w-3.5 shrink-0 text-yellow-600" />
-                <span className="text-xs text-yellow-700 dark:text-yellow-400">On hold — actions blocked</span>
-                <Button size="sm" variant="outline" className="ml-auto h-6 text-xs" disabled={isTransitioning} onClick={handleResume}>
-                  <Play className="mr-1 h-3 w-3" />
-                  Resume
-                </Button>
-              </div>
-            )}
-
             {/* Quick action: Next Step */}
-            {nextStep && !isHeld && (
+            {nextStep && (
               <Button className="w-full" disabled={isTransitioning} onClick={handleNextStep}>
                 {nextStep.label}
                 <ChevronRight className="ml-1 h-4 w-4" />
