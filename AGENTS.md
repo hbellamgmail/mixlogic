@@ -20,13 +20,17 @@ Only the following project-local skills are enabled for this repository:
 - `dispatch-exception-management`: Exception-first workflows for truck, ticket, plant, and customer-impacting issues. (file: `.agents/skills/dispatch-exception-management/SKILL.md`)
 - `api-design`: API shape, resource boundaries, and contract design. (file: `.agents/skills/api-design/SKILL.md`)
 - `backend-patterns`: Backend architecture, caching, repositories, jobs, and validation. (file: `.agents/skills/backend-patterns/SKILL.md`)
+- `entity-crud-template`: Step-by-step checklist and templates for adding a new CRUD entity across schema, API, and frontend layers. (file: `.agents/skills/entity-crud-template/SKILL.md`)
 - `frontend-patterns`: React UI and client-state patterns for dispatcher and customer surfaces. (file: `.agents/skills/frontend-patterns/SKILL.md`)
 - `security-review`: Security checklist for app, data, and integration changes. (file: `.agents/skills/security-review/SKILL.md`)
-- `tdd-workflow`: Test-first workflow for features and bug fixes. (file: `.agents/skills/tdd-workflow/SKILL.md`)
 - `eval-harness`: Eval-driven development for copilot and agent behavior. (file: `.agents/skills/eval-harness/SKILL.md`)
 - `claude-api`: Anthropic Claude API implementation patterns for the asynchronous reasoning layer. (file: `.agents/skills/claude-api/SKILL.md`)
 - `production-scheduling`: Scheduling and bottleneck management patterns relevant to plant and dispatch optimization. (file: `.agents/skills/production-scheduling/SKILL.md`)
 - `inventory-demand-planning`: Demand, replenishment, and material planning patterns relevant to plant inventory and forecasting. (file: `.agents/skills/inventory-demand-planning/SKILL.md`)
+- `daily-review`: Scheduled repo-wide audit workflow for deep changed-line review and automated reporting. (file: `.agents/skills/daily-review/SKILL.md`)
+- `investigate`: Root-cause-first debugging workflow for cross-system dispatch and adapter issues. (file: `.agents/skills/investigate/SKILL.md`)
+- `review`: Pre-landing audit workflow focused on production-breaking logic bugs and completeness gaps. (file: `.agents/skills/review/SKILL.md`)
+- `ship`: Release workflow for sync, verification, and PR preparation. (file: `.agents/skills/ship/SKILL.md`)
 
 ## How to Use Skills
 
@@ -35,6 +39,9 @@ Only the following project-local skills are enabled for this repository:
 - Start with `readymix-copilot-domain` for any local product or architecture task.
 - Pair `readymix-copilot-domain` with `dispatch-exception-management` for operational decision flows.
 - Pair `readymix-copilot-domain` with `eval-harness` for copilot-quality or prediction-accuracy work.
+- Use `investigate` for cross-system debugging before attempting a fix.
+- Use `review` for pre-landing code audit and `ship` for release/PR preparation.
+- Use `daily-review` only for scheduled or automation-driven repo-wide audits.
 - Do not pull in unrelated ECC skills unless the user explicitly asks for them.
 
 ## Cross-Tool Consistency

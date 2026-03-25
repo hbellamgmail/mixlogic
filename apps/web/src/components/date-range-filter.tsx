@@ -22,6 +22,7 @@ interface DateRangeFilterProps {
   endDate: string;
   onPresetClick: (preset: string) => void;
   onCustomDate: (field: "startDate" | "endDate", value: string) => void;
+  helperText?: string;
 }
 
 /**
@@ -36,6 +37,7 @@ export function DateRangeFilter({
   endDate,
   onPresetClick,
   onCustomDate,
+  helperText,
 }: DateRangeFilterProps) {
   const [open, setOpen] = useState(false);
 
@@ -101,6 +103,9 @@ export function DateRangeFilter({
               className="h-8 min-w-0 flex-1 text-xs"
             />
           </div>
+          {helperText && (
+            <p className="mt-2 text-xs text-muted-foreground">{helperText}</p>
+          )}
         </div>
       </PopoverContent>
     </Popover>

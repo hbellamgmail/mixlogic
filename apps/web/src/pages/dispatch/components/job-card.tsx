@@ -27,13 +27,25 @@ interface JobCardProps {
   expanded: boolean;
   onToggle: () => void;
   onReleaseOrder?: (orderId: string) => void;
+  onAssignTruck?: (orderId: string) => void;
   onOrderClick?: (orderId: string) => void;
   onTicketClick?: (ticketId: string) => void;
+  onTruckClick?: (truckId: string) => void;
   /** Compact mode hides ticket details in order cards (used for completed jobs) */
   compact?: boolean;
 }
 
-export function JobCard({ job, expanded, onToggle, onReleaseOrder, onOrderClick, onTicketClick, compact }: JobCardProps) {
+export function JobCard({
+  job,
+  expanded,
+  onToggle,
+  onReleaseOrder,
+  onAssignTruck,
+  onOrderClick,
+  onTicketClick,
+  onTruckClick,
+  compact,
+}: JobCardProps) {
   const totalOrders = job.orders.length;
   const totalTickets = job.orders.reduce((sum, o) => sum + o.tickets.length, 0);
 
@@ -59,7 +71,7 @@ export function JobCard({ job, expanded, onToggle, onReleaseOrder, onOrderClick,
             <span className="truncate text-sm text-foreground">{job.customerName}</span>
             <span
               className={cn(
-                "inline-flex shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+                "inline-flex shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
                 toneBadge[job.priority],
               )}
             >
@@ -91,7 +103,16 @@ export function JobCard({ job, expanded, onToggle, onReleaseOrder, onOrderClick,
       {expanded && (
         <div className="space-y-2 border-t px-4 py-3">
           {job.orders.map((order) => (
-            <OrderCard key={order.id} order={order} onRelease={onReleaseOrder} onOrderClick={onOrderClick} onTicketClick={onTicketClick} compact={compact} />
+            <OrderCard
+              key={order.id}
+              order={order}
+              onRelease={onReleaseOrder}
+              onAssignTruck={onAssignTruck}
+              onOrderClick={onOrderClick}
+              onTicketClick={onTicketClick}
+              onTruckClick={onTruckClick}
+              compact={compact}
+            />
           ))}
           {job.suggestions.map((s) => (
             <CopilotInline key={s.id} suggestion={s} />

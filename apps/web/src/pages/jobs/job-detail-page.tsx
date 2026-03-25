@@ -1,4 +1,9 @@
-import type { JobCreateInput, PriceConfigViewModel, PriceCreateInput } from "@dcop/types";
+import type {
+  JobCreateInput,
+  PriceActivationPreview,
+  PriceConfigViewModel,
+  PriceCreateInput,
+} from "@dcop/types";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Pencil, Plus } from "lucide-react";
@@ -28,7 +33,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useJobDetail } from "@/hooks/use-job-detail";
 import { usePricingByJob } from "@/hooks/use-pricing";
 import { JobForm } from "./components/job-form";
+import { PriceActivationDialog } from "@/pages/pricing/components/price-activation-dialog";
 import { PricingForm } from "@/pages/pricing/components/pricing-form";
+import { getPricingSubmitError, type PricingSubmitError } from "@/pages/pricing/components/pricing-submit-error";
 import { PricingTable } from "@/pages/pricing/components/pricing-table";
 
 const statusBadgeVariant = {
@@ -70,7 +77,7 @@ export function JobDetailPage() {
   // Pricing
   const {
     prices: jobPrices,
-    createPrice, updatePrice, deletePrice,
+    previewActivation, createPrice, updatePrice, deletePrice,
     mixes: pricingMixes, additives: pricingAdditives, extras: pricingExtras,
   } = usePricingByJob(jobId);
   const [addPriceOpen, setAddPriceOpen] = useState(false);
@@ -78,32 +85,122 @@ export function JobDetailPage() {
   const [deletingPrice, setDeletingPrice] = useState<PriceConfigViewModel | null>(null);
   const [isPriceSaving, setIsPriceSaving] = useState(false);
   const [isPriceDeleting, setIsPriceDeleting] = useState(false);
+  const [priceSubmitError, setPriceSubmitError] = useState<PricingSubmitError | null>(null);
+  const [activationPreview, setActivationPreview] = useState<PriceActivationPreview | null>(null);
+  const [pendingValues, setPendingValues] = useState<PriceCreateInput | null>(null);
+  const [pendingMode, setPendingMode] = useState<"add" | "edit" | null>(null);
 
-  async function handleAddPrice(values: PriceCreateInput) {
+  function clearActivationFlow() {
+    setActivationPreview(null);
+    setPendingValues(null);
+    setPendingMode(null);
+  }
+
+  async function saveAddPrice(values: PriceCreateInput) {
     setIsPriceSaving(true);
+    setPriceSubmitError(null);
     try {
       await createPrice(values);
+      clearActivationFlow();
       setAddPriceOpen(false);
       toast.success("Price override added.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add price.");
+      const submitError = getPricingSubmitError(err);
+      if (submitError) {
+        setPriceSubmitError(submitError);
+      } else {
+        toast.error(err instanceof Error ? err.message : "Failed to add price.");
+      }
     } finally {
       setIsPriceSaving(false);
     }
   }
 
-  async function handleUpdatePrice(values: PriceCreateInput) {
+  async function saveUpdatePrice(values: PriceCreateInput) {
     if (!editingPrice) return;
     setIsPriceSaving(true);
+    setPriceSubmitError(null);
     try {
       await updatePrice(editingPrice.id, values);
+      clearActivationFlow();
       setEditingPrice(null);
       toast.success("Price updated.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update price.");
+      const submitError = getPricingSubmitError(err);
+      if (submitError) {
+        setPriceSubmitError(submitError);
+      } else {
+        toast.error(err instanceof Error ? err.message : "Failed to update price.");
+      }
     } finally {
       setIsPriceSaving(false);
     }
+  }
+
+  async function preparePriceSubmit(values: PriceCreateInput, mode: "add" | "edit") {
+    setPriceSubmitError(null);
+    clearActivationFlow();
+
+    if (values.status !== "active") {
+      if (mode === "add") {
+        await saveAddPrice(values);
+      } else {
+        await saveUpdatePrice(values);
+      }
+      return;
+    }
+
+    try {
+      const preview = await previewActivation({
+        ...values,
+        priceId: mode === "edit" ? editingPrice?.id : undefined,
+      });
+
+      if (preview.outcome === "none") {
+        if (mode === "add") {
+          await saveAddPrice(values);
+        } else {
+          await saveUpdatePrice(values);
+        }
+        return;
+      }
+
+      if (preview.outcome === "replaceable") {
+        setPendingMode(mode);
+        setPendingValues(values);
+      }
+      setActivationPreview(preview);
+    } catch (err) {
+      const submitError = getPricingSubmitError(err);
+      if (submitError) {
+        setPriceSubmitError(submitError);
+      } else {
+        toast.error(err instanceof Error ? err.message : "Failed to preview price activation.");
+      }
+    }
+  }
+
+  async function handleAddPrice(values: PriceCreateInput) {
+    await preparePriceSubmit(values, "add");
+  }
+
+  async function handleUpdatePrice(values: PriceCreateInput) {
+    await preparePriceSubmit(values, "edit");
+  }
+
+  async function handleConfirmReplacement() {
+    if (!pendingValues || !pendingMode) return;
+    const replacementValues: PriceCreateInput = {
+      ...pendingValues,
+      replaceExistingActive: true,
+    };
+
+    if (pendingMode === "add") {
+      await saveAddPrice(replacementValues);
+      return;
+    }
+
+    await saveUpdatePrice(replacementValues);
   }
 
   async function handleDeletePrice() {
@@ -313,7 +410,14 @@ export function JobDetailPage() {
                     ? "No price overrides for this job."
                     : `${jobPrices.length} price override${jobPrices.length !== 1 ? "s" : ""} for this job.`}
                 </p>
-                <Button size="sm" onClick={() => setAddPriceOpen(true)}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    clearActivationFlow();
+                    setPriceSubmitError(null);
+                    setAddPriceOpen(true);
+                  }}
+                >
                   <Plus className="mr-2 h-4 w-4" />
                   Add Price Override
                 </Button>
@@ -324,7 +428,11 @@ export function JobDetailPage() {
                   <PricingTable
                     prices={jobPrices}
                     showScope={false}
-                    onEdit={setEditingPrice}
+                    onEdit={(price) => {
+                      clearActivationFlow();
+                      setPriceSubmitError(null);
+                      setEditingPrice(price);
+                    }}
                     onDelete={setDeletingPrice}
                   />
                 </Card>
@@ -335,7 +443,16 @@ export function JobDetailPage() {
       </div>
 
       {/* Add Price Override sheet */}
-      <Sheet open={addPriceOpen} onOpenChange={setAddPriceOpen}>
+      <Sheet
+        open={addPriceOpen}
+        onOpenChange={(open) => {
+          setAddPriceOpen(open);
+          if (!open) {
+            clearActivationFlow();
+            setPriceSubmitError(null);
+          }
+        }}
+      >
         <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Add Price Override</SheetTitle>
@@ -347,14 +464,29 @@ export function JobDetailPage() {
             additives={pricingAdditives}
             extras={pricingExtras}
             onSubmit={handleAddPrice}
-            onCancel={() => setAddPriceOpen(false)}
+            onCancel={() => {
+              clearActivationFlow();
+              setPriceSubmitError(null);
+              setAddPriceOpen(false);
+            }}
             isSubmitting={isPriceSaving}
+            submitError={addPriceOpen ? priceSubmitError : null}
+            onClearSubmitError={() => setPriceSubmitError(null)}
           />
         </SheetContent>
       </Sheet>
 
       {/* Edit Price sheet */}
-      <Sheet open={!!editingPrice} onOpenChange={(open) => { if (!open) setEditingPrice(null); }}>
+      <Sheet
+        open={!!editingPrice}
+        onOpenChange={(open) => {
+          if (!open) {
+            clearActivationFlow();
+            setEditingPrice(null);
+            setPriceSubmitError(null);
+          }
+        }}
+      >
         <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Edit Price</SheetTitle>
@@ -369,12 +501,26 @@ export function JobDetailPage() {
               additives={pricingAdditives}
               extras={pricingExtras}
               onSubmit={handleUpdatePrice}
-              onCancel={() => setEditingPrice(null)}
+              onCancel={() => {
+                clearActivationFlow();
+                setEditingPrice(null);
+                setPriceSubmitError(null);
+              }}
               isSubmitting={isPriceSaving}
+              submitError={editingPrice ? priceSubmitError : null}
+              onClearSubmitError={() => setPriceSubmitError(null)}
             />
           )}
         </SheetContent>
       </Sheet>
+
+      <PriceActivationDialog
+        preview={activationPreview}
+        pendingValues={pendingValues}
+        isSubmitting={isPriceSaving}
+        onConfirmReplace={handleConfirmReplacement}
+        onClose={clearActivationFlow}
+      />
 
       {/* Delete Price confirmation */}
       <Dialog open={!!deletingPrice} onOpenChange={(open) => { if (!open) setDeletingPrice(null); }}>

@@ -3,7 +3,7 @@ import type {
   Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
   ExtraCalcMethod, ExtraTrigger, ExtraType,
   FeatureFlags, FuelType, JobStatus, MaterialStatus, MaterialType, MaxTruckSize, MixSpecs, MixStatus,
-  OperationalDefaults, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
+  OperationalDefaults, OrderPriority, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
   PriorityTier, Segment, SpecType, Ticket,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
@@ -348,6 +348,17 @@ export interface DispatchTicketViewModel {
   metricLabel: string;
 }
 
+export type DispatchOrderState = "ready" | "needs_truck" | "blocked" | "covered";
+
+export interface DispatchNextLoadViewModel {
+  loadNumber: number;
+  totalLoads: number;
+  loadLabel: string;
+  quantityYd: number;
+  scheduledTime: Date;
+  scheduledTimeLabel: string;
+}
+
 export interface DispatchOrderViewModel {
   id: string;
   code: string;
@@ -361,6 +372,11 @@ export interface DispatchOrderViewModel {
   tone: UiTone;
   releasedAt: Date | null;
   heldAt: Date | null;
+  remainingYd: number;
+  inPipelineYd: number;
+  dispatchState: DispatchOrderState;
+  dispatchBlockReason: string | null;
+  nextLoad: DispatchNextLoadViewModel | null;
   tickets: DispatchTicketViewModel[];
 }
 
@@ -382,6 +398,54 @@ export interface DispatchJobViewModel {
   timeGroup: DispatchTimeGroup;
 }
 
+export interface DispatchQueueTicketViewModel {
+  id: string;
+  ticketNumber: string;
+  orderId: string;
+  orderNumber: string | null;
+  status: string;
+  statusLabel: string;
+  loadLabel: string;
+  quantityYd: number;
+  quantityUnit: string;
+  customerName: string | null;
+  jobCode: string | null;
+  mixName: string | null;
+  plantId: string | null;
+  plantName: string | null;
+  truckId: string | null;
+  truckNumber: string | null;
+  driverId: string | null;
+  driverName: string | null;
+  drumTimeMin: number | null;
+  scheduledTime: Date | null;
+  scheduledTimeLabel: string | null;
+  lateMinutes: number | null;
+  needsTruck: boolean;
+  tone: UiTone;
+}
+
+export interface DispatchNeedsLoadsOrderViewModel {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  jobCode: string | null;
+  quantityOrdered: number;
+  quantityDelivered: number;
+  quantityInPipeline: number;
+  quantityRemaining: number;
+  quantityUnit: string;
+  requestedTime: Date;
+  requestedTimeLabel: string;
+  priority: OrderPriority;
+  mixName: string | null;
+  plantId: string;
+  plantName: string;
+  dispatchState: DispatchOrderState;
+  dispatchBlockReason: string | null;
+  nextLoad: DispatchNextLoadViewModel | null;
+}
+
 export interface FleetSidebarTruckViewModel {
   id: string;
   name: string;
@@ -392,9 +456,28 @@ export interface FleetSidebarTruckViewModel {
   driverId: string | null;
   stage: TicketStage | "idle" | "down";
   tone: UiTone;
+  statusLabel: string;
   assignedJobCode: string | null;
+  homePlantId: string;
+  homePlantName: string;
+  assignedPlantId: string | null;
+  assignedPlantName: string | null;
+  currentTicketCode: string | null;
+  locationLabel: string;
   /** Key metric: ETA, drum time, idle duration, etc. */
   metricLabel: string;
+  speedLabel: string;
+  lastGpsUpdateLabel: string;
+  lat: number;
+  lng: number;
+  heading: number;
+  plantLabel: string | null;
+  plantLat: number | null;
+  plantLng: number | null;
+  destinationLabel: string | null;
+  destinationAddressLabel: string | null;
+  destinationLat: number | null;
+  destinationLng: number | null;
   /** True when driver is approaching DOT overtime limit */
   dotWarning?: boolean;
 }
@@ -801,6 +884,30 @@ export interface PriceCatalogSummary {
   waivedRules: number;
 }
 
+export interface PriceActivationPreviewNone {
+  outcome: "none";
+  message: string;
+}
+
+export interface PriceActivationPreviewReplaceable {
+  outcome: "replaceable";
+  message: string;
+  existingPrice: Price;
+  closesOn: Date;
+}
+
+export interface PriceActivationPreviewBlocked {
+  outcome: "blocked";
+  reason: "multiple_active_overlaps" | "legacy_tiered_rows" | "backdated_replacement";
+  message: string;
+  conflictingPrices: Price[];
+}
+
+export type PriceActivationPreview =
+  | PriceActivationPreviewNone
+  | PriceActivationPreviewReplaceable
+  | PriceActivationPreviewBlocked;
+
 export interface PriceConfigViewModel {
   id: string;
   productType: PriceProductType;
@@ -823,9 +930,7 @@ export interface PriceConfigViewModel {
   calcThresholdLabel: string | null;
   waived: boolean;
 
-  // Tiers & dates
-  minQuantity: number | null;
-  minQuantityLabel: string | null;
+  // Dates
   effectiveFrom: Date;
   effectiveFromLabel: string;
   effectiveTo: Date | null;

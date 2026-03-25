@@ -1,5 +1,6 @@
 import type {
   Additive, Area, Customer, Extra, Job, Mix, Plant, Price,
+  PriceActivationPreviewInput,
   PriceCatalogQueryInput, PriceCatalogRow, PriceConfigViewModel, PriceCreateInput, PriceUpdateInput, UiTone,
 } from "@dcop/types";
 import { useMemo } from "react";
@@ -140,8 +141,6 @@ function mapPriceToViewModel(
       p.calcMethod ? formatCalcThreshold(p.calcMethod, p.calcThreshold) : null,
     waived: p.waived,
 
-    minQuantity: p.minQuantity,
-    minQuantityLabel: p.minQuantity != null ? `≥ ${p.minQuantity} yd` : null,
     effectiveFrom: p.effectiveFrom,
     effectiveFromLabel: formatDateOnly(p.effectiveFrom),
     effectiveTo: p.effectiveTo,
@@ -253,6 +252,8 @@ export function usePricing(catalogInput: PriceCatalogQueryInput) {
     isLoading: catalogQuery.isLoading || summaryQuery.isLoading,
     isFetchingCatalog: catalogQuery.isFetching,
     error: catalogQuery.error ?? summaryQuery.error,
+    previewActivation: (input: PriceActivationPreviewInput) =>
+      utils.pricing.previewActivation.fetch(input),
     createPrice: (input: PriceCreateInput) => createMut.mutateAsync(input),
     updatePrice: (priceId: string, input: PriceUpdateInput) =>
       updateMut.mutateAsync({ priceId, ...input }),
@@ -337,6 +338,8 @@ export function usePricingByCustomer(customerId: string) {
     prices,
     isLoading: pricesQuery.isLoading,
     error: pricesQuery.error,
+    previewActivation: (input: PriceActivationPreviewInput) =>
+      utils.pricing.previewActivation.fetch(input),
     createPrice: (input: PriceCreateInput) => createMut.mutateAsync(input),
     updatePrice: (priceId: string, input: PriceUpdateInput) =>
       updateMut.mutateAsync({ priceId, ...input }),
@@ -412,6 +415,8 @@ export function usePricingByJob(jobId: string) {
     prices,
     isLoading: pricesQuery.isLoading,
     error: pricesQuery.error,
+    previewActivation: (input: PriceActivationPreviewInput) =>
+      utils.pricing.previewActivation.fetch(input),
     createPrice: (input: PriceCreateInput) => createMut.mutateAsync(input),
     updatePrice: (priceId: string, input: PriceUpdateInput) =>
       updateMut.mutateAsync({ priceId, ...input }),

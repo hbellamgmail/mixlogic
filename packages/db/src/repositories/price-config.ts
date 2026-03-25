@@ -2,6 +2,9 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from "driz
 
 import type {
   Price,
+  PriceActivationPreview,
+  PriceActivationPreviewInput,
+  PriceActivationPreviewReplaceable,
   PriceCatalogPage,
   PriceCatalogQueryInput,
   PriceCatalogRow,
@@ -19,6 +22,7 @@ import type { ListOptions } from "./mappers";
 import {
   normalizePriceScopeChain,
   type PriceScopeChainEntry,
+  priceDateRangesOverlap,
   selectResolvedPriceCandidate,
 } from "./price-rules";
 
@@ -85,10 +89,7 @@ const scopeEntityNullRankExpr = sql<number>`case
   else 1
 end`;
 
-const minQuantityNullRankExpr = sql<number>`case
-  when ${prices.minQuantity} is null then 0
-  else 1
-end`;
+const ACTIVE_PRICE_CONFLICT_PREFIX = "Active prices cannot overlap for the same product, scope, and date range.";
 
 function escapeLikeQuery(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
@@ -123,6 +124,116 @@ function buildCatalogConditions(tenantId: string, input: PriceCatalogQueryInput)
   }
 
   return conditions;
+}
+
+function buildPriceBucketConditions(
+  tenantId: string,
+  data: {
+    productType: PriceProductType;
+    productId: string;
+    scope: PriceScope;
+    scopeId: string | null;
+  },
+) {
+  const conditions = [
+    eq(prices.tenantId, tenantId),
+    eq(prices.productType, data.productType),
+    eq(prices.productId, data.productId),
+    eq(prices.scope, data.scope),
+    isNull(prices.deletedAt),
+  ];
+
+  if (data.scopeId != null) {
+    conditions.push(eq(prices.scopeId, data.scopeId));
+  } else {
+    conditions.push(isNull(prices.scopeId));
+  }
+
+  return conditions;
+}
+
+function dateOnlyLabel(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function subtractUtcDays(date: Date, days: number): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - days));
+}
+
+function buildActivationPreview(
+  bucketRows: Price[],
+  data: PriceActivationPreviewInput,
+): PriceActivationPreview {
+  const overlappingActiveRows = bucketRows.filter((row) =>
+    row.status === "active" &&
+    priceDateRangesOverlap(row.effectiveFrom, row.effectiveTo, data.effectiveFrom, data.effectiveTo ?? null),
+  );
+
+  if (overlappingActiveRows.length === 0) {
+    return {
+      outcome: "none",
+      message: "No active pricing conflict was found for this rule.",
+    };
+  }
+
+  if (overlappingActiveRows.length > 1) {
+    return {
+      outcome: "blocked",
+      reason: "multiple_active_overlaps",
+      message: `${ACTIVE_PRICE_CONFLICT_PREFIX} Multiple active rules already overlap in this pricing bucket. Clean up the existing rules first.`,
+      conflictingPrices: overlappingActiveRows,
+    };
+  }
+
+  const legacyTierRows = bucketRows.filter((row) => row.minQuantity != null);
+  if (legacyTierRows.length > 0) {
+    return {
+      outcome: "blocked",
+      reason: "legacy_tiered_rows",
+      message: `${ACTIVE_PRICE_CONFLICT_PREFIX} Legacy tiered rows still exist in this pricing bucket. Clean up the existing rules first.`,
+      conflictingPrices: legacyTierRows,
+    };
+  }
+
+  const existingPrice = overlappingActiveRows[0];
+  const closesOn = subtractUtcDays(data.effectiveFrom, 1);
+  if (closesOn.getTime() < existingPrice.effectiveFrom.getTime()) {
+    return {
+      outcome: "blocked",
+      reason: "backdated_replacement",
+      message: `${ACTIVE_PRICE_CONFLICT_PREFIX} The new active start date would require shifting the current active rule instead of closing it. Adjust the dates or clean up the existing rules first.`,
+      conflictingPrices: [existingPrice],
+    };
+  }
+
+  return {
+    outcome: "replaceable",
+    message: `${ACTIVE_PRICE_CONFLICT_PREFIX} Confirm replacement to end ${existingPrice.id} on ${dateOnlyLabel(closesOn)}.`,
+    existingPrice,
+    closesOn,
+  };
+}
+
+async function listPriceBucketRows(
+  db: DcopDatabase,
+  tenantId: string,
+  data: {
+    productType: PriceProductType;
+    productId: string;
+    scope: PriceScope;
+    scopeId: string | null;
+  },
+  excludePriceId?: string,
+) {
+  const rows = await db
+    .select()
+    .from(prices)
+    .where(and(...buildPriceBucketConditions(tenantId, data)))
+    .orderBy(asc(prices.effectiveFrom), asc(prices.id));
+
+  return rows
+    .map(mapPrice)
+    .filter((price) => !excludePriceId || price.id !== excludePriceId);
 }
 
 function mapPriceCatalogRow(row: {
@@ -261,34 +372,34 @@ export interface PriceConfigRepository {
   listByProduct(tenantId: string, productType: PriceProductType, productId: string): Promise<Price[]>;
   listByCustomer(tenantId: string, customerId: string): Promise<Price[]>;
   listByJob(tenantId: string, jobId: string): Promise<Price[]>;
-  findOverlappingActivePrice(
-    tenantId: string,
-    data: {
-      productType: PriceProductType;
-      productId: string;
-      scope: PriceScope;
-      scopeId: string | null;
-      minQuantity: number | null;
-      effectiveFrom: Date;
-      effectiveTo: Date | null;
-    },
-    excludePriceId?: string,
-  ): Promise<Price | null>;
+  previewActivation(tenantId: string, data: PriceActivationPreviewInput): Promise<PriceActivationPreview>;
   resolvePrice(
     tenantId: string,
     productType: PriceProductType,
     productId: string,
     scopeChain: Array<{ scope: PriceScope; scopeId: string | null }>,
     orderDate: Date,
-    quantity?: number,
   ): Promise<ResolvedPrice | null>;
   create(id: string, tenantId: string, data: PriceCreateInput, createdBy?: string): Promise<Price>;
+  createReplacingActive(
+    id: string,
+    tenantId: string,
+    data: PriceCreateInput,
+    replacement: PriceActivationPreviewReplaceable,
+    createdBy?: string,
+  ): Promise<Price>;
   bulkCreate(
     tenantId: string,
     items: Array<{ id: string; data: PriceCreateInput }>,
     createdBy?: string,
   ): Promise<Price[]>;
   update(priceId: string, tenantId: string, data: PriceUpdateInput): Promise<Price | null>;
+  updateReplacingActive(
+    priceId: string,
+    tenantId: string,
+    data: PriceUpdateInput,
+    replacement: PriceActivationPreviewReplaceable,
+  ): Promise<Price | null>;
   softDelete(priceId: string, tenantId: string): Promise<boolean>;
 }
 
@@ -478,8 +589,6 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
           asc(scopeEntityNullRankExpr),
           asc(scopeEntityNameExpr),
           desc(prices.effectiveFrom),
-          asc(minQuantityNullRankExpr),
-          asc(prices.minQuantity),
           desc(prices.updatedAt),
           asc(prices.id),
         )
@@ -562,48 +671,28 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
       return this.listByScope(tenantId, "job", jobId);
     },
 
-    async findOverlappingActivePrice(tenantId, data, excludePriceId) {
+    async previewActivation(tenantId, data) {
       const db = requireDatabase(clients);
-      const conditions = [
-        eq(prices.tenantId, tenantId),
-        eq(prices.productType, data.productType),
-        eq(prices.productId, data.productId),
-        eq(prices.scope, data.scope),
-        eq(prices.status, "active"),
-        isNull(prices.deletedAt),
-        or(isNull(prices.effectiveTo), gte(prices.effectiveTo, data.effectiveFrom)),
-      ];
-
-      if (data.scopeId != null) {
-        conditions.push(eq(prices.scopeId, data.scopeId));
-      } else {
-        conditions.push(isNull(prices.scopeId));
+      if (data.status !== "active") {
+        return {
+          outcome: "none",
+          message: "Draft pricing rules do not affect active pricing.",
+        };
       }
 
-      if (data.minQuantity != null) {
-        conditions.push(eq(prices.minQuantity, String(data.minQuantity)));
-      } else {
-        conditions.push(isNull(prices.minQuantity));
-      }
-
-      if (data.effectiveTo != null) {
-        conditions.push(lte(prices.effectiveFrom, data.effectiveTo));
-      }
-
-      const rows = await db
-        .select()
-        .from(prices)
-        .where(and(...conditions))
-        .orderBy(asc(prices.effectiveFrom));
-
-      const match = rows
-        .map(mapPrice)
-        .find((price) => !excludePriceId || price.id !== excludePriceId);
-
-      return match ?? null;
+      const bucketRows = await listPriceBucketRows(
+        db,
+        tenantId,
+        {
+          ...data,
+          scopeId: data.scopeId ?? null,
+        },
+        data.priceId,
+      );
+      return buildActivationPreview(bucketRows, data);
     },
 
-    async resolvePrice(tenantId, productType, productId, scopeChain, orderDate, quantity) {
+    async resolvePrice(tenantId, productType, productId, scopeChain, orderDate) {
       const db = requireDatabase(clients);
       const normalizedScopeChain = normalizePriceScopeChain(scopeChain);
 
@@ -630,7 +719,7 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
           ),
         );
 
-      const winner = selectResolvedPriceCandidate(rows.map(mapPrice), normalizedScopeChain, quantity);
+      const winner = selectResolvedPriceCandidate(rows.map(mapPrice), normalizedScopeChain);
 
       if (!winner) {
         // Phase 2 fallback: read from legacy pricing columns
@@ -662,7 +751,7 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
           calcMethod: data.calcMethod ?? null,
           calcThreshold: data.calcThreshold != null ? String(data.calcThreshold) : null,
           waived: data.waived ?? false,
-          minQuantity: data.minQuantity != null ? String(data.minQuantity) : null,
+          minQuantity: null,
           effectiveFrom: data.effectiveFrom,
           effectiveTo: data.effectiveTo ?? null,
           status: data.status ?? "draft",
@@ -671,6 +760,44 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
         })
         .returning();
       return mapPrice(row);
+    },
+
+    async createReplacingActive(id, tenantId, data, replacement, createdBy) {
+      const db = requireDatabase(clients);
+      return db.transaction(async (tx) => {
+        await tx
+          .update(prices)
+          .set({
+            effectiveTo: replacement.closesOn,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(prices.id, replacement.existingPrice.id), eq(prices.tenantId, tenantId), isNull(prices.deletedAt)));
+
+        const [row] = await tx
+          .insert(prices)
+          .values({
+            id,
+            tenantId,
+            productType: data.productType,
+            productId: data.productId,
+            scope: data.scope,
+            scopeId: data.scopeId ?? null,
+            pricePerUnit: data.pricePerUnit != null ? String(data.pricePerUnit) : null,
+            calcRate: data.calcRate != null ? String(data.calcRate) : null,
+            calcMethod: data.calcMethod ?? null,
+            calcThreshold: data.calcThreshold != null ? String(data.calcThreshold) : null,
+            waived: data.waived ?? false,
+            minQuantity: null,
+            effectiveFrom: data.effectiveFrom,
+            effectiveTo: data.effectiveTo ?? null,
+            status: data.status ?? "draft",
+            notes: data.notes ?? null,
+            createdBy: createdBy ?? null,
+          })
+          .returning();
+
+        return mapPrice(row);
+      });
     },
 
     async bulkCreate(tenantId, items, createdBy) {
@@ -687,7 +814,7 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
         calcMethod: data.calcMethod ?? null,
         calcThreshold: data.calcThreshold != null ? String(data.calcThreshold) : null,
         waived: data.waived ?? false,
-        minQuantity: data.minQuantity != null ? String(data.minQuantity) : null,
+        minQuantity: null,
         effectiveFrom: data.effectiveFrom,
         effectiveTo: data.effectiveTo ?? null,
         status: data.status ?? "draft",
@@ -708,8 +835,7 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
       if (data.calcThreshold !== undefined)
         setData.calcThreshold = data.calcThreshold != null ? String(data.calcThreshold) : null;
       if (data.waived !== undefined) setData.waived = data.waived;
-      if (data.minQuantity !== undefined)
-        setData.minQuantity = data.minQuantity != null ? String(data.minQuantity) : null;
+      setData.minQuantity = null;
       if (data.effectiveFrom !== undefined) setData.effectiveFrom = data.effectiveFrom;
       if (data.effectiveTo !== undefined) setData.effectiveTo = data.effectiveTo ?? null;
       if (data.status !== undefined) setData.status = data.status;
@@ -720,6 +846,43 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
         .where(and(eq(prices.id, priceId), eq(prices.tenantId, tenantId), isNull(prices.deletedAt)))
         .returning();
       return row ? mapPrice(row) : null;
+    },
+
+    async updateReplacingActive(priceId, tenantId, data, replacement) {
+      const db = requireDatabase(clients);
+      return db.transaction(async (tx) => {
+        await tx
+          .update(prices)
+          .set({
+            effectiveTo: replacement.closesOn,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(prices.id, replacement.existingPrice.id), eq(prices.tenantId, tenantId), isNull(prices.deletedAt)));
+
+        const setData: Record<string, unknown> = {
+          updatedAt: new Date(),
+          minQuantity: null,
+        };
+        if (data.pricePerUnit !== undefined)
+          setData.pricePerUnit = data.pricePerUnit != null ? String(data.pricePerUnit) : null;
+        if (data.calcRate !== undefined) setData.calcRate = data.calcRate != null ? String(data.calcRate) : null;
+        if (data.calcMethod !== undefined) setData.calcMethod = data.calcMethod ?? null;
+        if (data.calcThreshold !== undefined)
+          setData.calcThreshold = data.calcThreshold != null ? String(data.calcThreshold) : null;
+        if (data.waived !== undefined) setData.waived = data.waived;
+        if (data.effectiveFrom !== undefined) setData.effectiveFrom = data.effectiveFrom;
+        if (data.effectiveTo !== undefined) setData.effectiveTo = data.effectiveTo ?? null;
+        if (data.status !== undefined) setData.status = data.status;
+        if (data.notes !== undefined) setData.notes = data.notes ?? null;
+
+        const [row] = await tx
+          .update(prices)
+          .set(setData)
+          .where(and(eq(prices.id, priceId), eq(prices.tenantId, tenantId), isNull(prices.deletedAt)))
+          .returning();
+
+        return row ? mapPrice(row) : null;
+      });
     },
 
     async softDelete(priceId, tenantId) {

@@ -159,7 +159,7 @@ function mapTicketToViewModel(
 /*  Hook                                                               */
 /* ------------------------------------------------------------------ */
 
-export function useTickets() {
+export function useTickets(startDate: string, endDate: string) {
   const utils = trpc.useUtils();
 
   // Tenant timezone for display formatting
@@ -167,7 +167,7 @@ export function useTickets() {
   const tz = tenantSettings?.timezone ?? null;
 
   // Queries
-  const ticketsQuery = trpc.ticket.listToday.useQuery();
+  const ticketsQuery = trpc.ticket.listByDateRange.useQuery({ startDate, endDate });
   const ordersQuery = trpc.order.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const customersQuery = trpc.customer.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const jobsQuery = trpc.job.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
@@ -178,18 +178,24 @@ export function useTickets() {
 
   // Mutations (ticket creation is only available via useOrderDetail hook)
   const updateMut = trpc.ticket.update.useMutation({
-    onSuccess: () => utils.ticket.listToday.invalidate(),
+    onSuccess: () => utils.ticket.invalidate(),
   });
   const cancelMut = trpc.ticket.cancel.useMutation({
-    onSuccess: () => utils.ticket.listToday.invalidate(),
+    onSuccess: () => {
+      utils.ticket.invalidate();
+      utils.order.invalidate();
+    },
   });
   const deleteMut = trpc.ticket.delete.useMutation({
-    onSuccess: () => utils.ticket.listToday.invalidate(),
+    onSuccess: () => {
+      utils.ticket.invalidate();
+      utils.order.invalidate();
+    },
   });
   const transitionMut = trpc.ticket.transition.useMutation({
     onSuccess: () => {
-      utils.ticket.listToday.invalidate();
-      utils.order.list.invalidate();
+      utils.ticket.invalidate();
+      utils.order.invalidate();
     },
   });
   // Lookup maps (memoized to avoid rebuilding on every render)

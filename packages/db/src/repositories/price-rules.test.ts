@@ -102,20 +102,6 @@ test("selectResolvedPriceCandidate evaluates area after plant and before base", 
   assert.equal(winner?.id, "prc_plant");
 });
 
-test("selectResolvedPriceCandidate prefers the highest qualifying minimum quantity within a scope", () => {
-  const winner = selectResolvedPriceCandidate(
-    [
-      makePrice({ id: "prc_default", minQuantity: null, pricePerUnit: 120 }),
-      makePrice({ id: "prc_20yd", minQuantity: 20, pricePerUnit: 110 }),
-      makePrice({ id: "prc_40yd", minQuantity: 40, pricePerUnit: 105 }),
-    ],
-    [{ scope: "base", scopeId: null }],
-    32,
-  );
-
-  assert.equal(winner?.id, "prc_20yd");
-});
-
 test("selectResolvedPriceCandidate breaks overlapping ties with the latest effectiveFrom", () => {
   const winner = selectResolvedPriceCandidate(
     [

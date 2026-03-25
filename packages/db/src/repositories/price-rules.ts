@@ -44,7 +44,6 @@ export function normalizePriceScopeChain(scopeChain: PriceScopeChainEntry[]): Pr
 export function selectResolvedPriceCandidate(
   candidates: Price[],
   scopeChain: PriceScopeChainEntry[],
-  quantity?: number,
 ): Price | null {
   const normalizedScopeChain = normalizePriceScopeChain(scopeChain);
   const priorityMap = new Map(
@@ -52,14 +51,10 @@ export function selectResolvedPriceCandidate(
   );
 
   const matchingCandidates = candidates
-    .filter((candidate) => quantity == null || candidate.minQuantity == null || candidate.minQuantity <= quantity)
     .sort((a, b) => {
       const aPriority = priorityMap.get(`${a.scope}:${a.scopeId ?? ""}`) ?? Number.MAX_SAFE_INTEGER;
       const bPriority = priorityMap.get(`${b.scope}:${b.scopeId ?? ""}`) ?? Number.MAX_SAFE_INTEGER;
       if (aPriority !== bPriority) return aPriority - bPriority;
-
-      const minQtyDiff = (b.minQuantity ?? 0) - (a.minQuantity ?? 0);
-      if (minQtyDiff !== 0) return minQtyDiff;
 
       const effectiveFromDiff = b.effectiveFrom.getTime() - a.effectiveFrom.getTime();
       if (effectiveFromDiff !== 0) return effectiveFromDiff;

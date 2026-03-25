@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type {
   Price,
+  PriceActivationPreview,
   PriceCatalogPage,
   PriceCatalogQueryInput,
   PriceCatalogSummary,
@@ -61,21 +62,41 @@ function makeCatalogPage(): PriceCatalogPage {
 }
 
 function makeContext(overrides?: {
-  overlappingPrice?: Price | null;
+  activationPreview?: PriceActivationPreview;
   currentPrice?: Price | null;
   catalogPage?: PriceCatalogPage;
   summary?: PriceCatalogSummary;
   onListCatalog?: (input: PriceCatalogQueryInput) => void;
+  onCreate?: (input: PriceCreateInput) => void;
+  onCreateReplacingActive?: (input: PriceCreateInput) => void;
+  onUpdate?: (input: Record<string, unknown>) => void;
+  onUpdateReplacingActive?: (input: Record<string, unknown>) => void;
 }) {
   const repositories = {
     price: {
-      findOverlappingActivePrice: async () => overrides?.overlappingPrice ?? null,
-      create: async (_id: string, _tenantId: string, input: PriceCreateInput) =>
-        makePrice({ id: "prc_created", ...input }),
+      previewActivation: async () =>
+        overrides?.activationPreview ?? {
+          outcome: "none",
+          message: "No active pricing conflict was found for this rule.",
+        },
+      create: async (_id: string, _tenantId: string, input: PriceCreateInput) => {
+        overrides?.onCreate?.(input);
+        return makePrice({ id: "prc_created", ...input, minQuantity: null });
+      },
+      createReplacingActive: async (_id: string, _tenantId: string, input: PriceCreateInput) => {
+        overrides?.onCreateReplacingActive?.(input);
+        return makePrice({ id: "prc_created", ...input, minQuantity: null });
+      },
       bulkCreate: async () => [],
       getById: async () => overrides?.currentPrice ?? null,
-      update: async (_priceId: string, _tenantId: string, input: Record<string, unknown>) =>
-        overrides?.currentPrice ? { ...overrides.currentPrice, ...input } : null,
+      update: async (_priceId: string, _tenantId: string, input: Record<string, unknown>) => {
+        overrides?.onUpdate?.(input);
+        return overrides?.currentPrice ? { ...overrides.currentPrice, ...input, minQuantity: null } : null;
+      },
+      updateReplacingActive: async (_priceId: string, _tenantId: string, input: Record<string, unknown>) => {
+        overrides?.onUpdateReplacingActive?.(input);
+        return overrides?.currentPrice ? { ...overrides.currentPrice, ...input, minQuantity: null } : null;
+      },
       softDelete: async () => true,
       listByTenant: async () => [],
       listByScope: async () => [],
@@ -118,10 +139,41 @@ function makeContext(overrides?: {
   } satisfies Context;
 }
 
-test("pricing.create rejects overlapping active prices", async () => {
+test("pricing.previewActivation returns the repository preview result", async () => {
   const caller = pricingRouter.createCaller(
     makeContext({
-      overlappingPrice: makePrice(),
+      activationPreview: {
+        outcome: "replaceable",
+        message: "Replace the current active rule.",
+        existingPrice: makePrice(),
+        closesOn: new Date("2026-03-14T00:00:00.000Z"),
+      },
+    }),
+  );
+
+  const preview = await caller.previewActivation({
+    productType: "mix",
+    productId: "mix_1",
+    scope: "customer",
+    scopeId: "cust_1",
+    pricePerUnit: 125,
+    waived: false,
+    effectiveFrom: new Date("2026-03-15T00:00:00.000Z"),
+    status: "active",
+  });
+
+  assert.equal(preview.outcome, "replaceable");
+});
+
+test("pricing.create rejects overlapping active prices without explicit replacement", async () => {
+  const caller = pricingRouter.createCaller(
+    makeContext({
+      activationPreview: {
+        outcome: "replaceable",
+        message: "Active prices cannot overlap for the same product, scope, and date range. Confirm replacement to end prc_existing on 2026-03-14.",
+        existingPrice: makePrice(),
+        closesOn: new Date("2026-03-14T00:00:00.000Z"),
+      },
     }),
   );
 
@@ -140,8 +192,45 @@ test("pricing.create rejects overlapping active prices", async () => {
     (error: unknown) =>
       error instanceof TRPCError &&
       error.code === "CONFLICT" &&
-      error.message.includes("Active prices cannot overlap"),
+      error.message.includes("Confirm replacement"),
   );
+});
+
+test("pricing.create supports explicit replacement when confirmed", async () => {
+  let usedReplacementPath = false;
+  let usedCreatePath = false;
+  const caller = pricingRouter.createCaller(
+    makeContext({
+      activationPreview: {
+        outcome: "replaceable",
+        message: "Replace the current active rule.",
+        existingPrice: makePrice(),
+        closesOn: new Date("2026-03-14T00:00:00.000Z"),
+      },
+      onCreate: () => {
+        usedCreatePath = true;
+      },
+      onCreateReplacingActive: () => {
+        usedReplacementPath = true;
+      },
+    }),
+  );
+
+  const created = await caller.create({
+    productType: "mix",
+    productId: "mix_1",
+    scope: "customer",
+    scopeId: "cust_1",
+    pricePerUnit: 125,
+    waived: false,
+    effectiveFrom: new Date("2026-03-15T00:00:00.000Z"),
+    status: "active",
+    replaceExistingActive: true,
+  });
+
+  assert.equal(created.id, "prc_created");
+  assert.equal(usedReplacementPath, true);
+  assert.equal(usedCreatePath, false);
 });
 
 test("pricing.update validates the merged row before saving", async () => {
@@ -165,6 +254,45 @@ test("pricing.update validates the merged row before saving", async () => {
       }),
     /effectiveTo must be on or after effectiveFrom/,
   );
+});
+
+test("pricing.update uses explicit replacement when activation is confirmed", async () => {
+  let usedReplacementPath = false;
+  let usedNormalUpdatePath = false;
+  const currentPrice = makePrice({
+    status: "draft",
+    effectiveFrom: new Date("2026-03-15T00:00:00.000Z"),
+  });
+  const caller = pricingRouter.createCaller(
+    makeContext({
+      currentPrice,
+      activationPreview: {
+        outcome: "replaceable",
+        message: "Replace the current active rule.",
+        existingPrice: makePrice({
+          id: "prc_active",
+          status: "active",
+        }),
+        closesOn: new Date("2026-03-14T00:00:00.000Z"),
+      },
+      onUpdate: () => {
+        usedNormalUpdatePath = true;
+      },
+      onUpdateReplacingActive: () => {
+        usedReplacementPath = true;
+      },
+    }),
+  );
+
+  const updated = await caller.update({
+    priceId: currentPrice.id,
+    status: "active",
+    replaceExistingActive: true,
+  });
+
+  assert.equal(updated.status, "active");
+  assert.equal(usedReplacementPath, true);
+  assert.equal(usedNormalUpdatePath, false);
 });
 
 test("pricing.listCatalog normalizes trimmed search and forwards catalog filters", async () => {

@@ -8,9 +8,17 @@ import { requireDatabase, type DatabaseClients } from "../client";
 import { mapPlant, mapTicket, mapTruck } from "./mappers";
 
 function getTenantTimezoneBounds(now: Date, timezone: string) {
-  const zonedNow = DateTime.fromJSDate(now, { zone: timezone });
-  const start = zonedNow.startOf("day").toUTC().toJSDate();
-  const end = zonedNow.plus({ days: 1 }).startOf("day").toUTC().toJSDate();
+  const day = DateTime.fromJSDate(now, { zone: timezone }).toFormat("yyyy-MM-dd");
+  return getTenantTimezoneBoundsForRange(day, day, timezone);
+}
+
+export function getTenantTimezoneBoundsForRange(startDate: string, endDate: string, timezone: string) {
+  const start = DateTime.fromISO(startDate, { zone: timezone }).startOf("day").toUTC().toJSDate();
+  const end = DateTime.fromISO(endDate, { zone: timezone })
+    .plus({ days: 1 })
+    .startOf("day")
+    .toUTC()
+    .toJSDate();
 
   return { start, end };
 }
@@ -49,6 +57,7 @@ function mapSuggestion(row: typeof copilotSuggestions.$inferSelect): CopilotSugg
 
 export interface DispatcherRepository {
   listTodayTickets(tenantId: string, now?: Date): Promise<Ticket[]>;
+  listTicketsByDateRange(tenantId: string, startDate: string, endDate: string): Promise<Ticket[]>;
   getTicketById(tenantId: string, ticketId: string): Promise<Ticket | null>;
   listLiveTrucks(tenantId: string): Promise<Truck[]>;
   listPlantStatus(tenantId: string): Promise<Plant[]>;
@@ -76,6 +85,28 @@ export function createDispatcherRepository(clients: DatabaseClients): Dispatcher
             eq(tickets.tenantId, tenantId),
             gte(tickets.scheduledTime, start),
             lt(tickets.scheduledTime, end),
+            isNull(tickets.deletedAt),
+          ),
+        )
+        .orderBy(asc(tickets.scheduledTime));
+
+      return rows.map(mapTicket);
+    },
+
+    async listTicketsByDateRange(tenantId, startDate, endDate) {
+      const db = requireDatabase(clients);
+      const timezone = await getTenantTimezone(clients, tenantId);
+      const { start, end } = getTenantTimezoneBoundsForRange(startDate, endDate, timezone);
+
+      const rows = await db
+        .select()
+        .from(tickets)
+        .where(
+          and(
+            eq(tickets.tenantId, tenantId),
+            gte(tickets.scheduledTime, start),
+            lt(tickets.scheduledTime, end),
+            isNull(tickets.deletedAt),
           ),
         )
         .orderBy(asc(tickets.scheduledTime));

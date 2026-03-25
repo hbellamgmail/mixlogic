@@ -1,11 +1,12 @@
 import type { TicketListViewModel, TicketStatus } from "@dcop/types";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Receipt } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
-import { FilterBar, matchesFilter } from "@/components/filter-bar";
-import type { FilterDimension, FilterState } from "@/components/faceted-filter";
+import { DateRangeFilter } from "@/components/date-range-filter";
+import { FilterBar } from "@/components/filter-bar";
+import type { FilterState } from "@/components/faceted-filter";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,9 +26,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTenantSettings } from "@/hooks/use-tenant-settings";
 import { useTickets } from "@/hooks/use-tickets";
 import { ActiveTicketsTable } from "./components/active-tickets-table";
 import { TicketSearchView } from "./components/ticket-search-view";
+import {
+  filterTickets,
+  buildTicketFilterDimensions,
+} from "./ticket-filters";
+import {
+  TICKET_DATE_PRESETS,
+  getTicketPresetRange,
+  validateTicketDateRange,
+  type TicketDateRangePreset,
+} from "./ticket-date-range";
+
+const RANGE_HELPER_TEXT = "Custom ranges can span up to 31 days.";
 
 const cancelReasons = [
   { value: "customer_request", label: "Customer Request" },
@@ -43,136 +57,82 @@ const cancelReasons = [
 type CancelReasonValue = (typeof cancelReasons)[number]["value"];
 
 export function TicketsPage() {
+  const { tenantSettings } = useTenantSettings();
+  const timezone = tenantSettings?.timezone ?? null;
+
+  const [activePreset, setActivePreset] = useState<TicketDateRangePreset | "custom">("today");
+  const [dateRange, setDateRange] = useState(() => getTicketPresetRange("today", timezone));
+  const [activeFilters, setActiveFilters] = useState<FilterState>({});
+  const [activeSearchQuery, setActiveSearchQuery] = useState("");
+  const [searchFilters, setSearchFilters] = useState<FilterState>({});
+  const [searchQuery, setSearchQuery] = useState("");
+
   const {
     tickets,
     isLoading,
     error,
     cancelTicket,
     transitionTicket,
-  } = useTickets();
+  } = useTickets(dateRange.startDate, dateRange.endDate);
 
-  const [filters, setFilters] = useState<FilterState>({});
-  const [searchQuery, setSearchQuery] = useState("");
-
-  // Cancel dialog state
   const [cancellingTicket, setCancellingTicket] = useState<TicketListViewModel | null>(null);
   const [cancelReason, setCancelReason] = useState<CancelReasonValue>("dispatcher_decision");
-
-  // Edit — navigate to detail page
   const [editingTicket, setEditingTicket] = useState<TicketListViewModel | null>(null);
 
-  // Build filter dimensions from ticket data
-  const filterDimensions: FilterDimension[] = useMemo(() => {
-    const plantNames = [...new Set(tickets.map((t) => t.plantName))].sort();
-    const truckNumbers = [...new Set(tickets.map((t) => t.truckNumber).filter(Boolean) as string[])].sort();
-    const driverNames = [...new Set(tickets.map((t) => t.driverName).filter(Boolean) as string[])].sort();
+  useEffect(() => {
+    if (activePreset === "custom") return;
+    setDateRange(getTicketPresetRange(activePreset, timezone));
+  }, [activePreset, timezone]);
 
-    return [
-      {
-        key: "phase",
-        label: "Phase",
-        options: [
-          { value: "pre_dispatch", label: "Pre-Dispatch" },
-          { value: "at_plant", label: "At Plant" },
-          { value: "in_transit", label: "In Transit" },
-          { value: "on_site", label: "On Site" },
-          { value: "returning", label: "Returning" },
-          { value: "terminal", label: "Terminal" },
-        ],
-      },
-      {
-        key: "status",
-        label: "Status",
-        options: [
-          { value: "scheduled", label: "Scheduled" },
-          { value: "assigned", label: "Assigned" },
-          { value: "batching", label: "Batching" },
-          { value: "loaded", label: "Loaded" },
-          { value: "in_transit", label: "In Transit" },
-          { value: "at_site", label: "At Site" },
-          { value: "pouring", label: "Pouring" },
-          { value: "washing", label: "Washing" },
-          { value: "returning", label: "Returning" },
-          { value: "at_plant", label: "At Plant" },
-          { value: "completed", label: "Completed" },
-        ],
-      },
-      {
-        key: "plant",
-        label: "Plant",
-        options: plantNames.map((n) => ({ value: n, label: n })),
-        searchable: plantNames.length > 6,
-      },
-      {
-        key: "truck",
-        label: "Truck",
-        options: truckNumbers.map((n) => ({ value: n, label: n })),
-        searchable: truckNumbers.length > 6,
-      },
-      {
-        key: "driver",
-        label: "Driver",
-        options: driverNames.map((n) => ({ value: n, label: n })),
-        searchable: driverNames.length > 6,
-      },
-      {
-        key: "billing",
-        label: "Billing",
-        options: [
-          { value: "unbilled", label: "Unbilled" },
-          { value: "ready_to_bill", label: "Ready to Bill" },
-          { value: "billed", label: "Billed" },
-          { value: "partially_billed", label: "Partially Billed" },
-          { value: "credit_issued", label: "Credit Issued" },
-          { value: "not_billable", label: "Not Billable" },
-          { value: "write_off", label: "Write Off" },
-          { value: "review_required", label: "Review Required" },
-        ],
-      },
-    ];
-  }, [tickets]);
+  const filterDimensions = useMemo(
+    () => buildTicketFilterDimensions(tickets),
+    [tickets],
+  );
 
-  const handleFiltersChange = useCallback((next: FilterState) => {
-    setFilters(next);
+  const activeTickets = useMemo(
+    () => filterTickets(tickets, activeFilters, activeSearchQuery),
+    [tickets, activeFilters, activeSearchQuery],
+  );
+
+  const total = tickets.length;
+  const preDispatch = tickets.filter((ticket) => ticket.statusPhase === "pre_dispatch").length;
+  const inTransit = tickets.filter((ticket) => ticket.statusPhase === "in_transit").length;
+  const atSite = tickets.filter((ticket) => ticket.statusPhase === "on_site").length;
+  const completed = tickets.filter((ticket) => ticket.status === "completed").length;
+  const shortLoads = tickets.filter((ticket) => ticket.isShortLoad).length;
+
+  const handleActiveFiltersChange = useCallback((next: FilterState) => {
+    setActiveFilters(next);
   }, []);
 
-  // Filtered list
-  const filtered = useMemo(() => {
-    let result = tickets;
+  const handleSearchFiltersChange = useCallback((next: FilterState) => {
+    setSearchFilters(next);
+  }, []);
 
-    // Faceted filters
-    result = result.filter(
-      (t) =>
-        matchesFilter(filters.phase, t.statusPhase) &&
-        matchesFilter(filters.status, t.status) &&
-        matchesFilter(filters.plant, t.plantName) &&
-        matchesFilter(filters.truck, t.truckNumber ?? "") &&
-        matchesFilter(filters.driver, t.driverName ?? "") &&
-        matchesFilter(filters.billing, t.billingStatus),
-    );
+  const handlePresetClick = useCallback((preset: TicketDateRangePreset) => {
+    setActivePreset(preset);
+    setDateRange(getTicketPresetRange(preset, timezone));
+  }, [timezone]);
 
-    // Text search
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (t) =>
-          t.ticketNumber.toLowerCase().includes(q) ||
-          t.orderNumber.toLowerCase().includes(q) ||
-          t.customerName.toLowerCase().includes(q) ||
-          (t.truckNumber ?? "").toLowerCase().includes(q) ||
-          (t.driverName ?? "").toLowerCase().includes(q),
-      );
+  const handleCustomDate = useCallback((field: "startDate" | "endDate", value: string) => {
+    const next = { ...dateRange, [field]: value };
+
+    if (field === "startDate" && next.startDate > next.endDate) {
+      next.endDate = next.startDate;
     }
-    return result;
-  }, [tickets, filters, searchQuery]);
+    if (field === "endDate" && next.endDate < next.startDate) {
+      next.startDate = next.endDate;
+    }
 
-  // Metrics
-  const total = tickets.length;
-  const scheduled = tickets.filter((t) => t.statusPhase === "pre_dispatch").length;
-  const inTransit = tickets.filter((t) => t.statusPhase === "in_transit").length;
-  const atSite = tickets.filter((t) => t.statusPhase === "on_site").length;
-  const completed = tickets.filter((t) => t.status === "completed").length;
-  const shortLoads = tickets.filter((t) => t.isShortLoad).length;
+    const validationError = validateTicketDateRange(next.startDate, next.endDate);
+    if (validationError) {
+      toast.error(validationError);
+      return;
+    }
+
+    setActivePreset("custom");
+    setDateRange(next);
+  }, [dateRange]);
 
   async function handleConfirmCancel() {
     if (!cancellingTicket) return;
@@ -216,65 +176,67 @@ export function TicketsPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        {/* Header */}
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Tickets</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Today&apos;s delivery tickets grouped by lifecycle phase.
+            Review delivery tickets by lifecycle phase or search within a selected date range.
           </p>
         </div>
 
-        {/* Summary metrics */}
-        <MetricCardGrid
-          items={[
-            { label: "Total Today", value: total },
-            { label: "Scheduled", value: scheduled },
-            { label: "In Transit", value: inTransit },
-            { label: "At Site", value: atSite },
-            { label: "Completed", value: completed },
-            { label: "Short Loads", value: shortLoads },
-          ]}
-        />
-
-        {/* Tabs */}
         <Tabs defaultValue="active">
           <TabsList>
             <TabsTrigger value="active">Active</TabsTrigger>
             <TabsTrigger value="search">Search</TabsTrigger>
           </TabsList>
 
-          {/* Active tab */}
           <TabsContent value="active">
             <div className="space-y-4">
-              {/* Filters */}
+              <MetricCardGrid
+                items={[
+                  { label: "Total", value: total },
+                  { label: "Pre-Dispatch", value: preDispatch },
+                  { label: "In Transit", value: inTransit },
+                  { label: "On Site", value: atSite },
+                  { label: "Completed", value: completed },
+                  { label: "Short Loads", value: shortLoads },
+                ]}
+              />
+
               <FilterBar
+                leading={(
+                  <DateRangeFilter
+                    presets={TICKET_DATE_PRESETS}
+                    activePreset={activePreset}
+                    startDate={dateRange.startDate}
+                    endDate={dateRange.endDate}
+                    onPresetClick={(preset) => handlePresetClick(preset as TicketDateRangePreset)}
+                    onCustomDate={handleCustomDate}
+                    helperText={RANGE_HELPER_TEXT}
+                  />
+                )}
                 dimensions={filterDimensions}
-                filters={filters}
-                onFiltersChange={handleFiltersChange}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
+                filters={activeFilters}
+                onFiltersChange={handleActiveFiltersChange}
+                searchQuery={activeSearchQuery}
+                onSearchChange={setActiveSearchQuery}
                 searchPlaceholder="Search tickets..."
               />
 
-              {/* Empty state */}
-              {filtered.length === 0 && (
+              {activeTickets.length === 0 ? (
                 <Card className="flex flex-col items-center justify-center py-16 text-center">
                   <Receipt className="mb-3 h-10 w-10 text-muted-foreground/50" />
                   <p className="text-sm font-medium">
-                    {tickets.length === 0 ? "No tickets today" : "No matching tickets"}
+                    {tickets.length === 0 ? "No tickets in this range" : "No matching tickets"}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {tickets.length === 0
-                      ? "Tickets appear here once orders are dispatched."
+                      ? "Try a different date range."
                       : "Try a different filter or search term."}
                   </p>
                 </Card>
-              )}
-
-              {/* Active tickets table */}
-              {filtered.length > 0 && (
+              ) : (
                 <ActiveTicketsTable
-                  tickets={filtered}
+                  tickets={activeTickets}
                   onEdit={setEditingTicket}
                   onCancel={setCancellingTicket}
                   onTransition={handleTransition}
@@ -283,14 +245,30 @@ export function TicketsPage() {
             </div>
           </TabsContent>
 
-          {/* Search tab */}
           <TabsContent value="search">
-            <TicketSearchView tickets={tickets} />
+            <TicketSearchView
+              tickets={tickets}
+              filterDimensions={filterDimensions}
+              filters={searchFilters}
+              onFiltersChange={handleSearchFiltersChange}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              dateRangeControl={(
+                <DateRangeFilter
+                  presets={TICKET_DATE_PRESETS}
+                  activePreset={activePreset}
+                  startDate={dateRange.startDate}
+                  endDate={dateRange.endDate}
+                  onPresetClick={(preset) => handlePresetClick(preset as TicketDateRangePreset)}
+                  onCustomDate={handleCustomDate}
+                  helperText={RANGE_HELPER_TEXT}
+                />
+              )}
+            />
           </TabsContent>
         </Tabs>
       </div>
 
-      {/* Cancel dialog */}
       <Dialog
         open={!!cancellingTicket}
         onOpenChange={(open) => {
@@ -309,15 +287,15 @@ export function TicketsPage() {
           </DialogHeader>
           <Select
             value={cancelReason}
-            onValueChange={(v) => setCancelReason(v as CancelReasonValue)}
+            onValueChange={(value) => setCancelReason(value as CancelReasonValue)}
           >
             <SelectTrigger>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {cancelReasons.map((r) => (
-                <SelectItem key={r.value} value={r.value}>
-                  {r.label}
+              {cancelReasons.map((reason) => (
+                <SelectItem key={reason.value} value={reason.value}>
+                  {reason.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -339,7 +317,6 @@ export function TicketsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Edit placeholder dialog */}
       <Dialog
         open={!!editingTicket}
         onOpenChange={(open) => {

@@ -47,7 +47,6 @@ export function PricingTable({
           <TableHead>Product</TableHead>
           {showScope && <TableHead>Scope</TableHead>}
           <TableHead>Commercial</TableHead>
-          <TableHead className="hidden sm:table-cell">Tier</TableHead>
           <TableHead className="hidden md:table-cell">Effective</TableHead>
           <TableHead className="hidden lg:table-cell">Notes</TableHead>
           <TableHead className="hidden xl:table-cell">Updated</TableHead>
@@ -98,10 +97,6 @@ export function PricingTable({
               ) : (
                 <span className="text-muted-foreground">—</span>
               )}
-            </TableCell>
-
-            <TableCell className="hidden sm:table-cell">
-              <span>{price.minQuantityLabel ?? "Default tier"}</span>
             </TableCell>
 
             <TableCell className="hidden md:table-cell">

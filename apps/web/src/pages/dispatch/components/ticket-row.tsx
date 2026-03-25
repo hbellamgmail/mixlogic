@@ -23,12 +23,14 @@ const outcomeBadge = {
 interface TicketRowProps {
   ticket: DispatchTicketViewModel;
   onTicketClick?: (ticketId: string) => void;
+  onTruckClick?: (truckId: string) => void;
 }
 
-export function TicketRow({ ticket, onTicketClick }: TicketRowProps) {
+export function TicketRow({ ticket, onTicketClick, onTruckClick }: TicketRowProps) {
   const badge = stageBadge[ticket.stage];
   const isUnassigned = !ticket.truckName;
   const exceptionBadge = ticket.outcomeType ? outcomeBadge[ticket.outcomeType] : null;
+  const ticketTruckId = ticket.truckId;
 
   return (
     <div className="flex items-center gap-3 px-3 py-1.5 text-sm">
@@ -52,17 +54,30 @@ export function TicketRow({ ticket, onTicketClick }: TicketRowProps) {
           {ticket.code}
         </Link>
       )}
+      {ticketTruckId && ticket.truckName && onTruckClick ? (
+        <button
+          type="button"
+          className="w-12 shrink-0 text-left font-medium text-foreground underline-offset-2 hover:underline"
+          onClick={(e) => {
+            e.stopPropagation();
+            onTruckClick(ticketTruckId);
+          }}
+        >
+          {ticket.truckName}
+        </button>
+      ) : (
+        <span
+          className={cn(
+            "w-12 shrink-0 font-medium",
+            isUnassigned ? "text-danger" : "text-foreground",
+          )}
+        >
+          {ticket.truckName ?? "───"}
+        </span>
+      )}
       <span
         className={cn(
-          "w-12 shrink-0 font-medium",
-          isUnassigned ? "text-danger" : "text-foreground",
-        )}
-      >
-        {ticket.truckName ?? "───"}
-      </span>
-      <span
-        className={cn(
-          "inline-flex shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+          "inline-flex shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
           badge.className,
         )}
       >
@@ -71,7 +86,7 @@ export function TicketRow({ ticket, onTicketClick }: TicketRowProps) {
       {exceptionBadge && (
         <span
           className={cn(
-            "inline-flex shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+            "inline-flex shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
             exceptionBadge.className,
           )}
         >

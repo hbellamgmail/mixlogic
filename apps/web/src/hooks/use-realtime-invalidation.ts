@@ -38,14 +38,13 @@ export function useRealtimeInvalidation(): { isConnected: boolean } {
       for (const resource of pendingResources) {
         switch (resource) {
           case "tickets":
-            void u.ticket.listToday.invalidate();
-            void u.ticket.listByStatus.invalidate();
+            void u.ticket.invalidate();
             break;
           case "trucks":
             void u.truck.listLive.invalidate();
             break;
           case "orders":
-            void u.order.listByDate.invalidate();
+            void u.order.invalidate();
             break;
         }
       }

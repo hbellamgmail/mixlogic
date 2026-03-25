@@ -1,10 +1,29 @@
 import { useMemo } from "react";
-import type { Order, Plant, Ticket, Truck, UiTone, Worker } from "@dcop/types";
+import type {
+  DispatchNeedsLoadsOrderViewModel,
+  DispatchQueueTicketViewModel,
+  Order,
+  Plant,
+  Ticket,
+  Truck,
+  UiTone,
+  Worker,
+} from "@dcop/types";
 import { TICKET_STATUS_LABELS } from "@dcop/types";
 
+import { formatTime } from "@/lib/format";
+import {
+  dedupeById,
+  getDispatchOrderState,
+  getDispatchPipelineSummary,
+  getDispatchToday,
+  getTicketLateMinutes,
+  isTicketNeedingTruck,
+} from "@/lib/dispatch/dispatch-selectors";
 import { trpc } from "@/lib/trpc";
 import { formatTicketLoadLabel, getEffectiveOutcomeType } from "@/lib/ticket-utils";
 import { toast } from "sonner";
+import { useTenantSettings } from "./use-tenant-settings";
 
 // ---------------------------------------------------------------------------
 // View models
@@ -29,45 +48,8 @@ export interface DispatchBoardTruckViewModel {
   idleMinutes: number | null;
 }
 
-export interface DispatchBoardTicketViewModel {
-  id: string;
-  ticketNumber: string;
-  orderId: string;
-  orderNumber: string | null;
-  status: string;
-  statusLabel: string;
-  loadLabel: string;
-  quantityYd: number;
-  quantityUnit: string;
-  customerName: string | null;
-  jobCode: string | null;
-  mixName: string | null;
-  plantName: string | null;
-  truckNumber: string | null;
-  driverName: string | null;
-  drumTimeMin: number | null;
-  scheduledTime: Date | null;
-  scheduledTimeLabel: string | null;
-  /** Minutes past scheduled time (positive = late). null if no scheduled time. */
-  lateMinutes: number | null;
-}
-
-/** Order that still needs more loads dispatched. */
-export interface NeedsLoadsOrderViewModel {
-  id: string;
-  orderNumber: string;
-  customerName: string;
-  jobCode: string | null;
-  quantityOrdered: number;
-  quantityDelivered: number;
-  quantityInPipeline: number; // qty in scheduled/assigned/active tickets (not yet completed)
-  quantityRemaining: number;  // ordered - delivered - inPipeline
-  quantityUnit: string;
-  requestedTime: Date;
-  requestedTimeLabel: string;
-  priority: string;
-  mixName: string | null;
-}
+export type DispatchBoardTicketViewModel = DispatchQueueTicketViewModel;
+export type NeedsLoadsOrderViewModel = DispatchNeedsLoadsOrderViewModel;
 
 export type TruckGroup = {
   key: string;
@@ -107,6 +89,8 @@ const REFETCH_INTERVAL = 30_000; // 30s auto-refresh for live data
 
 export function useDispatchBoard() {
   const utils = trpc.useUtils();
+  const { tenantSettings, isLoading: tenantSettingsLoading } = useTenantSettings();
+  const tz = tenantSettings?.timezone ?? null;
 
   // Live truck data
   const trucksLiveQuery = trpc.truck.listLive.useQuery(undefined, {
@@ -135,8 +119,7 @@ export function useDispatchBoard() {
   // Transition mutation
   const transitionMut = trpc.ticket.transition.useMutation({
     onSuccess: () => {
-      utils.ticket.listToday.invalidate();
-      utils.ticket.listByStatus.invalidate();
+      utils.ticket.invalidate();
       utils.truck.listLive.invalidate();
       toast.success("Ticket status updated.");
     },
@@ -203,11 +186,12 @@ export function useDispatchBoard() {
     const driver = ticket.driverId ? workerMap.get(ticket.driverId) : null;
 
     const scheduledDate = ticket.scheduledTime ? new Date(ticket.scheduledTime) : null;
-    let lateMinutes: number | null = null;
-    if (scheduledDate && (ticket.status === "scheduled" || ticket.status === "assigned")) {
-      const diff = Math.round((Date.now() - scheduledDate.getTime()) / 60_000);
-      if (diff > 0) lateMinutes = diff;
-    }
+    const lateMinutes = getTicketLateMinutes(ticket, new Date());
+    const needsTruck = isTicketNeedingTruck(ticket);
+    let tone: UiTone = "neutral";
+    if (needsTruck) tone = "danger";
+    else if (lateMinutes != null && lateMinutes > 5) tone = "warning";
+    else if (ticket.status === "assigned" || ticket.status === "scheduled") tone = "info";
 
     return {
       id: ticket.id,
@@ -222,17 +206,22 @@ export function useDispatchBoard() {
       customerName: customer?.name ?? null,
       jobCode: job?.code ?? null,
       mixName: mix ? `${mix.code} — ${mix.name}` : null,
+      plantId: plant?.id ?? null,
       plantName: plant?.name ?? null,
+      truckId: ticket.truckId,
       truckNumber: truck?.truckNumber ?? null,
+      driverId: ticket.driverId,
       driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
       drumTimeMin: ticket.batchEndTime
         ? Math.round((Date.now() - new Date(ticket.batchEndTime).getTime()) / 60_000)
         : null,
       scheduledTime: scheduledDate,
       scheduledTimeLabel: scheduledDate
-        ? scheduledDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        ? formatTime(scheduledDate, tz)
         : null,
       lateMinutes,
+      needsTruck,
+      tone,
     };
   }
 
@@ -300,24 +289,11 @@ export function useDispatchBoard() {
   }, [scheduledTicketsQuery.data, ticketsQuery.data, orderMap, customerMap, jobMap, mixMap, plantMap, truckMap, workerMap]);
 
   // ── Section 2: "Needs Loads" — orders with unfulfilled quantity ──
-  const ACTIVE_TICKET_STATUSES = new Set([
-    "scheduled", "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning",
-  ]);
-
   const needsLoadsOrders = useMemo((): NeedsLoadsOrderViewModel[] => {
-    const today = new Date().toISOString().split("T")[0];
+    const today = getDispatchToday(tz);
     const allTickets = (ticketsQuery.data ?? []) as Ticket[];
     const scheduledTickets = (scheduledTicketsQuery.data ?? []) as Ticket[];
-    const allTicketsCombined = [...allTickets, ...scheduledTickets];
-
-    // Group active/scheduled ticket quantities by orderId
-    const pipelineByOrder = new Map<string, number>();
-    for (const t of allTicketsCombined) {
-      const outcomeType = getEffectiveOutcomeType(t);
-      if (ACTIVE_TICKET_STATUSES.has(t.status) && !t.voidedAt && outcomeType == null) {
-        pipelineByOrder.set(t.orderId, (pipelineByOrder.get(t.orderId) ?? 0) + t.quantityYd);
-      }
-    }
+    const allTicketsCombined = dedupeById([...allTickets, ...scheduledTickets]);
 
     const result: NeedsLoadsOrderViewModel[] = [];
     for (const order of orderMap.values()) {
@@ -325,13 +301,14 @@ export function useDispatchBoard() {
       if (order.deliveryDate !== today) continue;
       if (["completed", "cancelled", "invoiced"].includes(order.status)) continue;
 
-      const inPipeline = pipelineByOrder.get(order.id) ?? 0;
-      const remaining = order.quantityOrdered - order.quantityDelivered - inPipeline;
-      if (remaining <= 0) continue; // fully covered
-
+      const orderTickets = allTicketsCombined.filter((ticket) => ticket.orderId === order.id);
+      const pipeline = getDispatchPipelineSummary(order, orderTickets, tz);
+      if (pipeline.quantityRemaining <= 0) continue;
       const customer = customerMap.get(order.customerId);
       const job = order.jobId ? jobMap.get(order.jobId) : null;
       const mix = mixMap.get(order.mixId);
+      const plant = plantMap.get(order.plantId);
+      const { dispatchState, dispatchBlockReason } = getDispatchOrderState(order, pipeline);
 
       result.push({
         id: order.id,
@@ -340,18 +317,23 @@ export function useDispatchBoard() {
         jobCode: job?.code ?? null,
         quantityOrdered: order.quantityOrdered,
         quantityDelivered: order.quantityDelivered,
-        quantityInPipeline: inPipeline,
-        quantityRemaining: remaining,
+        quantityInPipeline: pipeline.quantityInPipeline,
+        quantityRemaining: pipeline.quantityRemaining,
         quantityUnit: order.quantityUnit,
         requestedTime: new Date(order.requestedTime),
-        requestedTimeLabel: new Date(order.requestedTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+        requestedTimeLabel: formatTime(order.requestedTime, tz),
         priority: order.priority,
-        mixName: mix ? `${mix.code}` : null,
+        mixName: mix ? `${mix.code} — ${mix.name}` : null,
+        plantId: order.plantId,
+        plantName: plant?.name ?? "Unknown",
+        dispatchState,
+        dispatchBlockReason,
+        nextLoad: pipeline.nextLoad,
       });
     }
 
     // Sort: urgent/rush first, then by requested time
-    const priorityWeight: Record<string, number> = { urgent: 0, rush: 1, normal: 2 };
+    const priorityWeight: Record<string, number> = { hot_load: 0, rush: 1, normal: 2 };
     result.sort((a, b) => {
       const pa = priorityWeight[a.priority] ?? 2;
       const pb = priorityWeight[b.priority] ?? 2;
@@ -360,7 +342,7 @@ export function useDispatchBoard() {
     });
 
     return result;
-  }, [orderMap, customerMap, jobMap, mixMap, ticketsQuery.data, scheduledTicketsQuery.data]);
+  }, [orderMap, customerMap, jobMap, mixMap, plantMap, ticketsQuery.data, scheduledTicketsQuery.data, tz]);
 
   // Summary counts
   const summary = useMemo(() => {
@@ -384,6 +366,7 @@ export function useDispatchBoard() {
     needsLoadsOrders,
     summary,
     isLoading:
+      tenantSettingsLoading ||
       trucksLiveQuery.isLoading || ticketsQuery.isLoading || plantsQuery.isLoading ||
       workersQuery.isLoading || ordersQuery.isLoading,
     error: trucksLiveQuery.error || ticketsQuery.error,

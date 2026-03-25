@@ -52,13 +52,11 @@ export function capitalize(s: string): string {
 /* ------------------------------------------------------------------ */
 
 /**
- * Return a YYYY-MM-DD string for "now" in a given IANA timezone.
+ * Return a YYYY-MM-DD string for a given instant in a given IANA timezone.
  * Falls back to the browser's local timezone if none is provided.
- *
- * Usage: `localDateStr("America/Chicago")` → `"2026-03-16"` even when
- *        the browser is in UTC and the UTC date has already rolled to 3/17.
  */
-export function localDateStr(timezone?: string | null): string {
+export function dateStrInTimezone(date: Date | string, timezone?: string | null): string {
+  const target = typeof date === "string" ? new Date(date) : date;
   const opts: Intl.DateTimeFormatOptions = {
     year: "numeric",
     month: "2-digit",
@@ -66,11 +64,22 @@ export function localDateStr(timezone?: string | null): string {
     ...(timezone ? { timeZone: timezone } : {}),
   };
   // Intl formats as MM/DD/YYYY — rearrange to YYYY-MM-DD
-  const parts = new Intl.DateTimeFormat("en-US", opts).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat("en-US", opts).formatToParts(target);
   const y = parts.find((p) => p.type === "year")!.value;
   const m = parts.find((p) => p.type === "month")!.value;
   const d = parts.find((p) => p.type === "day")!.value;
   return `${y}-${m}-${d}`;
+}
+
+/**
+ * Return a YYYY-MM-DD string for "now" in a given IANA timezone.
+ * Falls back to the browser's local timezone if none is provided.
+ *
+ * Usage: `localDateStr("America/Chicago")` → `"2026-03-16"` even when
+ *        the browser is in UTC and the UTC date has already rolled to 3/17.
+ */
+export function localDateStr(timezone?: string | null): string {
+  return dateStrInTimezone(new Date(), timezone);
 }
 
 /**

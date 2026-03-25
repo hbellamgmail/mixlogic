@@ -10,7 +10,8 @@ import type {
   PriceCreateInput,
   PriceScope,
 } from "@dcop/types";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { AlertTriangle } from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
 import { nanToNull } from "@/lib/form-utils";
 import { dateOnlyStr, dateOnlyToUtcDate, localDateStr } from "@/lib/format";
+import type { PricingSubmitError } from "./pricing-submit-error";
 
 const productTypeOptions = [
   { value: "mix", label: "Mix" },
@@ -97,7 +99,6 @@ interface PricingFormValues {
   calcMethod: string;
   calcThreshold: number | null;
   waived: boolean;
-  minQuantity: number | null;
   effectiveFrom: string;
   effectiveTo: string;
   status: "draft" | "active";
@@ -117,6 +118,8 @@ interface PricingFormProps {
   onSubmit: (values: PriceCreateInput) => void;
   onCancel: () => void;
   isSubmitting: boolean;
+  submitError?: PricingSubmitError | null;
+  onClearSubmitError?: () => void;
 }
 
 export function PricingForm({
@@ -132,9 +135,13 @@ export function PricingForm({
   onSubmit,
   onCancel,
   isSubmitting,
+  submitError = null,
+  onClearSubmitError,
 }: PricingFormProps) {
   const { tenantSettings } = useTenantSettings();
   const tz = tenantSettings?.timezone ?? null;
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const hasMountedRef = useRef(false);
 
   const {
     register,
@@ -154,7 +161,6 @@ export function PricingForm({
           calcMethod: price.calcMethod ?? "flat",
           calcThreshold: price.calcThreshold,
           waived: price.waived,
-          minQuantity: price.minQuantity,
           effectiveFrom: toDateInputValue(price.effectiveFrom),
           effectiveTo: toDateInputValue(price.effectiveTo),
           status: price.status,
@@ -170,7 +176,6 @@ export function PricingForm({
           calcMethod: "flat",
           calcThreshold: null,
           waived: false,
-          minQuantity: null,
           effectiveFrom: localDateStr(tz),
           effectiveTo: "",
           status: "draft",
@@ -182,6 +187,8 @@ export function PricingForm({
   const watchedScope = useWatch({ control, name: "scope" });
   const watchedCalcMethod = useWatch({ control, name: "calcMethod" });
   const watchedWaived = useWatch({ control, name: "waived" });
+  const watchedStatus = useWatch({ control, name: "status" });
+  const watchedValues = useWatch({ control });
 
   useEffect(() => {
     if (!price) setValue("productId", "");
@@ -190,6 +197,22 @@ export function PricingForm({
   useEffect(() => {
     if (!fixedScope && !price) setValue("scopeId", "");
   }, [watchedScope, setValue, fixedScope, price]);
+
+  useEffect(() => {
+    if (submitError) {
+      bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [submitError]);
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (submitError) {
+      onClearSubmitError?.();
+    }
+  }, [watchedValues]);
 
   const productOptions = watchedProductType === "mix"
     ? mixes.map((mix) => ({ value: mix.id, label: `${mix.code} — ${mix.name}` }))
@@ -226,7 +249,6 @@ export function PricingForm({
       calcMethod: isExtraProduct ? (values.calcMethod as PriceCreateInput["calcMethod"]) : null,
       calcThreshold: isExtraProduct ? nanToNull(values.calcThreshold) : null,
       waived: values.waived,
-      minQuantity: nanToNull(values.minQuantity),
       effectiveFrom: dateOnlyToUtcDate(values.effectiveFrom),
       effectiveTo: values.effectiveTo ? dateOnlyToUtcDate(values.effectiveTo) : null,
       status: values.status,
@@ -236,7 +258,39 @@ export function PricingForm({
 
   return (
     <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
-      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+      <div ref={bodyRef} className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+        {submitError && (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3">
+            <div className="flex gap-3">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <div className="space-y-2">
+                <div>
+                  <p className="text-sm font-medium">{submitError.title}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{submitError.message}</p>
+                </div>
+                {submitError.kind === "overlap" && watchedStatus === "active" && (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-muted-foreground">
+                      Keep only one active rule for this pricing bucket at a time.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setValue("status", "draft", { shouldDirty: true, shouldTouch: true });
+                        onClearSubmitError?.();
+                      }}
+                    >
+                      Set Status To Draft
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {hasScopeFixed && fixedScopeValue && (
           <div className="rounded-lg border bg-muted/40 px-4 py-3">
             <p className="text-sm font-medium">{getScopeEntityLabel(fixedScope.scope)} Override</p>
@@ -445,26 +499,6 @@ export function PricingForm({
             )}
           </div>
         )}
-
-        <div className="space-y-3">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Volume Tier</h3>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="minQuantity">Minimum Quantity (yd)</Label>
-              <Input
-                id="minQuantity"
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="Optional"
-                {...register("minQuantity", {
-                  setValueAs: (value) => (value === "" ? null : Number(value)),
-                })}
-              />
-              <p className="text-xs text-muted-foreground">Leave empty for the default tier.</p>
-            </div>
-          </div>
-        </div>
 
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Effective Dates</h3>

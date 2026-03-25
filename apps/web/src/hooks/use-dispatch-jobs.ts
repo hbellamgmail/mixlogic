@@ -2,7 +2,9 @@ import { useCallback, useMemo } from "react";
 import type {
   Customer,
   DispatchJobViewModel,
+  DispatchNeedsLoadsOrderViewModel,
   DispatchOrderViewModel,
+  DispatchQueueTicketViewModel,
   DispatchTicketViewModel,
   DispatchTimeGroup,
   FleetSidebarSummaryViewModel,
@@ -20,11 +22,19 @@ import type {
   Worker,
 } from "@dcop/types";
 
-import { formatAddress, formatTime, localDateStr } from "@/lib/format";
+import { formatAddress, formatLastUpdate, formatTime } from "@/lib/format";
+import {
+  getDispatchOrderState,
+  getDispatchPipelineSummary,
+  getDispatchToday,
+  getTicketLateMinutes,
+  isTicketNeedingTruck,
+} from "@/lib/dispatch/dispatch-selectors";
 import { formatTicketLoadLabel, getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useRealtimeInvalidation } from "./use-realtime-invalidation";
+import { useTenantSettings } from "./use-tenant-settings";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -71,6 +81,19 @@ const STAGE_TONE: Record<TicketStage | "idle" | "down", UiTone> = {
   down: "danger",
 };
 
+const STAGE_LABEL: Record<TicketStage | "idle" | "down", string> = {
+  queued: "Queued",
+  at_plant: "At plant",
+  loading: "Loading",
+  in_transit: "En route",
+  at_site: "At site",
+  pouring: "Pouring",
+  returning: "Returning",
+  complete: "Complete",
+  idle: "Available",
+  down: "Down",
+};
+
 /** Truck stages where driver reassignment is allowed */
 const REASSIGNABLE_STAGES = new Set(["idle", "at_plant", "down"]);
 
@@ -86,7 +109,9 @@ const TERMINAL_ORDER_STATUSES = new Set(["completed", "cancelled", "invoiced"]);
 
 export function useDispatchJobs() {
   const utils = trpc.useUtils();
-  const today = useMemo(() => localDateStr(), []);
+  const { tenantSettings, isLoading: tenantSettingsLoading } = useTenantSettings();
+  const tz = tenantSettings?.timezone ?? null;
+  const today = useMemo(() => getDispatchToday(tz), [tz]);
   const { isConnected: realtimeConnected } = useRealtimeInvalidation();
 
   // When WebSocket is connected, no polling needed — nudges trigger refetch.
@@ -96,18 +121,16 @@ export function useDispatchJobs() {
   // ── Mutations ────────────────────────────────────────────────────────
   const createTicketMut = trpc.ticket.create.useMutation({
     onSuccess: () => {
-      utils.ticket.listToday.invalidate();
-      utils.ticket.listByStatus.invalidate();
+      utils.ticket.invalidate();
       utils.truck.listLive.invalidate();
-      utils.order.listByDate.invalidate();
+      utils.order.invalidate();
     },
     onError: (err) => toast.error(err.message ?? "Failed to dispatch load."),
   });
   const releaseMut = trpc.order.release.useMutation({
     onSuccess: () => {
-      utils.order.listByDate.invalidate();
-      utils.ticket.listToday.invalidate();
-      utils.ticket.listByStatus.invalidate();
+      utils.order.invalidate();
+      utils.ticket.invalidate();
     },
     onError: (err) => toast.error(err.message ?? "Failed to release order."),
   });
@@ -157,17 +180,17 @@ export function useDispatchJobs() {
     return m;
   }, [mixesQuery.data]);
 
-  const truckMap = useMemo(() => {
-    const m = new Map<string, Truck>();
-    for (const t of (trucksQuery.data ?? []) as Truck[]) m.set(t.id, t);
-    return m;
-  }, [trucksQuery.data]);
-
   const orderMap = useMemo(() => {
     const m = new Map<string, Order>();
     for (const o of (ordersQuery.data ?? []) as Order[]) m.set(o.id, o);
     return m;
   }, [ordersQuery.data]);
+
+  const truckMap = useMemo(() => {
+    const m = new Map<string, Truck>();
+    for (const t of (trucksQuery.data ?? []) as Truck[]) m.set(t.id, t);
+    return m;
+  }, [trucksQuery.data]);
 
   // Merge today's tickets + scheduled tickets (deduped)
   const allTickets = useMemo(() => {
@@ -177,10 +200,15 @@ export function useDispatchJobs() {
       if (!seen.has(t.id)) { seen.add(t.id); result.push(t); }
     }
     for (const t of (scheduledTicketsQuery.data ?? []) as Ticket[]) {
+      const isTenantToday =
+        !!t.scheduledTime &&
+        getDispatchToday(tz, t.scheduledTime) === today;
+      const belongsToTodayOrder = orderMap.has(t.orderId);
+      if (!isTenantToday && !belongsToTodayOrder) continue;
       if (!seen.has(t.id)) { seen.add(t.id); result.push(t); }
     }
     return result;
-  }, [ticketsQuery.data, scheduledTicketsQuery.data]);
+  }, [ticketsQuery.data, scheduledTicketsQuery.data, orderMap, today, tz]);
 
   // Group tickets by orderId
   const ticketsByOrderMap = useMemo(() => {
@@ -210,6 +238,7 @@ export function useDispatchJobs() {
       : (STATUS_TO_STAGE[ticket.status] ?? "queued");
     const truck = ticket.truckId ? truckMap.get(ticket.truckId) : null;
     const hasTruck = !!ticket.truckId;
+    const lateMinutes = getTicketLateMinutes(ticket, new Date());
 
     // Metric label
     let metricLabel: string;
@@ -218,7 +247,7 @@ export function useDispatchJobs() {
         if (!hasTruck) {
           metricLabel = "Needs truck";
         } else if (ticket.scheduledTime) {
-          metricLabel = formatTime(ticket.scheduledTime);
+          metricLabel = formatTime(ticket.scheduledTime, tz);
         } else {
           metricLabel = "Assigned";
         }
@@ -234,7 +263,7 @@ export function useDispatchJobs() {
         break;
       }
       case "in_transit":
-        metricLabel = ticket.scheduledTime ? `ETA ${formatTime(ticket.scheduledTime)}` : "En route";
+        metricLabel = ticket.scheduledTime ? `ETA ${formatTime(ticket.scheduledTime, tz)}` : "En route";
         break;
       case "at_site":
       case "pouring": {
@@ -262,9 +291,8 @@ export function useDispatchJobs() {
       tone = "warning";
     } else if (stage === "queued" && !hasTruck) {
       tone = "danger";
-    } else if (stage === "queued" && ticket.scheduledTime) {
-      const late = Date.now() - new Date(ticket.scheduledTime).getTime();
-      if (late > 5 * 60_000) tone = "warning"; // >5 min late
+    } else if (stage === "queued" && lateMinutes != null && lateMinutes > 5) {
+      tone = "warning";
     }
 
     return {
@@ -284,7 +312,10 @@ export function useDispatchJobs() {
   function mapOrder(order: Order): DispatchOrderViewModel {
     const mix = mixMap.get(order.mixId);
     const plant = plantMap.get(order.plantId);
-    const orderTickets = (ticketsByOrderMap.get(order.id) ?? []).map(mapTicket);
+    const rawOrderTickets = ticketsByOrderMap.get(order.id) ?? [];
+    const orderTickets = rawOrderTickets.map(mapTicket);
+    const pipeline = getDispatchPipelineSummary(order, rawOrderTickets, tz);
+    const { dispatchState, dispatchBlockReason } = getDispatchOrderState(order, pipeline);
 
     // Derive order tone from ticket tones
     let tone: UiTone = "success";
@@ -297,7 +328,7 @@ export function useDispatchJobs() {
       code: order.orderNumber,
       orderType: order.orderType,
       mixDescription: mix ? `${mix.code} — ${mix.name}` : "Unknown mix",
-      windowLabel: order.requestedTime ? formatTime(order.requestedTime) : "—",
+      windowLabel: order.requestedTime ? formatTime(order.requestedTime, tz) : "—",
       totalYd: order.quantityOrdered,
       deliveredYd: order.quantityDelivered,
       plantName: plant?.name ?? "Unknown",
@@ -305,7 +336,58 @@ export function useDispatchJobs() {
       tone,
       releasedAt: order.releasedAt,
       heldAt: order.heldAt,
+      remainingYd: pipeline.quantityRemaining,
+      inPipelineYd: pipeline.quantityInPipeline,
+      dispatchState,
+      dispatchBlockReason,
+      nextLoad: pipeline.nextLoad,
       tickets: orderTickets,
+    };
+  }
+
+  function mapQueueTicket(ticket: Ticket): DispatchQueueTicketViewModel {
+    const order = orderMap.get(ticket.orderId);
+    const customer = order ? customerMap.get(order.customerId) : null;
+    const job = order?.jobId ? jobMap.get(order.jobId) : null;
+    const mix = mixMap.get(ticket.mixId);
+    const plant = plantMap.get(ticket.plantId);
+    const truck = ticket.truckId ? truckMap.get(ticket.truckId) : null;
+    const driver = ticket.driverId ? workerMap.get(ticket.driverId) : null;
+    const lateMinutes = getTicketLateMinutes(ticket, new Date());
+    const needsTruck = isTicketNeedingTruck(ticket);
+
+    let tone: UiTone = "neutral";
+    if (needsTruck) tone = "danger";
+    else if (lateMinutes != null && lateMinutes > 5) tone = "warning";
+    else if (ticket.status === "assigned" || ticket.status === "scheduled") tone = "info";
+
+    return {
+      id: ticket.id,
+      ticketNumber: ticket.ticketNumber,
+      orderId: ticket.orderId,
+      orderNumber: order?.orderNumber ?? null,
+      status: ticket.status,
+      statusLabel: STAGE_LABEL[STATUS_TO_STAGE[ticket.status] ?? "queued"],
+      loadLabel: formatTicketLoadLabel(ticket.loadNumber, ticket.totalLoads),
+      quantityYd: ticket.quantityYd,
+      quantityUnit: ticket.quantityUnit,
+      customerName: customer?.name ?? null,
+      jobCode: job?.code ?? null,
+      mixName: mix ? `${mix.code} — ${mix.name}` : null,
+      plantId: plant?.id ?? null,
+      plantName: plant?.name ?? null,
+      truckId: ticket.truckId,
+      truckNumber: truck?.truckNumber ?? null,
+      driverId: ticket.driverId,
+      driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
+      drumTimeMin: ticket.batchEndTime
+        ? Math.max(0, Math.round((Date.now() - new Date(ticket.batchEndTime).getTime()) / 60_000))
+        : null,
+      scheduledTime: ticket.scheduledTime ? new Date(ticket.scheduledTime) : null,
+      scheduledTimeLabel: ticket.scheduledTime ? formatTime(ticket.scheduledTime, tz) : null,
+      lateMinutes,
+      needsTruck,
+      tone,
     };
   }
 
@@ -482,7 +564,82 @@ export function useDispatchJobs() {
     });
 
     return jobs;
-  }, [ordersQuery.data, jobMap, customerMap, mixMap, plantMap, ticketsByOrderMap, truckMap]);
+  }, [ordersQuery.data, jobMap, customerMap, mixMap, plantMap, ticketsByOrderMap, truckMap, tz]);
+
+  const needsTruckQueue = useMemo((): DispatchQueueTicketViewModel[] => {
+    return allTickets
+      .filter((ticket) => isTicketNeedingTruck(ticket))
+      .map(mapQueueTicket)
+      .sort((a, b) => {
+        const lateDelta = (b.lateMinutes ?? 0) - (a.lateMinutes ?? 0);
+        if (lateDelta !== 0) return lateDelta;
+        const aTime = a.scheduledTime ? a.scheduledTime.getTime() : Number.MAX_SAFE_INTEGER;
+        const bTime = b.scheduledTime ? b.scheduledTime.getTime() : Number.MAX_SAFE_INTEGER;
+        return aTime - bTime;
+      });
+  }, [allTickets, orderMap, customerMap, jobMap, mixMap, plantMap, truckMap, workerMap, tz]);
+
+  const lateOrNextQueue = useMemo((): DispatchQueueTicketViewModel[] => {
+    return allTickets
+      .filter((ticket) => (ticket.status === "scheduled" || ticket.status === "assigned") && !isTicketNeedingTruck(ticket))
+      .map(mapQueueTicket)
+      .sort((a, b) => {
+        const aTime = a.scheduledTime ? a.scheduledTime.getTime() : Number.MAX_SAFE_INTEGER;
+        const bTime = b.scheduledTime ? b.scheduledTime.getTime() : Number.MAX_SAFE_INTEGER;
+        return aTime - bTime;
+      });
+  }, [allTickets, orderMap, customerMap, jobMap, mixMap, plantMap, truckMap, workerMap, tz]);
+
+  const needsLoadsOrders = useMemo((): DispatchNeedsLoadsOrderViewModel[] => {
+    const todayOrders = ((ordersQuery.data ?? []) as Order[]).filter(
+      (order) => !TERMINAL_ORDER_STATUSES.has(order.status),
+    );
+    const priorityWeight: Record<Order["priority"], number> = {
+      hot_load: 0,
+      rush: 1,
+      normal: 2,
+    };
+
+    const results = todayOrders.flatMap((order) => {
+      const pipeline = getDispatchPipelineSummary(order, ticketsByOrderMap.get(order.id) ?? [], tz);
+      if (pipeline.quantityRemaining <= 0) return [];
+
+      const customer = customerMap.get(order.customerId);
+      const job = order.jobId ? jobMap.get(order.jobId) : null;
+      const mix = mixMap.get(order.mixId);
+      const plant = plantMap.get(order.plantId);
+      const { dispatchState, dispatchBlockReason } = getDispatchOrderState(order, pipeline);
+
+      return [{
+        id: order.id,
+        orderNumber: order.orderNumber,
+        customerName: customer?.name ?? "Unknown",
+        jobCode: job?.code ?? null,
+        quantityOrdered: order.quantityOrdered,
+        quantityDelivered: order.quantityDelivered,
+        quantityInPipeline: pipeline.quantityInPipeline,
+        quantityRemaining: pipeline.quantityRemaining,
+        quantityUnit: order.quantityUnit,
+        requestedTime: new Date(order.requestedTime),
+        requestedTimeLabel: formatTime(order.requestedTime, tz),
+        priority: order.priority,
+        mixName: mix ? `${mix.code} — ${mix.name}` : null,
+        plantId: order.plantId,
+        plantName: plant?.name ?? "Unknown",
+        dispatchState,
+        dispatchBlockReason,
+        nextLoad: pipeline.nextLoad,
+      }];
+    });
+
+    results.sort((a, b) => {
+      const priorityDelta = (priorityWeight[a.priority] ?? 2) - (priorityWeight[b.priority] ?? 2);
+      if (priorityDelta !== 0) return priorityDelta;
+      return a.requestedTime.getTime() - b.requestedTime.getTime();
+    });
+
+    return results;
+  }, [ordersQuery.data, ticketsByOrderMap, customerMap, jobMap, mixMap, plantMap, tz]);
 
   // ── Fleet sidebar ────────────────────────────────────────────────────
 
@@ -492,16 +649,35 @@ export function useDispatchJobs() {
       const driver = resolvedDriverId ? workerMap.get(resolvedDriverId) : null;
       const stage = TRUCK_STATUS_TO_STAGE[truck.status] ?? "idle";
       const tone = STAGE_TONE[stage];
+      const statusLabel = STAGE_LABEL[stage];
+      const plant = (truck.currentPlantId ? plantMap.get(truck.currentPlantId) : null)
+        ?? plantMap.get(truck.homePlantId)
+        ?? null;
 
       // Resolve assigned job code: truck → currentTicket → order → job
       let assignedJobCode: string | null = null;
+      const homePlant = plantMap.get(truck.homePlantId);
+      let assignedPlantId: string | null = null;
+      let assignedPlantName: string | null = null;
+      let currentTicketCode: string | null = null;
+      let destinationLabel: string | null = null;
+      let destinationAddressLabel: string | null = null;
+      let destinationLat: number | null = null;
+      let destinationLng: number | null = null;
       if (truck.currentTicketId) {
         const ticket = ticketMap.get(truck.currentTicketId);
         if (ticket) {
+          currentTicketCode = ticket.ticketNumber;
           const order = orderMap.get(ticket.orderId);
+          assignedPlantId = order?.plantId ?? null;
+          assignedPlantName = order?.plantId ? (plantMap.get(order.plantId)?.name ?? null) : null;
           if (order?.jobId) {
             const job = jobMap.get(order.jobId);
             assignedJobCode = job?.code ?? null;
+            destinationLabel = job?.code ?? job?.name ?? null;
+            destinationAddressLabel = job ? (formatAddress(job.siteAddress) ?? job.name) : null;
+            destinationLat = job?.lat ?? null;
+            destinationLng = job?.lng ?? null;
           }
         }
       }
@@ -522,6 +698,11 @@ export function useDispatchJobs() {
       }
 
       const dotWarning = truck.driverHoursRemaining != null && truck.driverHoursRemaining < 2;
+      const locationLabel = describeTruckLocation(stage, {
+        plantLabel: plant?.name ?? null,
+        assignedJobCode,
+      });
+      const speedLabel = truck.speed > 0 ? `${Math.round(truck.speed)} mph` : "Stopped";
 
       return {
         id: truck.id,
@@ -531,12 +712,31 @@ export function useDispatchJobs() {
         driverId: resolvedDriverId,
         stage,
         tone,
+        statusLabel,
         assignedJobCode,
+        homePlantId: truck.homePlantId,
+        homePlantName: homePlant?.name ?? "Unknown",
+        assignedPlantId,
+        assignedPlantName,
+        currentTicketCode,
+        locationLabel,
         metricLabel,
+        speedLabel,
+        lastGpsUpdateLabel: formatLastUpdate(truck.lastGpsUpdate),
+        lat: truck.lat,
+        lng: truck.lng,
+        heading: truck.heading,
+        plantLabel: plant?.name ?? null,
+        plantLat: plant?.lat ?? null,
+        plantLng: plant?.lng ?? null,
+        destinationLabel,
+        destinationAddressLabel,
+        destinationLat,
+        destinationLng,
         dotWarning,
       };
     });
-  }, [trucksQuery.data, workerMap, ticketMap, orderMap, jobMap]);
+  }, [trucksQuery.data, workerMap, ticketMap, orderMap, jobMap, plantMap]);
 
   // ── Fleet summary ────────────────────────────────────────────────────
 
@@ -586,9 +786,8 @@ export function useDispatchJobs() {
       utils.truck.listLive.invalidate();
       utils.truck.list.invalidate();
       // Driver assignment may auto-promote scheduled tickets to assigned
-      utils.ticket.listToday.invalidate();
-      utils.ticket.listByStatus.invalidate();
-      utils.order.listByDate.invalidate();
+      utils.ticket.invalidate();
+      utils.order.invalidate();
     },
     onError: (err) => toast.error(err.message ?? "Failed to assign driver."),
   });
@@ -730,55 +929,32 @@ export function useDispatchJobs() {
   // ── Dispatch load (drag-and-drop) ──────────────────────────────────
 
   const dispatchLoad = useCallback(
-    async (orderId: string, truckId: string) => {
+    async ({
+      orderId,
+      truckId,
+      scheduledTime,
+      driverId,
+    }: {
+      orderId: string;
+      truckId: string;
+      scheduledTime?: Date;
+      driverId?: string | null;
+    }) => {
       const order = orderMap.get(orderId);
-      if (!order) { toast.error("Order not found."); return; }
-      if (TERMINAL_ORDER_STATUSES.has(order.status)) {
-        toast.error("Cannot dispatch to a completed/cancelled order.");
-        return;
-      }
-      if (order.orderType === "will_call" && !order.releasedAt) {
-        toast.error("Cannot dispatch \u2014 this is a will-call order. Release it first.");
-        return;
-      }
-      if (order.heldAt) {
-        toast.error("Cannot dispatch \u2014 this order is on hold.");
-        return;
-      }
+      if (!order) { toast.error("Order not found."); return false; }
 
       const truck = truckMap.get(truckId);
-      if (!truck) { toast.error("Truck not found."); return; }
+      if (!truck) { toast.error("Truck not found."); return false; }
 
-      // Compute next load number from existing tickets
       const existingTickets = ticketsByOrderMap.get(orderId) ?? [];
-      const quantityInPipeline = existingTickets.reduce((sum, ticket) => {
-        const outcomeType = getEffectiveOutcomeType(ticket);
-        const isPipelineTicket =
-          !ticket.voidedAt &&
-          outcomeType === null &&
-          ticket.status !== "completed";
-        return sum + (isPipelineTicket ? ticket.quantityYd : 0);
-      }, 0);
-      const remainingQty = Math.max(0, order.quantityOrdered - order.quantityDelivered - quantityInPipeline);
-      if (remainingQty <= 0) {
-        toast.error("This order is already fully covered by fulfilled and in-pipeline quantity.");
-        return;
+      const pipeline = getDispatchPipelineSummary(order, existingTickets, tz);
+      const readiness = getDispatchOrderState(order, pipeline);
+      if (readiness.dispatchState !== "ready" || !pipeline.nextLoad) {
+        toast.error(readiness.dispatchBlockReason ?? "This order cannot be dispatched right now.");
+        return false;
       }
-
-      const loadSize = order.loadSize ?? 10;
-      const totalLoads = Math.ceil(order.quantityOrdered / loadSize);
-      const existingLoadNumbers = existingTickets
-        .map((t) => t.loadNumber)
-        .filter((n): n is number => n != null);
-      const nextLoadNumber = existingLoadNumbers.length > 0
-        ? Math.max(...existingLoadNumbers) + 1
-        : 1;
-
-      // Compute scheduled time: requestedTime + (loadNumber - 1) * spacing
-      const spacingMs = (order.loadSpacingMin ?? 15) * 60_000;
-      const scheduledTime = new Date(
-        new Date(order.requestedTime).getTime() + (nextLoadNumber - 1) * spacingMs,
-      );
+      const nextLoad = pipeline.nextLoad;
+      const finalScheduledTime = scheduledTime ?? nextLoad.scheduledTime;
 
       await createTicketMut.mutateAsync({
         orderId: order.id,
@@ -786,32 +962,39 @@ export function useDispatchJobs() {
         jobId: order.jobId ?? undefined,
         plantId: order.plantId,
         truckId,
+        driverId: driverId ?? undefined,
         mixId: order.mixId,
-        loadNumber: nextLoadNumber,
-        totalLoads,
-        quantityYd: Math.min(loadSize, remainingQty),
+        loadNumber: nextLoad.loadNumber,
+        totalLoads: nextLoad.totalLoads,
+        quantityYd: nextLoad.quantityYd,
         quantityOrdered: order.quantityOrdered,
         quantityUnit: order.quantityUnit,
-        scheduledTime,
+        scheduledTime: finalScheduledTime,
         createdBy: "manual",
       });
 
       toast.success(
-        `${truck.truckNumber} dispatched to ${order.orderNumber} load ${formatTicketLoadLabel(nextLoadNumber, totalLoads)}`,
+        `${truck.truckNumber} dispatched to ${order.orderNumber} load ${nextLoad.loadLabel}`,
       );
+      return true;
     },
-    [orderMap, truckMap, ticketsByOrderMap, createTicketMut],
+    [orderMap, truckMap, ticketsByOrderMap, createTicketMut, tz],
   );
 
   // ── Return ───────────────────────────────────────────────────────────
 
   return {
     dispatchJobs,
+    needsTruckQueue,
+    lateOrNextQueue,
+    needsLoadsOrders,
     fleetSidebar,
     fleetSidebarSummary,
     plantCapacity,
+    timezone: tz,
     plants: (plantsQuery.data ?? []) as Plant[],
     isLoading:
+      tenantSettingsLoading ||
       ordersQuery.isLoading || ticketsQuery.isLoading || trucksQuery.isLoading ||
       plantsQuery.isLoading || workersQuery.isLoading || jobsQuery.isLoading ||
       customersQuery.isLoading || mixesQuery.isLoading,
@@ -834,4 +1017,23 @@ export function useDispatchJobs() {
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function describeTruckLocation(
+  stage: TicketStage | "idle" | "down",
+  {
+    plantLabel,
+    assignedJobCode,
+  }: {
+    plantLabel: string | null;
+    assignedJobCode: string | null;
+  },
+): string {
+  if (stage === "down") return "Out of service";
+  if (stage === "idle") return plantLabel ? `Staged at ${plantLabel}` : "Awaiting assignment";
+  if (stage === "at_plant" || stage === "loading") return plantLabel ? `At ${plantLabel}` : "At plant";
+  if (stage === "in_transit") return assignedJobCode ? `En route to ${assignedJobCode}` : "En route";
+  if (stage === "at_site" || stage === "pouring") return assignedJobCode ? `On site for ${assignedJobCode}` : "At site";
+  if (stage === "returning") return plantLabel ? `Returning to ${plantLabel}` : "Returning to plant";
+  return assignedJobCode ? `Assigned to ${assignedJobCode}` : "Ready";
 }

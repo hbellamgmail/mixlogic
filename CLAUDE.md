@@ -23,11 +23,14 @@ Use only these project-local skills unless the user explicitly asks for others:
 - `entity-crud-template`
 - `frontend-patterns`
 - `security-review`
-- `tdd-workflow`
 - `eval-harness`
 - `claude-api`
 - `production-scheduling`
 - `inventory-demand-planning`
+- `daily-review`
+- `investigate`
+- `review`
+- `ship`
 
 Canonical skill source: `.agents/skills/`
 
@@ -39,6 +42,9 @@ Claude mirror for auto-discovery: `.claude/skills/`
 - Use the smallest relevant skill set; avoid loading the full ECC catalog.
 - For truck, plant, ticket, ETA, and alert workflows, also use `dispatch-exception-management`.
 - For AI behavior, prediction quality, or automation thresholds, also use `eval-harness`.
+- For debugging cross-system bugs, use `investigate` to enforce root-cause discipline before fixing.
+- For pre-landing code audit, use `review` to catch production-breaking logic bugs and completeness gaps.
+- For opening PRs, use `ship` to automate sync, test, harness, coverage, and PR creation.
 - Preserve cross-tool parity: if a skill changes under `.agents/skills/`, mirror the same change under `.claude/skills/`.
 
 ## Harness Workflow

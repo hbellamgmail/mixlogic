@@ -83,10 +83,10 @@ function NeedsLoadsCard({ order }: { order: NeedsLoadsOrderViewModel }) {
           {order.priority !== "normal" && (
             <span className={cn(
               "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase",
-              order.priority === "urgent" && "bg-danger/10 text-danger",
+              order.priority === "hot_load" && "bg-danger/10 text-danger",
               order.priority === "rush" && "bg-warning/10 text-warning",
             )}>
-              {order.priority}
+              {order.priority === "hot_load" ? "hot load" : order.priority}
             </span>
           )}
           <span className="text-[11px] text-muted-foreground">{order.requestedTimeLabel}</span>

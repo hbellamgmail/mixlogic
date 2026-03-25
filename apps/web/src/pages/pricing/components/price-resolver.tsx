@@ -81,7 +81,6 @@ export function PriceResolver({
   const [customerId, setCustomerId] = useState("");
   const [jobId, setJobId] = useState("");
   const [orderDate, setOrderDate] = useState(() => localDateStr(tz));
-  const [quantity, setQuantity] = useState("");
 
   const areaMap = useMemo(() => buildLookupMap(areas), [areas]);
   const customerMap = useMemo(() => buildLookupMap(customers), [customers]);
@@ -109,7 +108,6 @@ export function PriceResolver({
       productId,
       scopeChain,
       orderDate: dateOnlyToUtcDate(orderDate),
-      quantity: quantity ? Number(quantity) : undefined,
     },
     { enabled: false },
   );
@@ -230,24 +228,13 @@ export function PriceResolver({
           Area pricing uses the selected area. If area is blank, the resolver falls back to the selected plant&apos;s area when available.
         </p>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
           <div className="space-y-2">
             <Label>Order Date</Label>
             <Input
               type="date"
               value={orderDate}
               onChange={(event) => setOrderDate(event.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Quantity (optional)</Label>
-            <Input
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="yd"
-              value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
             />
           </div>
           <div className="flex items-end">
@@ -291,12 +278,6 @@ export function PriceResolver({
                       {formatDateOnly(result.price.effectiveFrom)}
                       {" → "}
                       {result.price.effectiveTo ? formatDateOnly(result.price.effectiveTo) : "Open"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Tier:</span>{" "}
-                    <span className="font-medium">
-                      {result.price.minQuantity != null ? `>= ${result.price.minQuantity} yd` : "Any quantity"}
                     </span>
                   </div>
                   {result.price.calcThreshold != null && (

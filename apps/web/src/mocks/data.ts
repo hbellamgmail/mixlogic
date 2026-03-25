@@ -293,6 +293,11 @@ export const mockDispatchJobs: DispatchJobViewModel[] = [
         tone: "danger",
         releasedAt: null,
         heldAt: null,
+        remainingYd: 30,
+        inPipelineYd: 30,
+        dispatchState: "needs_truck",
+        dispatchBlockReason: null,
+        nextLoad: null,
         tickets: [
           { id: "tk-4829", code: "#4829", stage: "in_transit", tone: "info", truckName: "T-214", truckId: "truck-214", quantityYd: 10, outcomeType: null, responsibility: null, metricLabel: "ETA 10:03" },
           { id: "tk-4831", code: "#4831", stage: "loading", tone: "warning", truckName: "T-118", truckId: "truck-118", quantityYd: 10, outcomeType: null, responsibility: null, metricLabel: "Drum 0m" },
@@ -325,6 +330,11 @@ export const mockDispatchJobs: DispatchJobViewModel[] = [
         tone: "warning",
         releasedAt: null,
         heldAt: null,
+        remainingYd: 16,
+        inPipelineYd: 16,
+        dispatchState: "covered",
+        dispatchBlockReason: null,
+        nextLoad: null,
         tickets: [
           { id: "tk-4840", code: "#4840", stage: "at_plant", tone: "neutral", truckName: "T-129", truckId: "truck-129", quantityYd: 8, outcomeType: null, responsibility: null, metricLabel: "Queue pos 3" },
           { id: "tk-4844", code: "#4844", stage: "queued", tone: "warning", truckName: "T-501", truckId: "truck-501", quantityYd: 8, outcomeType: null, responsibility: null, metricLabel: "Held" },
@@ -355,6 +365,11 @@ export const mockDispatchJobs: DispatchJobViewModel[] = [
         tone: "info",
         releasedAt: null,
         heldAt: null,
+        remainingYd: 16,
+        inPipelineYd: 24,
+        dispatchState: "covered",
+        dispatchBlockReason: null,
+        nextLoad: null,
         tickets: [
           { id: "tk-4810", code: "#4810", stage: "pouring", tone: "success", truckName: "T-307", truckId: "truck-307", quantityYd: 8, outcomeType: null, responsibility: null, metricLabel: "On site 12m" },
           { id: "tk-4815", code: "#4815", stage: "in_transit", tone: "info", truckName: "T-275", truckId: "truck-275", quantityYd: 8, outcomeType: null, responsibility: null, metricLabel: "ETA 10:18" },
@@ -386,6 +401,11 @@ export const mockDispatchJobs: DispatchJobViewModel[] = [
         tone: "success",
         releasedAt: null,
         heldAt: null,
+        remainingYd: 16,
+        inPipelineYd: 16,
+        dispatchState: "covered",
+        dispatchBlockReason: null,
+        nextLoad: null,
         tickets: [
           { id: "tk-4850", code: "#4850", stage: "queued", tone: "neutral", truckName: "T-275", truckId: "truck-275", quantityYd: 8, outcomeType: null, responsibility: null, metricLabel: "11:40 AM" },
           { id: "tk-4854", code: "#4854", stage: "queued", tone: "neutral", truckName: "T-312", truckId: "truck-312", quantityYd: 8, outcomeType: null, responsibility: null, metricLabel: "12:02 PM" },
@@ -416,6 +436,11 @@ export const mockDispatchJobs: DispatchJobViewModel[] = [
         tone: "info",
         releasedAt: null,
         heldAt: null,
+        remainingYd: 7,
+        inPipelineYd: 7,
+        dispatchState: "covered",
+        dispatchBlockReason: null,
+        nextLoad: null,
         tickets: [
           { id: "tk-4861", code: "#4861", stage: "queued", tone: "neutral", truckName: "T-188", truckId: "truck-188", quantityYd: 7, outcomeType: null, responsibility: null, metricLabel: "12:52 PM" },
         ],
@@ -445,6 +470,11 @@ export const mockDispatchJobs: DispatchJobViewModel[] = [
         tone: "success",
         releasedAt: null,
         heldAt: null,
+        remainingYd: 18,
+        inPipelineYd: 18,
+        dispatchState: "needs_truck",
+        dispatchBlockReason: null,
+        nextLoad: null,
         tickets: [
           { id: "tk-4870", code: "#4870", stage: "queued", tone: "neutral", truckName: "T-611", truckId: "truck-611", quantityYd: 9, outcomeType: null, responsibility: null, metricLabel: "1:40 PM" },
           { id: "tk-4875", code: "#4875", stage: "queued", tone: "neutral", truckName: null, truckId: null, quantityYd: 9, outcomeType: null, responsibility: null, metricLabel: "Needs truck" },
@@ -457,24 +487,24 @@ export const mockDispatchJobs: DispatchJobViewModel[] = [
 
 export const mockFleetSidebar: FleetSidebarTruckViewModel[] = [
   // Available / Idle
-  { id: "truck-440", name: "T-440", driverInitial: "J.L.", driverName: "JL Lopez", driverId: "drv-1", stage: "idle", tone: "warning", assignedJobCode: null, metricLabel: "Idle 22m" },
-  { id: "truck-612", name: "T-612", driverInitial: "S.K.", driverName: null, driverId: null, stage: "idle", tone: "warning", assignedJobCode: null, metricLabel: "Idle 8m" },
+  { id: "truck-440", name: "T-440", driverInitial: "J.L.", driverName: "JL Lopez", driverId: "drv-1", stage: "idle", tone: "warning", statusLabel: "Available", assignedJobCode: null, homePlantId: "plant-1", homePlantName: "North Yard", assignedPlantId: null, assignedPlantName: null, currentTicketCode: null, locationLabel: "Staged at North Yard", metricLabel: "Idle 22m", speedLabel: "Stopped", lastGpsUpdateLabel: "2 min ago", lat: 41.8895, lng: -87.6489, heading: 0, plantLabel: "North Yard", plantLat: 41.8895, plantLng: -87.6489, destinationLabel: null, destinationAddressLabel: null, destinationLat: null, destinationLng: null },
+  { id: "truck-612", name: "T-612", driverInitial: "S.K.", driverName: null, driverId: null, stage: "idle", tone: "warning", statusLabel: "Available", assignedJobCode: null, homePlantId: "plant-2", homePlantName: "River Batch", assignedPlantId: null, assignedPlantName: null, currentTicketCode: null, locationLabel: "Staged at River Batch", metricLabel: "Idle 8m", speedLabel: "Stopped", lastGpsUpdateLabel: "Just now", lat: 41.9041, lng: -87.6602, heading: 0, plantLabel: "River Batch", plantLat: 41.9041, plantLng: -87.6602, destinationLabel: null, destinationAddressLabel: null, destinationLat: null, destinationLng: null },
   // En route
-  { id: "truck-214", name: "T-214", driverInitial: "M.O.", driverName: "MO Ortiz", driverId: "drv-3", stage: "in_transit", tone: "info", assignedJobCode: "J-2041", metricLabel: "ETA 10:03", dotWarning: true },
-  { id: "truck-275", name: "T-275", driverInitial: "A.R.", driverName: "AR Reyes", driverId: "drv-4", stage: "in_transit", tone: "info", assignedJobCode: "J-1987", metricLabel: "ETA 10:18" },
+  { id: "truck-214", name: "T-214", driverInitial: "M.O.", driverName: "MO Ortiz", driverId: "drv-3", stage: "in_transit", tone: "info", statusLabel: "En route", assignedJobCode: "J-2041", homePlantId: "plant-1", homePlantName: "North Yard", assignedPlantId: "plant-1", assignedPlantName: "North Yard", currentTicketCode: "#4829", locationLabel: "En route to J-2041", metricLabel: "ETA 10:03", speedLabel: "31 mph", lastGpsUpdateLabel: "1 min ago", lat: 41.8928, lng: -87.6326, heading: 108, plantLabel: "North Yard", plantLat: 41.8895, plantLng: -87.6489, destinationLabel: "J-2041", destinationAddressLabel: "Meadow Tower Core", destinationLat: 41.881, destinationLng: -87.624, dotWarning: true },
+  { id: "truck-275", name: "T-275", driverInitial: "A.R.", driverName: "AR Reyes", driverId: "drv-4", stage: "in_transit", tone: "info", statusLabel: "En route", assignedJobCode: "J-1987", homePlantId: "plant-2", homePlantName: "River Batch", assignedPlantId: "plant-2", assignedPlantName: "River Batch", currentTicketCode: "#4850", locationLabel: "En route to J-1987", metricLabel: "ETA 10:18", speedLabel: "27 mph", lastGpsUpdateLabel: "3 min ago", lat: 41.8994, lng: -87.6467, heading: 142, plantLabel: "River Batch", plantLat: 41.9041, plantLng: -87.6602, destinationLabel: "J-1987", destinationAddressLabel: "Parkline Tower Podium", destinationLat: 41.905, destinationLng: -87.648, dotWarning: false },
   // Loading
-  { id: "truck-118", name: "T-118", driverInitial: "K.P.", driverName: "KP Patel", driverId: "drv-5", stage: "loading", tone: "success", assignedJobCode: "J-2041", metricLabel: "Drum 0m" },
+  { id: "truck-118", name: "T-118", driverInitial: "K.P.", driverName: "KP Patel", driverId: "drv-5", stage: "loading", tone: "success", statusLabel: "Loading", assignedJobCode: "J-2041", homePlantId: "plant-1", homePlantName: "North Yard", assignedPlantId: "plant-1", assignedPlantName: "North Yard", currentTicketCode: "#4831", locationLabel: "At North Yard", metricLabel: "Drum 0m", speedLabel: "Stopped", lastGpsUpdateLabel: "Just now", lat: 41.8898, lng: -87.6485, heading: 0, plantLabel: "North Yard", plantLat: 41.8895, plantLng: -87.6489, destinationLabel: "J-2041", destinationAddressLabel: "Meadow Tower Core", destinationLat: 41.881, destinationLng: -87.624, dotWarning: false },
   // At plant
-  { id: "truck-129", name: "T-129", driverInitial: "P.V.", driverName: "PV Vasquez", driverId: "drv-6", stage: "at_plant", tone: "neutral", assignedJobCode: "J-2058", metricLabel: "Queue 3" },
-  { id: "truck-501", name: "T-501", driverInitial: "D.H.", driverName: null, driverId: null, stage: "at_plant", tone: "neutral", assignedJobCode: "J-2058", metricLabel: "Held" },
-  { id: "truck-312", name: "T-312", driverInitial: "L.M.", driverName: "LM Martinez", driverId: "drv-8", stage: "at_plant", tone: "neutral", assignedJobCode: "J-1987", metricLabel: "Queued" },
+  { id: "truck-129", name: "T-129", driverInitial: "P.V.", driverName: "PV Vasquez", driverId: "drv-6", stage: "at_plant", tone: "neutral", statusLabel: "At plant", assignedJobCode: "J-2058", homePlantId: "plant-3", homePlantName: "South Gate", assignedPlantId: "plant-3", assignedPlantName: "South Gate", currentTicketCode: "#4840", locationLabel: "At South Gate", metricLabel: "Queue 3", speedLabel: "Stopped", lastGpsUpdateLabel: "2 min ago", lat: 41.8728, lng: -87.6385, heading: 0, plantLabel: "South Gate", plantLat: 41.8728, plantLng: -87.6385, destinationLabel: "J-2058", destinationAddressLabel: "West Loop Footings", destinationLat: 41.8793, destinationLng: -87.6291, dotWarning: false },
+  { id: "truck-501", name: "T-501", driverInitial: "D.H.", driverName: null, driverId: null, stage: "at_plant", tone: "neutral", statusLabel: "At plant", assignedJobCode: "J-2058", homePlantId: "plant-3", homePlantName: "South Gate", assignedPlantId: "plant-3", assignedPlantName: "South Gate", currentTicketCode: null, locationLabel: "At South Gate", metricLabel: "Held", speedLabel: "Stopped", lastGpsUpdateLabel: "4 min ago", lat: 41.8732, lng: -87.6388, heading: 0, plantLabel: "South Gate", plantLat: 41.8728, plantLng: -87.6385, destinationLabel: "J-2058", destinationAddressLabel: "West Loop Footings", destinationLat: 41.8793, destinationLng: -87.6291, dotWarning: false },
+  { id: "truck-312", name: "T-312", driverInitial: "L.M.", driverName: "LM Martinez", driverId: "drv-8", stage: "at_plant", tone: "neutral", statusLabel: "At plant", assignedJobCode: "J-1987", homePlantId: "plant-2", homePlantName: "River Batch", assignedPlantId: "plant-2", assignedPlantName: "River Batch", currentTicketCode: "#4854", locationLabel: "At River Batch", metricLabel: "Queued", speedLabel: "Stopped", lastGpsUpdateLabel: "1 min ago", lat: 41.9044, lng: -87.6605, heading: 0, plantLabel: "River Batch", plantLat: 41.9041, plantLng: -87.6602, destinationLabel: "J-1987", destinationAddressLabel: "Parkline Tower Podium", destinationLat: 41.905, destinationLng: -87.648, dotWarning: false },
   // At site
-  { id: "truck-307", name: "T-307", driverInitial: "R.M.", driverName: "RM Murray", driverId: "drv-9", stage: "at_site", tone: "success", assignedJobCode: "J-1987", metricLabel: "On site 12m", dotWarning: true },
+  { id: "truck-307", name: "T-307", driverInitial: "R.M.", driverName: "RM Murray", driverId: "drv-9", stage: "at_site", tone: "success", statusLabel: "At site", assignedJobCode: "J-1987", homePlantId: "plant-2", homePlantName: "River Batch", assignedPlantId: "plant-2", assignedPlantName: "River Batch", currentTicketCode: "#4861", locationLabel: "On site for J-1987", metricLabel: "On site 12m", speedLabel: "Stopped", lastGpsUpdateLabel: "Just now", lat: 41.905, lng: -87.648, heading: 0, plantLabel: "River Batch", plantLat: 41.9041, plantLng: -87.6602, destinationLabel: "J-1987", destinationAddressLabel: "Parkline Tower Podium", destinationLat: 41.905, destinationLng: -87.648, dotWarning: true },
   // Returning
-  { id: "truck-188", name: "T-188", driverInitial: "C.T.", driverName: "CT Taylor", driverId: "drv-10", stage: "returning", tone: "neutral", assignedJobCode: "J-2015", metricLabel: "Return 10:40" },
-  { id: "truck-611", name: "T-611", driverInitial: "W.B.", driverName: "WB Brown", driverId: "drv-11", stage: "returning", tone: "neutral", assignedJobCode: "J-1964", metricLabel: "Return 10:52" },
+  { id: "truck-188", name: "T-188", driverInitial: "C.T.", driverName: "CT Taylor", driverId: "drv-10", stage: "returning", tone: "neutral", statusLabel: "Returning", assignedJobCode: "J-2015", homePlantId: "plant-3", homePlantName: "South Gate", assignedPlantId: "plant-3", assignedPlantName: "South Gate", currentTicketCode: "#4870", locationLabel: "Returning to South Gate", metricLabel: "Return 10:40", speedLabel: "24 mph", lastGpsUpdateLabel: "2 min ago", lat: 41.8761, lng: -87.6352, heading: 224, plantLabel: "South Gate", plantLat: 41.8728, plantLng: -87.6385, destinationLabel: "J-2015", destinationAddressLabel: "Benton Elementary", destinationLat: 41.8844, destinationLng: -87.6248, dotWarning: false },
+  { id: "truck-611", name: "T-611", driverInitial: "W.B.", driverName: "WB Brown", driverId: "drv-11", stage: "returning", tone: "neutral", statusLabel: "Returning", assignedJobCode: "J-1964", homePlantId: "plant-2", homePlantName: "River Batch", assignedPlantId: "plant-2", assignedPlantName: "River Batch", currentTicketCode: "#4875", locationLabel: "Returning to River Batch", metricLabel: "Return 10:52", speedLabel: "21 mph", lastGpsUpdateLabel: "5 min ago", lat: 41.8972, lng: -87.6551, heading: 288, plantLabel: "River Batch", plantLat: 41.9041, plantLng: -87.6602, destinationLabel: "J-1964", destinationAddressLabel: "Harbor Service Pads", destinationLat: 41.8866, destinationLng: -87.6434, dotWarning: false },
   // Down
-  { id: "truck-099", name: "T-099", driverInitial: "N.F.", driverName: "NF Fisher", driverId: "drv-12", stage: "down", tone: "danger", assignedJobCode: null, metricLabel: "Mech issue" },
+  { id: "truck-099", name: "T-099", driverInitial: "N.F.", driverName: "NF Fisher", driverId: "drv-12", stage: "down", tone: "danger", statusLabel: "Down", assignedJobCode: null, homePlantId: "plant-1", homePlantName: "North Yard", assignedPlantId: null, assignedPlantName: null, currentTicketCode: null, locationLabel: "Out of service", metricLabel: "Mech issue", speedLabel: "Stopped", lastGpsUpdateLabel: "12 min ago", lat: 41.8891, lng: -87.6497, heading: 0, plantLabel: "North Yard", plantLat: 41.8895, plantLng: -87.6489, destinationLabel: null, destinationAddressLabel: null, destinationLat: null, destinationLng: null, dotWarning: false },
 ];
 
 /* ------------------------------------------------------------------ */

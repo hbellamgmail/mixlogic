@@ -256,14 +256,14 @@ export function useTicketDetail(ticketId: string) {
   const updateMut = trpc.ticket.update.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
+      utils.ticket.invalidate();
     },
   });
   const cancelMut = trpc.ticket.cancel.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
-      utils.order.list.invalidate();
+      utils.ticket.invalidate();
+      utils.order.invalidate();
     },
   });
   const addExtraMut = trpc.ticket.addExtra.useMutation({
@@ -281,29 +281,30 @@ export function useTicketDetail(ticketId: string) {
   const transitionMut = trpc.ticket.transition.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
-      utils.order.list.invalidate();
+      utils.ticket.invalidate();
+      utils.order.invalidate();
     },
   });
   const markReturnedMut = trpc.ticket.markReturned.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
-      utils.order.list.invalidate();
+      utils.ticket.invalidate();
+      utils.order.invalidate();
     },
   });
   const markRejectedMut = trpc.ticket.markRejected.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
-      utils.order.list.invalidate();
+      utils.ticket.invalidate();
+      utils.order.invalidate();
     },
   });
   // Void is admin-gated on the backend. The web app does not have role-aware UI gating yet.
   const voidMut = trpc.ticket.void.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
-      utils.ticket.listToday.invalidate();
+      utils.ticket.invalidate();
+      utils.order.invalidate();
     },
   });
   // Lookups

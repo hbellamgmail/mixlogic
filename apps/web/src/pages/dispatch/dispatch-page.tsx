@@ -1,17 +1,29 @@
-import type { DispatchJobViewModel, DispatchTimeGroup, FleetSidebarTruckViewModel } from "@dcop/types";
+import type {
+  DispatchJobViewModel,
+  DispatchTimeGroup,
+  FleetSidebarSummaryViewModel,
+  FleetSidebarTruckViewModel,
+} from "@dcop/types";
 import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { CheckCircle2, ChevronRight, ChevronsDownUp, ChevronsUpDown, Loader2 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { CheckCircle2, ChevronRight, ChevronsDownUp, ChevronsUpDown, Loader2, Truck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import { shouldIncludeFleetTruck } from "@/lib/dispatch/dispatch-selectors";
+import { cn } from "@/lib/utils";
 import { useDispatchJobs } from "@/hooks/use-dispatch-jobs";
 
+import { DispatchActionQueue } from "./components/dispatch-action-queue";
+import { DispatchConfirmDialog, type DispatchDraftViewModel } from "./components/dispatch-confirm-dialog";
 import { DispatchMetrics } from "./components/dispatch-metrics";
+import { FleetSheet } from "./components/fleet-sheet";
 import { FleetSidebar, TruckDragOverlay } from "./components/fleet-sidebar";
 import { JobCard } from "./components/job-card";
 import { OrderSidebar } from "./components/order-sidebar";
 import { PlantCapacityStrip } from "./components/plant-capacity-strip";
 import { TicketSidebar } from "./components/ticket-sidebar";
+import { TruckSidebar } from "./components/truck-sidebar";
 
 const timeGroupLabel: Record<DispatchTimeGroup, string> = {
   now: "Now",
@@ -20,7 +32,6 @@ const timeGroupLabel: Record<DispatchTimeGroup, string> = {
   completed: "Completed",
 };
 
-/** Active (non-completed) time groups in display order */
 const activeTimeGroupOrder: DispatchTimeGroup[] = ["now", "next_hour", "later"];
 
 function groupByTime(jobs: DispatchJobViewModel[]) {
@@ -28,136 +39,219 @@ function groupByTime(jobs: DispatchJobViewModel[]) {
     .map((key) => ({
       key,
       label: timeGroupLabel[key],
-      jobs: jobs.filter((j) => j.timeGroup === key),
+      jobs: jobs.filter((job) => job.timeGroup === key),
     }))
-    .filter((g) => g.jobs.length > 0);
+    .filter((group) => group.jobs.length > 0);
+}
+
+function summarizeFleet(trucks: FleetSidebarTruckViewModel[]): FleetSidebarSummaryViewModel {
+  return {
+    total: trucks.length,
+    active: trucks.filter((truck) => truck.stage !== "idle" && truck.stage !== "down" && truck.stage !== "at_plant").length,
+    idle: trucks.filter((truck) => truck.stage === "idle" || truck.stage === "at_plant").length,
+    down: trucks.filter((truck) => truck.stage === "down").length,
+    dotWarningCount: trucks.filter((truck) => truck.dotWarning).length,
+  };
 }
 
 export function DispatchPage() {
   const {
     dispatchJobs,
+    needsTruckQueue,
+    lateOrNextQueue,
+    needsLoadsOrders,
     fleetSidebar,
-    fleetSidebarSummary,
     plantCapacity,
     plants,
+    timezone,
     isLoading,
     dispatchLoad,
+    isDispatching,
     availableDrivers,
     assignDriver,
     releaseOrder,
   } = useDispatchJobs();
 
-  // Plant filter
   const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
-
-  // Drag state
   const [activeTruck, setActiveTruck] = useState<FleetSidebarTruckViewModel | null>(null);
-
-  // Completed section toggle — collapsed by default
   const [completedExpanded, setCompletedExpanded] = useState(false);
-
-  // Sidebars — mutual exclusion: only one open at a time
+  const [fleetSheetOpen, setFleetSheetOpen] = useState(false);
   const [sidebarOrderId, setSidebarOrderId] = useState<string | null>(null);
   const [sidebarTicketId, setSidebarTicketId] = useState<string | null>(null);
+  const [sidebarTruckId, setSidebarTruckId] = useState<string | null>(null);
+  const [dispatchDraft, setDispatchDraft] = useState<DispatchDraftViewModel | null>(null);
+  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
 
   const handleOrderClick = useCallback((id: string) => {
+    setSidebarTruckId(null);
     setSidebarTicketId(null);
     setSidebarOrderId(id);
   }, []);
 
   const handleTicketClick = useCallback((id: string) => {
+    setSidebarTruckId(null);
     setSidebarOrderId(null);
     setSidebarTicketId(id);
   }, []);
 
+  const handleTruckClick = useCallback((id: string) => {
+    setSidebarOrderId(null);
+    setSidebarTicketId(null);
+    setSidebarTruckId(id);
+    setFleetSheetOpen(false);
+  }, []);
+
   const filteredJobs = useMemo(() => {
     if (!selectedPlantId) return dispatchJobs;
-    return dispatchJobs.filter((j) => j.orders.some((o) => o.plantId === selectedPlantId));
+    return dispatchJobs.filter((job) => job.orders.some((order) => order.plantId === selectedPlantId));
   }, [dispatchJobs, selectedPlantId]);
+
+  const filteredNeedsTruckQueue = useMemo(() => {
+    if (!selectedPlantId) return needsTruckQueue;
+    return needsTruckQueue.filter((ticket) => ticket.plantId === selectedPlantId);
+  }, [needsTruckQueue, selectedPlantId]);
+
+  const filteredLateOrNextQueue = useMemo(() => {
+    if (!selectedPlantId) return lateOrNextQueue;
+    return lateOrNextQueue.filter((ticket) => ticket.plantId === selectedPlantId);
+  }, [lateOrNextQueue, selectedPlantId]);
+
+  const filteredNeedsLoadsOrders = useMemo(() => {
+    if (!selectedPlantId) return needsLoadsOrders;
+    return needsLoadsOrders.filter((order) => order.plantId === selectedPlantId);
+  }, [needsLoadsOrders, selectedPlantId]);
 
   const filteredPlantCapacity = useMemo(() => {
     if (!selectedPlantId) return plantCapacity;
-    return plantCapacity.filter((p) => p.plantId === selectedPlantId);
+    return plantCapacity.filter((plant) => plant.plantId === selectedPlantId);
   }, [plantCapacity, selectedPlantId]);
 
   const filteredFleet = useMemo(() => {
-    // No plant filter for fleet — show all trucks
-    return fleetSidebar;
-  }, [fleetSidebar]);
+    if (!selectedPlantId) return fleetSidebar;
+    return fleetSidebar.filter((truck) => shouldIncludeFleetTruck(truck, selectedPlantId));
+  }, [fleetSidebar, selectedPlantId]);
 
-  // Separate active jobs from completed
+  const filteredFleetSummary = useMemo(
+    () => summarizeFleet(filteredFleet),
+    [filteredFleet],
+  );
+
+  const selectedTruck = useMemo(
+    () => fleetSidebar.find((truck) => truck.id === sidebarTruckId) ?? null,
+    [fleetSidebar, sidebarTruckId],
+  );
+
   const activeJobs = useMemo(
-    () => filteredJobs.filter((j) => j.timeGroup !== "completed"),
+    () => filteredJobs.filter((job) => job.timeGroup !== "completed"),
     [filteredJobs],
   );
   const completedJobs = useMemo(
-    () => filteredJobs.filter((j) => j.timeGroup === "completed"),
+    () => filteredJobs.filter((job) => job.timeGroup === "completed"),
     [filteredJobs],
   );
+  const groups = useMemo(() => groupByTime(activeJobs), [activeJobs]);
 
-  const groups = groupByTime(activeJobs);
-
-  // Track which jobs are expanded — urgent jobs start expanded
-  const defaultExpanded = useMemo(() => {
-    const map: Record<string, boolean> = {};
-    for (const job of activeJobs) {
-      map[job.id] = job.priority === "danger" || job.priority === "warning";
-    }
-    return map;
+  useEffect(() => {
+    setExpandedMap((prev) => {
+      const next: Record<string, boolean> = {};
+      for (const job of activeJobs) {
+        next[job.id] = prev[job.id] ?? false;
+        if (job.priority === "danger" || job.priority === "warning") {
+          next[job.id] = true;
+        }
+      }
+      return next;
+    });
   }, [activeJobs]);
 
-  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>(defaultExpanded);
-
-  const allExpanded = activeJobs.length > 0 && activeJobs.every((j) => expandedMap[j.id]);
+  const allExpanded = activeJobs.length > 0 && activeJobs.every((job) => expandedMap[job.id]);
 
   const expandAll = useCallback(() => {
-    const map: Record<string, boolean> = {};
-    for (const job of activeJobs) map[job.id] = true;
-    setExpandedMap(map);
+    const next: Record<string, boolean> = {};
+    for (const job of activeJobs) next[job.id] = true;
+    setExpandedMap(next);
   }, [activeJobs]);
 
   const collapseAll = useCallback(() => {
-    setExpandedMap({});
-  }, []);
+    const next: Record<string, boolean> = {};
+    for (const job of activeJobs) next[job.id] = false;
+    setExpandedMap(next);
+  }, [activeJobs]);
 
   const toggleJob = useCallback((id: string) => {
     setExpandedMap((prev) => ({ ...prev, [id]: !prev[id] }));
   }, []);
 
-  // ── Drag-and-drop handlers ──────────────────────────────────────────
+  const draftByOrderId = useMemo(() => {
+    const map = new Map<string, Omit<DispatchDraftViewModel, "presetTruckId">>();
+    for (const job of dispatchJobs) {
+      for (const order of job.orders) {
+        if (!order.nextLoad) continue;
+        map.set(order.id, {
+          orderId: order.id,
+          orderCode: order.code,
+          customerName: job.customerName,
+          jobCode: job.code === "Unassigned" ? null : job.code,
+          mixDescription: order.mixDescription,
+          plantName: order.plantName,
+          nextLoad: order.nextLoad,
+        });
+      }
+    }
+    return map;
+  }, [dispatchJobs]);
+
+  const openDispatchDraft = useCallback((orderId: string, presetTruckId: string | null = null) => {
+    const draft = draftByOrderId.get(orderId);
+    if (!draft) return;
+    setDispatchDraft({ ...draft, presetTruckId });
+  }, [draftByOrderId]);
+
+  const handleAssignTruck = useCallback((orderId: string) => {
+    openDispatchDraft(orderId);
+  }, [openDispatchDraft]);
+
+  const availableDispatchTrucks = useMemo(
+    () => filteredFleet.filter((truck) => truck.stage === "idle" || truck.stage === "at_plant"),
+    [filteredFleet],
+  );
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const truck = event.active.data.current as FleetSidebarTruckViewModel;
     setActiveTruck(truck);
   }, []);
 
-  const handleDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      setActiveTruck(null);
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    setActiveTruck(null);
 
-      const { over } = event;
-      if (!over) return;
+    const { over } = event;
+    if (!over) return;
 
-      // Droppable IDs are prefixed with "order-"
-      const droppableId = String(over.id);
-      if (!droppableId.startsWith("order-")) return;
+    const droppableId = String(over.id);
+    if (!droppableId.startsWith("order-")) return;
 
-      const orderId = droppableId.slice("order-".length);
-      const truckId = String(event.active.id);
-
-      dispatchLoad(orderId, truckId);
-    },
-    [dispatchLoad],
-  );
+    const orderId = droppableId.slice("order-".length);
+    const truckId = String(event.active.id);
+    openDispatchDraft(orderId, truckId);
+  }, [openDispatchDraft]);
 
   const handleDragCancel = useCallback(() => {
     setActiveTruck(null);
   }, []);
 
-  // Total delivered yards across completed jobs
   const completedYards = useMemo(
-    () => completedJobs.reduce((sum, j) => sum + j.orders.reduce((s, o) => s + o.deliveredYd, 0), 0),
+    () => completedJobs.reduce((sum, job) => sum + job.orders.reduce((orderSum, order) => orderSum + order.deliveredYd, 0), 0),
     [completedJobs],
+  );
+
+  const inFlightCount = useMemo(() => {
+    const allTickets = filteredJobs.flatMap((job) => job.orders.flatMap((order) => order.tickets));
+    return allTickets.filter((ticket) => ticket.stage !== "queued" && ticket.stage !== "complete").length;
+  }, [filteredJobs]);
+
+  const lateCount = useMemo(
+    () => filteredLateOrNextQueue.filter((ticket) => (ticket.lateMinutes ?? 0) > 0).length,
+    [filteredLateOrNextQueue],
   );
 
   return (
@@ -168,152 +262,212 @@ export function DispatchPage() {
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : (
-        <div className="flex h-[calc(100vh-var(--app-topbar-height))]">
-          {/* Main dispatch column */}
-          <div className="flex min-w-0 flex-1 flex-col">
-            {/* Fixed header: title + metrics + plant capacity */}
-            <div className="shrink-0 space-y-2 border-b px-4 py-3 md:px-6 lg:px-8">
-              <div className="flex items-center justify-between">
-                <h1 className="text-lg font-semibold text-foreground">Dispatch</h1>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={allExpanded ? collapseAll : expandAll}
-                    className="inline-flex items-center gap-1 rounded border bg-background px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {allExpanded ? (
-                      <>
-                        <ChevronsDownUp className="h-3 w-3" />
-                        Collapse all
-                      </>
-                    ) : (
-                      <>
-                        <ChevronsUpDown className="h-3 w-3" />
-                        Expand all
-                      </>
-                    )}
-                  </button>
-                  <select
-                    className="rounded border bg-background px-2 py-1 text-xs text-muted-foreground"
-                    value={selectedPlantId ?? ""}
-                    onChange={(e) => setSelectedPlantId(e.target.value || null)}
-                  >
-                    <option value="">All plants</option>
-                    {plants.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <DispatchMetrics jobs={activeJobs} />
-              <PlantCapacityStrip plants={filteredPlantCapacity} />
-            </div>
-
-            {/* Scrollable job list */}
-            <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6 lg:px-8">
-              {groups.length === 0 && completedJobs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <p className="text-sm text-muted-foreground">No jobs scheduled for today.</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Orders with today's delivery date will appear here.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  {/* Active time groups */}
-                  {groups.map((group) => (
-                    <div key={group.key}>
-                      <div className="mb-2 flex items-center gap-2">
-                        <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                          {group.label}
-                        </h2>
-                        <span className="text-xs text-muted-foreground">
-                          ({group.jobs.length} {group.jobs.length === 1 ? "job" : "jobs"})
-                        </span>
-                      </div>
-                      <div className="space-y-2">
-                        {group.jobs.map((job) => (
-                          <JobCard
-                            key={job.id}
-                            job={job}
-                            expanded={!!expandedMap[job.id]}
-                            onToggle={() => toggleJob(job.id)}
-                            onReleaseOrder={releaseOrder}
-                            onOrderClick={handleOrderClick}
-                            onTicketClick={handleTicketClick}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Completed section — collapsed by default */}
-                  {completedJobs.length > 0 && (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setCompletedExpanded((prev) => !prev)}
-                        className="mb-2 flex w-full items-center gap-2 text-left"
-                      >
-                        <ChevronRight
-                          className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${
-                            completedExpanded ? "rotate-90" : ""
-                          }`}
-                        />
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                        <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                          Completed
-                        </h2>
-                        <span className="text-xs text-muted-foreground">
-                          ({completedJobs.length} {completedJobs.length === 1 ? "job" : "jobs"}
-                          {completedYards > 0 && ` \u00B7 ${completedYards} yd`})
-                        </span>
-                      </button>
-                      {completedExpanded && (
-                        <div className="space-y-2 opacity-75">
-                          {completedJobs.map((job) => (
-                            <JobCard
-                              key={job.id}
-                              job={job}
-                              expanded={!!expandedMap[job.id]}
-                              onToggle={() => toggleJob(job.id)}
-                              onReleaseOrder={releaseOrder}
-                              onOrderClick={handleOrderClick}
-                              onTicketClick={handleTicketClick}
-                              compact
-                            />
-                          ))}
-                        </div>
+          <div className="flex h-[calc(100vh-var(--app-topbar-height))]">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="shrink-0 space-y-2 border-b px-4 py-3 md:px-6 lg:px-8">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h1 className="text-lg font-semibold text-foreground">Dispatch</h1>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Exception-first dispatch workflow with confirmed load creation.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={allExpanded ? collapseAll : expandAll}
+                      className="h-8 text-xs"
+                    >
+                      {allExpanded ? (
+                        <>
+                          <ChevronsDownUp className="mr-1.5 h-3 w-3" />
+                          Collapse all
+                        </>
+                      ) : (
+                        <>
+                          <ChevronsUpDown className="mr-1.5 h-3 w-3" />
+                          Expand all
+                        </>
                       )}
-                    </div>
-                  )}
+                    </Button>
+                    <select
+                      className="h-8 rounded border bg-background px-2 py-1 text-xs text-muted-foreground"
+                      value={selectedPlantId ?? ""}
+                      onChange={(event) => setSelectedPlantId(event.target.value || null)}
+                    >
+                      <option value="">All plants</option>
+                      {plants.map((plant) => (
+                        <option key={plant.id} value={plant.id}>{plant.name}</option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs lg:hidden"
+                      onClick={() => setFleetSheetOpen(true)}
+                    >
+                      <Truck className="mr-1.5 h-3.5 w-3.5" />
+                      Fleet
+                    </Button>
+                  </div>
                 </div>
-              )}
+                <DispatchMetrics
+                  needsTruckCount={filteredNeedsTruckQueue.length}
+                  lateCount={lateCount}
+                  needsLoadsCount={filteredNeedsLoadsOrders.length}
+                  inFlightCount={inFlightCount}
+                />
+                <PlantCapacityStrip plants={filteredPlantCapacity} />
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6 lg:px-8">
+                {groups.length === 0 && completedJobs.length === 0 && filteredNeedsLoadsOrders.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-16 text-center">
+                    <p className="text-sm text-muted-foreground">No jobs scheduled for today.</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Orders with today&apos;s delivery date will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    <DispatchActionQueue
+                      needsTruckQueue={filteredNeedsTruckQueue}
+                      lateOrNextQueue={filteredLateOrNextQueue}
+                      needsLoadsOrders={filteredNeedsLoadsOrders}
+                      onOpenTicket={handleTicketClick}
+                      onOpenOrder={handleOrderClick}
+                      onAssignTruck={handleAssignTruck}
+                    />
+
+                    <section className="space-y-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-sm font-semibold text-foreground">All Jobs</h2>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Full dispatch board grouped by timing after the action queue.
+                          </p>
+                        </div>
+                      </div>
+
+                      {groups.map((group) => (
+                        <div key={group.key}>
+                          <div className="mb-2 flex items-center gap-2">
+                            <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                              {group.label}
+                            </h3>
+                            <span className="text-xs text-muted-foreground">
+                              ({group.jobs.length} {group.jobs.length === 1 ? "job" : "jobs"})
+                            </span>
+                          </div>
+                          <div className="space-y-2">
+                            {group.jobs.map((job) => (
+                              <JobCard
+                                key={job.id}
+                                job={job}
+                                expanded={!!expandedMap[job.id]}
+                                onToggle={() => toggleJob(job.id)}
+                                onReleaseOrder={releaseOrder}
+                                onAssignTruck={handleAssignTruck}
+                                onOrderClick={handleOrderClick}
+                                onTicketClick={handleTicketClick}
+                                onTruckClick={handleTruckClick}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </section>
+
+                    {completedJobs.length > 0 && (
+                      <section>
+                        <button
+                          type="button"
+                          onClick={() => setCompletedExpanded((prev) => !prev)}
+                          className="mb-2 flex w-full items-center gap-2 text-left"
+                        >
+                          <ChevronRight
+                            className={cn(
+                              "h-3.5 w-3.5 text-muted-foreground transition-transform",
+                              completedExpanded && "rotate-90",
+                            )}
+                          />
+                          <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            Completed
+                          </h2>
+                          <span className="text-xs text-muted-foreground">
+                            ({completedJobs.length} {completedJobs.length === 1 ? "job" : "jobs"}
+                            {completedYards > 0 && ` · ${completedYards} yd`})
+                          </span>
+                        </button>
+                        {completedExpanded && (
+                          <div className="space-y-2 opacity-75">
+                            {completedJobs.map((job) => (
+                              <JobCard
+                                key={job.id}
+                                job={job}
+                                expanded={!!expandedMap[job.id]}
+                                onToggle={() => toggleJob(job.id)}
+                                onReleaseOrder={releaseOrder}
+                                onAssignTruck={handleAssignTruck}
+                                onOrderClick={handleOrderClick}
+                                onTicketClick={handleTicketClick}
+                                onTruckClick={handleTruckClick}
+                                compact
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
+            <div className="hidden w-72 shrink-0 lg:block xl:w-80">
+              <FleetSidebar
+                trucks={filteredFleet}
+                summary={filteredFleetSummary}
+                availableDrivers={availableDrivers}
+                onAssignDriver={assignDriver}
+              />
+            </div>
           </div>
-
-          {/* Fleet sidebar */}
-          <div className="hidden w-56 shrink-0 lg:block xl:w-64">
-            <FleetSidebar
-              trucks={filteredFleet}
-              summary={fleetSidebarSummary}
-              availableDrivers={availableDrivers}
-              onAssignDriver={assignDriver}
-            />
-          </div>
-        </div>
         )}
 
-        {/* Drag overlay — floating truck chip that follows the cursor */}
         <DragOverlay dropAnimation={null}>
           {activeTruck ? <TruckDragOverlay truck={activeTruck} /> : null}
         </DragOverlay>
       </DndContext>
 
-      {/* Order detail sidebar */}
+      <DispatchConfirmDialog
+        open={!!dispatchDraft}
+        draft={dispatchDraft}
+        availableTrucks={availableDispatchTrucks}
+        timezone={timezone}
+        isSubmitting={isDispatching}
+        onOpenChange={(open) => {
+          if (!open) setDispatchDraft(null);
+        }}
+        onSubmit={dispatchLoad}
+      />
+
+      <FleetSheet
+        open={fleetSheetOpen}
+        onOpenChange={setFleetSheetOpen}
+        trucks={filteredFleet}
+        summary={filteredFleetSummary}
+        availableDrivers={availableDrivers}
+        onAssignDriver={assignDriver}
+      />
+
       <OrderSidebar orderId={sidebarOrderId} onClose={() => setSidebarOrderId(null)} />
       <TicketSidebar ticketId={sidebarTicketId} onClose={() => setSidebarTicketId(null)} />
+      <TruckSidebar truckId={sidebarTruckId} truck={selectedTruck} onClose={() => setSidebarTruckId(null)} />
     </AppShell>
   );
 }

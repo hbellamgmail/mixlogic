@@ -1,5 +1,3 @@
-import type { DispatchJobViewModel } from "@dcop/types";
-
 import { cn } from "@/lib/utils";
 
 const toneText: Record<string, string> = {
@@ -16,23 +14,32 @@ interface Metric {
   tone: string;
 }
 
-function deriveMetrics(jobs: DispatchJobViewModel[]): Metric[] {
-  const activeJobs = jobs.filter((j) => j.timeGroup === "now").length;
-  const atRisk = jobs.filter((j) => j.priority === "danger" || j.priority === "warning").length;
-  const allTickets = jobs.flatMap((j) => j.orders.flatMap((o) => o.tickets));
-  const inFlight = allTickets.filter((t) => t.stage !== "queued" && t.stage !== "complete").length;
-  const pendingAi = jobs.reduce((n, j) => n + j.suggestions.length, 0);
-
+function deriveMetrics({
+  needsTruckCount,
+  lateCount,
+  needsLoadsCount,
+  inFlightCount,
+}: {
+  needsTruckCount: number;
+  lateCount: number;
+  needsLoadsCount: number;
+  inFlightCount: number;
+}): Metric[] {
   return [
-    { label: "Active now", value: String(activeJobs), tone: "info" },
-    { label: "At risk", value: String(atRisk), tone: atRisk > 0 ? "danger" : "success" },
-    { label: "In flight", value: String(inFlight), tone: "info" },
-    { label: "AI flags", value: String(pendingAi), tone: pendingAi > 0 ? "warning" : "success" },
+    { label: "Needs truck", value: String(needsTruckCount), tone: needsTruckCount > 0 ? "danger" : "success" },
+    { label: "Late", value: String(lateCount), tone: lateCount > 0 ? "warning" : "success" },
+    { label: "Needs loads", value: String(needsLoadsCount), tone: needsLoadsCount > 0 ? "info" : "success" },
+    { label: "In flight", value: String(inFlightCount), tone: "info" },
   ];
 }
 
-export function DispatchMetrics({ jobs }: { jobs: DispatchJobViewModel[] }) {
-  const metrics = deriveMetrics(jobs);
+export function DispatchMetrics(props: {
+  needsTruckCount: number;
+  lateCount: number;
+  needsLoadsCount: number;
+  inFlightCount: number;
+}) {
+  const metrics = deriveMetrics(props);
 
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-1">

@@ -1,4 +1,5 @@
 import type {
+  PriceActivationPreview,
   PriceConfigViewModel,
   PriceCreateInput,
   PriceProductType,
@@ -32,7 +33,9 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePricing } from "@/hooks/use-pricing";
+import { PriceActivationDialog } from "./components/price-activation-dialog";
 import { PricingForm } from "./components/pricing-form";
+import { getPricingSubmitError, type PricingSubmitError } from "./components/pricing-submit-error";
 import { PriceResolver } from "./components/price-resolver";
 import { PricingTable } from "./components/pricing-table";
 
@@ -80,6 +83,10 @@ export function PricingPage() {
   const [deletingPrice, setDeletingPrice] = useState<PriceConfigViewModel | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [priceSubmitError, setPriceSubmitError] = useState<PricingSubmitError | null>(null);
+  const [activationPreview, setActivationPreview] = useState<PriceActivationPreview | null>(null);
+  const [pendingValues, setPendingValues] = useState<PriceCreateInput | null>(null);
+  const [pendingMode, setPendingMode] = useState<"add" | "edit" | null>(null);
   const [filters, setFilters] = useState<FilterState>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
@@ -138,6 +145,7 @@ export function PricingPage() {
     isLoading,
     isFetchingCatalog,
     error,
+    previewActivation,
     createPrice,
     updatePrice,
     deletePrice,
@@ -160,31 +168,117 @@ export function PricingPage() {
   const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const pageEnd = totalItems === 0 ? 0 : pageStart + prices.length - 1;
 
-  async function handleAdd(values: PriceCreateInput) {
+  function clearActivationFlow() {
+    setActivationPreview(null);
+    setPendingValues(null);
+    setPendingMode(null);
+  }
+
+  async function saveAdd(values: PriceCreateInput) {
     setIsSaving(true);
+    setPriceSubmitError(null);
     try {
       await createPrice(values);
+      clearActivationFlow();
       setAddOpen(false);
       toast.success("Price added.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add price.");
+      const submitError = getPricingSubmitError(err);
+      if (submitError) {
+        setPriceSubmitError(submitError);
+      } else {
+        toast.error(err instanceof Error ? err.message : "Failed to add price.");
+      }
     } finally {
       setIsSaving(false);
     }
   }
 
-  async function handleUpdate(values: PriceCreateInput) {
+  async function saveUpdate(values: PriceCreateInput) {
     if (!editingPrice) return;
     setIsSaving(true);
+    setPriceSubmitError(null);
     try {
       await updatePrice(editingPrice.id, values);
+      clearActivationFlow();
       setEditingPrice(null);
       toast.success("Price updated.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update price.");
+      const submitError = getPricingSubmitError(err);
+      if (submitError) {
+        setPriceSubmitError(submitError);
+      } else {
+        toast.error(err instanceof Error ? err.message : "Failed to update price.");
+      }
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function prepareActivationSubmit(values: PriceCreateInput, mode: "add" | "edit") {
+    setPriceSubmitError(null);
+    clearActivationFlow();
+
+    if (values.status !== "active") {
+      if (mode === "add") {
+        await saveAdd(values);
+      } else {
+        await saveUpdate(values);
+      }
+      return;
+    }
+
+    try {
+      const preview = await previewActivation({
+        ...values,
+        priceId: mode === "edit" ? editingPrice?.id : undefined,
+      });
+
+      if (preview.outcome === "none") {
+        if (mode === "add") {
+          await saveAdd(values);
+        } else {
+          await saveUpdate(values);
+        }
+        return;
+      }
+
+      if (preview.outcome === "replaceable") {
+        setPendingMode(mode);
+        setPendingValues(values);
+      }
+      setActivationPreview(preview);
+    } catch (err) {
+      const submitError = getPricingSubmitError(err);
+      if (submitError) {
+        setPriceSubmitError(submitError);
+      } else {
+        toast.error(err instanceof Error ? err.message : "Failed to preview price activation.");
+      }
+    }
+  }
+
+  async function handleAdd(values: PriceCreateInput) {
+    await prepareActivationSubmit(values, "add");
+  }
+
+  async function handleUpdate(values: PriceCreateInput) {
+    await prepareActivationSubmit(values, "edit");
+  }
+
+  async function handleConfirmReplacement() {
+    if (!pendingValues || !pendingMode) return;
+    const replacementValues: PriceCreateInput = {
+      ...pendingValues,
+      replaceExistingActive: true,
+    };
+
+    if (pendingMode === "add") {
+      await saveAdd(replacementValues);
+      return;
+    }
+
+    await saveUpdate(replacementValues);
   }
 
   async function handleConfirmDelete() {
@@ -229,7 +323,13 @@ export function PricingPage() {
               Manage pricing rules, overrides, and effective windows before they are used operationally.
             </p>
           </div>
-          <Button onClick={() => setAddOpen(true)}>
+          <Button
+            onClick={() => {
+              clearActivationFlow();
+              setPriceSubmitError(null);
+              setAddOpen(true);
+            }}
+          >
             <Plus className="mr-2 h-4 w-4" />
             Add Price
           </Button>
@@ -288,7 +388,11 @@ export function PricingPage() {
                     <PricingTable
                       prices={prices}
                       showScope
-                      onEdit={setEditingPrice}
+                      onEdit={(price) => {
+                        clearActivationFlow();
+                        setPriceSubmitError(null);
+                        setEditingPrice(price);
+                      }}
                       onDelete={setDeletingPrice}
                     />
                   </div>
@@ -340,7 +444,16 @@ export function PricingPage() {
         </Tabs>
       </div>
 
-      <Sheet open={addOpen} onOpenChange={setAddOpen}>
+      <Sheet
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) {
+            clearActivationFlow();
+            setPriceSubmitError(null);
+          }
+        }}
+      >
         <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Add Price</SheetTitle>
@@ -357,18 +470,33 @@ export function PricingPage() {
             jobs={jobs}
             plants={plants}
             onSubmit={handleAdd}
-            onCancel={() => setAddOpen(false)}
+            onCancel={() => {
+              clearActivationFlow();
+              setPriceSubmitError(null);
+              setAddOpen(false);
+            }}
             isSubmitting={isSaving}
+            submitError={addOpen ? priceSubmitError : null}
+            onClearSubmitError={() => setPriceSubmitError(null)}
           />
         </SheetContent>
       </Sheet>
 
-      <Sheet open={!!editingPrice} onOpenChange={(open) => { if (!open) setEditingPrice(null); }}>
+      <Sheet
+        open={!!editingPrice}
+        onOpenChange={(open) => {
+          if (!open) {
+            clearActivationFlow();
+            setEditingPrice(null);
+            setPriceSubmitError(null);
+          }
+        }}
+      >
         <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Edit Price</SheetTitle>
             <SheetDescription>
-              Update pricing details, tiers, and effective dates for this rule.
+              Update pricing details and effective dates for this rule.
             </SheetDescription>
           </SheetHeader>
           {editingPrice && (
@@ -383,12 +511,26 @@ export function PricingPage() {
               jobs={jobs}
               plants={plants}
               onSubmit={handleUpdate}
-              onCancel={() => setEditingPrice(null)}
+              onCancel={() => {
+                clearActivationFlow();
+                setEditingPrice(null);
+                setPriceSubmitError(null);
+              }}
               isSubmitting={isSaving}
+              submitError={editingPrice ? priceSubmitError : null}
+              onClearSubmitError={() => setPriceSubmitError(null)}
             />
           )}
         </SheetContent>
       </Sheet>
+
+      <PriceActivationDialog
+        preview={activationPreview}
+        pendingValues={pendingValues}
+        isSubmitting={isSaving}
+        onConfirmReplace={handleConfirmReplacement}
+        onClose={clearActivationFlow}
+      />
 
       <Dialog open={!!deletingPrice} onOpenChange={(open) => { if (!open) setDeletingPrice(null); }}>
         <DialogContent className="sm:max-w-md">

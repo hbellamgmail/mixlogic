@@ -38,6 +38,12 @@ import { resolveDriverForTruck } from "../lib/resolve-driver";
 import { syncOrderStatus } from "../lib/sync-order-status";
 
 const exceptionResponsibilitySchema = z.enum(["producer", "customer", "disputed"]);
+const dateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date.");
+const ticketDateRangeSchema = z.object({
+  startDate: dateOnlySchema,
+  endDate: dateOnlySchema,
+});
+const MAX_TICKET_RANGE_DAYS = 31;
 
 const RETURNABLE_TICKET_STATUSES = [
   "batching",
@@ -87,6 +93,37 @@ const PROTECTED_TICKET_UPDATE_FIELDS = [
 
 function getProtectedTicketUpdateFields(data: Record<string, unknown>): string[] {
   return PROTECTED_TICKET_UPDATE_FIELDS.filter((field) => data[field] !== undefined);
+}
+
+function parseDateOnly(value: string): Date {
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Invalid date "${value}". Expected YYYY-MM-DD.`,
+    });
+  }
+  return parsed;
+}
+
+function assertValidTicketDateRange(startDate: string, endDate: string): void {
+  const start = parseDateOnly(startDate);
+  const end = parseDateOnly(endDate);
+
+  if (start > end) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "startDate must be on or before endDate.",
+    });
+  }
+
+  const spanDays = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  if (spanDays > MAX_TICKET_RANGE_DAYS) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Ticket date ranges cannot exceed ${MAX_TICKET_RANGE_DAYS} days.`,
+    });
+  }
 }
 
 function assertCanSetInitialOutcome(
@@ -226,6 +263,17 @@ export const ticketRouter = router({
 
   listToday: authedProcedure.query(({ ctx }) =>
     ctx.repositories.dispatcher.listTodayTickets(ctx.tenantId)),
+
+  listByDateRange: authedProcedure
+    .input(ticketDateRangeSchema)
+    .query(({ ctx, input }) => {
+      assertValidTicketDateRange(input.startDate, input.endDate);
+      return ctx.repositories.dispatcher.listTicketsByDateRange(
+        ctx.tenantId,
+        input.startDate,
+        input.endDate,
+      );
+    }),
 
   getById: authedProcedure
     .input(z.object({ ticketId: z.string() }))

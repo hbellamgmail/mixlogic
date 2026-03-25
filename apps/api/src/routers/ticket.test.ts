@@ -104,6 +104,7 @@ function makeContext(args?: {
   role?: TenantRole;
   ticket?: Ticket | null;
   orderOverrides?: Record<string, unknown>;
+  dispatcherTickets?: Ticket[];
 }) {
   let currentTicket = args?.ticket ?? makeTicket();
   let currentOrder = {
@@ -115,8 +116,19 @@ function makeContext(args?: {
   };
   const published: string[][] = [];
   const truckUpdates: Record<string, unknown>[] = [];
+  const dispatcherDateRangeCalls: { startDate: string; endDate: string }[] = [];
+  const dispatcherTickets = args?.dispatcherTickets ?? (currentTicket ? [currentTicket] : []);
 
   const repositories = {
+    dispatcher: {
+      listTodayTickets: async () => dispatcherTickets,
+      listTicketsByDateRange: async (_tenantId: string, startDate: string, endDate: string) => {
+        dispatcherDateRangeCalls.push({ startDate, endDate });
+        return dispatcherTickets;
+      },
+      getTicketById: async (_tenantId: string, ticketId: string) =>
+        dispatcherTickets.find((ticket) => ticket.id === ticketId) ?? currentTicket,
+    },
     ticket: {
       getById: async () => currentTicket,
       update: async (_ticketId: string, _tenantId: string, input: Record<string, unknown>) => {
@@ -159,10 +171,58 @@ function makeContext(args?: {
     ctx,
     published,
     truckUpdates,
+    dispatcherDateRangeCalls,
     getTicket: () => currentTicket,
     getOrder: () => currentOrder,
   };
 }
+
+test("ticket.listByDateRange forwards valid ranges to the dispatcher repository", async () => {
+  const rangeTicket = makeTicket({
+    id: "tkt_range",
+    ticketNumber: "2001",
+    scheduledTime: new Date("2026-03-15T15:00:00Z"),
+  });
+  const { ctx, dispatcherDateRangeCalls } = makeContext({
+    dispatcherTickets: [rangeTicket],
+  });
+  const caller = ticketRouter.createCaller(ctx);
+
+  const result = await caller.listByDateRange({
+    startDate: "2026-03-01",
+    endDate: "2026-03-31",
+  });
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0]?.id, "tkt_range");
+  assert.deepEqual(dispatcherDateRangeCalls, [{ startDate: "2026-03-01", endDate: "2026-03-31" }]);
+});
+
+test("ticket.listByDateRange rejects reversed dates", async () => {
+  const { ctx } = makeContext();
+  const caller = ticketRouter.createCaller(ctx);
+
+  await assert.rejects(
+    () => caller.listByDateRange({ startDate: "2026-03-31", endDate: "2026-03-01" }),
+    (error: unknown) =>
+      error instanceof TRPCError &&
+      error.code === "BAD_REQUEST" &&
+      error.message === "startDate must be on or before endDate.",
+  );
+});
+
+test("ticket.listByDateRange rejects spans longer than 31 days", async () => {
+  const { ctx } = makeContext();
+  const caller = ticketRouter.createCaller(ctx);
+
+  await assert.rejects(
+    () => caller.listByDateRange({ startDate: "2026-03-01", endDate: "2026-04-01" }),
+    (error: unknown) =>
+      error instanceof TRPCError &&
+      error.code === "BAD_REQUEST" &&
+      error.message === "Ticket date ranges cannot exceed 31 days.",
+  );
+});
 
 test("ticket.void forbids dispatcher role", async () => {
   const { ctx } = makeContext({
