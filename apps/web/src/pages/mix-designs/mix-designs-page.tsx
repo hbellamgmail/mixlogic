@@ -1,10 +1,13 @@
 import type { MixConfigViewModel, MixCreateInput } from "@dcop/types";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FlaskConical, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { FlaskConical, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { FilterBar } from "@/components/filter-bar";
+import type { FilterDimension, FilterState } from "@/components/faceted-filter";
+import { matchesFilter } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +26,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -35,8 +44,27 @@ import {
 import { useMixes } from "@/hooks/use-mixes";
 import { MixForm } from "./components/mix-form";
 
-type LineFilter = "all" | "ready_mix" | "asphalt";
-type StatusFilter = "all" | "active" | "inactive" | "discontinued";
+const PAGE_SIZE = 50;
+
+const FILTER_DIMENSIONS: FilterDimension[] = [
+  {
+    key: "businessLine",
+    label: "Business Line",
+    options: [
+      { value: "ready_mix", label: "Ready Mix" },
+      { value: "asphalt", label: "Asphalt" },
+    ],
+  },
+  {
+    key: "status",
+    label: "Status",
+    options: [
+      { value: "active", label: "Active" },
+      { value: "inactive", label: "Inactive" },
+      { value: "discontinued", label: "Discontinued" },
+    ],
+  },
+];
 
 const statusBadgeVariant = {
   active: "success",
@@ -53,7 +81,7 @@ export function MixDesignsPage() {
   const navigate = useNavigate();
   const { mixes, isLoading, error, addMix, updateMix, deleteMix } = useMixes();
 
-  // Dialogs
+  // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
   const [editingMix, setEditingMix] = useState<MixConfigViewModel | null>(null);
   const [deletingMix, setDeletingMix] = useState<MixConfigViewModel | null>(null);
@@ -63,21 +91,33 @@ export function MixDesignsPage() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Filters
-  const [lineFilter, setLineFilter] = useState<LineFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [filters, setFilters] = useState<FilterState>({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+
+  // Pagination
+  const [page, setPage] = useState(1);
+
+  // Debounce search (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset page on filter/search change
+  useEffect(() => {
+    setPage(1);
+  }, [filters, debouncedSearchQuery]);
 
   /* ---- Filtered mixes ---- */
   const filtered = useMemo(() => {
     let result = mixes;
-    if (lineFilter !== "all") {
-      result = result.filter((m) => m.businessLine === lineFilter);
-    }
-    if (statusFilter !== "all") {
-      result = result.filter((m) => m.status === statusFilter);
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    result = result.filter((m) => matchesFilter(filters.businessLine, m.businessLine));
+    result = result.filter((m) => matchesFilter(filters.status, m.status));
+    if (debouncedSearchQuery) {
+      const q = debouncedSearchQuery.toLowerCase();
       result = result.filter(
         (m) =>
           m.code.toLowerCase().includes(q) ||
@@ -88,7 +128,17 @@ export function MixDesignsPage() {
       );
     }
     return result;
-  }, [mixes, lineFilter, statusFilter, searchQuery]);
+  }, [mixes, filters, debouncedSearchQuery]);
+
+  /* ---- Pagination ---- */
+  const totalItems = filtered.length;
+  const totalPages = Math.max(Math.ceil(totalItems / PAGE_SIZE), 1);
+  const currentPage = Math.min(page, totalPages);
+  const hasPrevious = currentPage > 1;
+  const hasNext = currentPage < totalPages;
+  const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
+  const paginatedItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   /* ---- Summary metrics ---- */
   const totalMixes = mixes.length;
@@ -186,46 +236,14 @@ export function MixDesignsPage() {
         />
 
         {/* Filters */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-2">
-            {(["all", "ready_mix", "asphalt"] as const).map((f) => {
-              const labels: Record<string, string> = { all: "All", ready_mix: "Ready Mix", asphalt: "Asphalt" };
-              return (
-                <Button
-                  key={f}
-                  variant={lineFilter === f ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setLineFilter(f)}
-                >
-                  {labels[f]}
-                </Button>
-              );
-            })}
-            <span className="hidden sm:inline text-border">|</span>
-            {(["all", "active", "inactive", "discontinued"] as const).map((s) => {
-              const labels: Record<string, string> = { all: "All Status", active: "Active", inactive: "Inactive", discontinued: "Discontinued" };
-              return (
-                <Button
-                  key={s}
-                  variant={statusFilter === s ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setStatusFilter(s)}
-                >
-                  {labels[s]}
-                </Button>
-              );
-            })}
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search mix designs..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-        </div>
+        <FilterBar
+          dimensions={FILTER_DIMENSIONS}
+          filters={filters}
+          onFiltersChange={setFilters}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search mix designs..."
+        />
 
         {/* Empty state */}
         {mixes.length === 0 && (
@@ -239,115 +257,150 @@ export function MixDesignsPage() {
         )}
 
         {/* Table */}
-        {filtered.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="whitespace-nowrap">Code</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="hidden sm:table-cell">Specs</TableHead>
-                  <TableHead className="whitespace-nowrap">Price</TableHead>
-                  <TableHead className="hidden lg:table-cell">Category</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-12" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((mix) => (
-                  <TableRow
-                    key={mix.id}
-                    className="cursor-pointer"
-                    onClick={() => navigate(`/mix-designs/${mix.id}`)}
-                  >
-                    <TableCell className="whitespace-nowrap font-medium">
-                      {mix.code}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span>{mix.name}</span>
-                        <Badge variant={lineBadgeVariant[mix.businessLine as keyof typeof lineBadgeVariant] ?? "secondary"} className="text-[10px]">
-                          {mix.businessLineLabel}
-                        </Badge>
-                      </div>
-                      <div className="text-xs text-muted-foreground sm:hidden">
-                        {mix.specsLabel}
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <div className="max-w-[200px] truncate text-sm" title={mix.specsLabel}>{mix.specsLabel}</div>
-                      <div className="text-xs text-muted-foreground">{mix.specTypeLabel}</div>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {mix.priceLabel ?? <span className="text-muted-foreground">{"\u2014"}</span>}
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell text-muted-foreground">
-                      {mix.category ?? "\u2014"}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={statusBadgeVariant[mix.status]}>
-                        {mix.status === "active" ? "Active" : mix.status === "inactive" ? "Inactive" : "Discontinued"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setEditingMix(mix)}>
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="text-destructive focus:text-destructive"
-                            onClick={() => setDeletingMix(mix)}
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
+        {paginatedItems.length > 0 && (
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="whitespace-nowrap">Code</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead className="hidden sm:table-cell">Specs</TableHead>
+                    <TableHead className="whitespace-nowrap">Price</TableHead>
+                    <TableHead className="hidden lg:table-cell">Category</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="w-12" />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {paginatedItems.map((mix) => (
+                    <TableRow
+                      key={mix.id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/mix-designs/${mix.id}`)}
+                    >
+                      <TableCell className="whitespace-nowrap font-medium">
+                        {mix.code}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span>{mix.name}</span>
+                          <Badge variant={lineBadgeVariant[mix.businessLine as keyof typeof lineBadgeVariant] ?? "secondary"} className="text-[10px]">
+                            {mix.businessLineLabel}
+                          </Badge>
+                        </div>
+                        <div className="text-xs text-muted-foreground sm:hidden">
+                          {mix.specsLabel}
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell">
+                        <div className="max-w-[200px] truncate text-sm" title={mix.specsLabel}>{mix.specsLabel}</div>
+                        <div className="text-xs text-muted-foreground">{mix.specTypeLabel}</div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {mix.priceLabel ?? <span className="text-muted-foreground">{"\u2014"}</span>}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-muted-foreground">
+                        {mix.category ?? "\u2014"}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusBadgeVariant[mix.status]}>
+                          {mix.status === "active" ? "Active" : mix.status === "inactive" ? "Inactive" : "Discontinued"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setEditingMix(mix)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeletingMix(mix)}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Pagination footer */}
+            <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm text-muted-foreground">
+                Showing {pageStart}–{pageEnd} of {totalItems} mix designs
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <span className="text-sm text-muted-foreground">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(Math.max(currentPage - 1, 1))}
+                    disabled={!hasPrevious}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(currentPage + 1)}
+                    disabled={!hasNext}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
         {/* Filtered empty state */}
         {mixes.length > 0 && filtered.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-12 text-center">
-            <p className="text-sm text-muted-foreground">No mix designs match your filters.</p>
+            <p className="text-sm font-medium">No matching mix designs</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try adjusting your filters or search query.
+            </p>
           </Card>
         )}
       </div>
 
-      {/* Add Mix dialog */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Add Mix Design</DialogTitle>
-            <DialogDescription>Add a new mix design to your product catalog.</DialogDescription>
-          </DialogHeader>
+      {/* Add Mix sheet */}
+      <Sheet open={addOpen} onOpenChange={setAddOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Add Mix Design</SheetTitle>
+            <SheetDescription>Add a new mix design to your product catalog.</SheetDescription>
+          </SheetHeader>
           <MixForm
             onSubmit={handleAdd}
             onCancel={() => setAddOpen(false)}
             isSubmitting={isSaving}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Mix dialog */}
-      <Dialog open={!!editingMix} onOpenChange={(open) => { if (!open) setEditingMix(null); }}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Edit Mix Design</DialogTitle>
-            <DialogDescription>Update mix design details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Mix sheet */}
+      <Sheet open={!!editingMix} onOpenChange={(open) => { if (!open) setEditingMix(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Mix Design</SheetTitle>
+            <SheetDescription>Update mix design details.</SheetDescription>
+          </SheetHeader>
           {editingMix && (
             <MixForm
               key={editingMix.id}
@@ -357,8 +410,8 @@ export function MixDesignsPage() {
               isSubmitting={isSaving}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete Mix confirmation */}
       <Dialog open={!!deletingMix} onOpenChange={(open) => { if (!open) setDeletingMix(null); }}>
