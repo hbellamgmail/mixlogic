@@ -3,6 +3,8 @@ import { WorkOS } from "@workos-inc/node";
 import {
   createUserRepository,
   createMembershipRepository,
+  createRoleRepository,
+  createUserRoleRepository,
   type DatabaseClients,
 } from "@dcop/db";
 import type { User, TenantMembership } from "@dcop/types";
@@ -133,12 +135,25 @@ export async function provisionWorkOSUser(
   // Ensure membership exists
   let membership = await membershipRepo.getByTenantAndUser(defaultTenantId, user.id);
   if (!membership) {
+    // First user in the tenant becomes admin; everyone else is viewer
+    const existingMembers = await membershipRepo.listByTenant(defaultTenantId);
+    const isFirstUser = existingMembers.length === 0;
+    const assignedRole = isFirstUser ? "admin" : "viewer";
+
     membership = await membershipRepo.create(
       generateId("mbr"),
       defaultTenantId,
-      { userId: user.id, role: "viewer" },
+      { userId: user.id, role: assignedRole },
       user.id,
     );
+
+    // Also assign the RBAC role so resolveSession() picks it up
+    const roleRepo = createRoleRepository(clients);
+    const userRoleRepo = createUserRoleRepository(clients);
+    const rbacRole = await roleRepo.getBySlug(defaultTenantId, assignedRole);
+    if (rbacRole) {
+      await userRoleRepo.assign(generateId("uro"), user.id, rbacRole.id, user.id);
+    }
   }
 
   return { user, membership };
