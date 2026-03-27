@@ -6,6 +6,26 @@ import type { AppRouter } from "@dcop/api/routers";
 
 export const trpc = createTRPCReact<AppRouter>();
 
+/* ------------------------------------------------------------------ */
+/*  Dev-mode user switching                                            */
+/* ------------------------------------------------------------------ */
+
+let currentDevEmail = "admin@demo.dcop.dev";
+
+/** Update the dev-mode email sent with every request. */
+export function setDevEmail(email: string) {
+  currentDevEmail = email;
+}
+
+/** Get the current dev-mode email. */
+export function getDevEmail() {
+  return currentDevEmail;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Client factory                                                     */
+/* ------------------------------------------------------------------ */
+
 export function createTrpcClient() {
   return trpc.createClient({
     links: [
@@ -15,7 +35,7 @@ export function createTrpcClient() {
         headers() {
           return {
             "x-tenant-id": "demo-tenant",
-            "x-dev-user-email": "admin@demo.dcop.dev",
+            "x-dev-user-email": currentDevEmail,
           };
         },
       }),

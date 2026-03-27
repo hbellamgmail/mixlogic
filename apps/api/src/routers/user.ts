@@ -1,4 +1,5 @@
 import { userCreateSchema, userUpdateSchema } from "@dcop/types";
+import { canGrantPermissions, mergePermissions } from "@dcop/shared";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -69,6 +70,18 @@ export const userRouter = router({
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: `Role(s) not found: ${invalidRoles.join(", ")}`,
+        });
+      }
+
+      // 1b. Privilege escalation check — assigner must have all permissions being granted
+      const validRoles = roleChecks.filter((r): r is NonNullable<typeof r> => r !== null);
+      const assignedPermissions = mergePermissions(
+        validRoles.map((r) => ({ slug: r.slug, name: r.name, description: r.description ?? "", isSystem: r.isSystem, permissions: r.permissions })),
+      );
+      if (!canGrantPermissions(ctx.session, assignedPermissions)) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Cannot assign roles with permissions you don't have.",
         });
       }
 
@@ -148,11 +161,66 @@ export const userRouter = router({
         },
       });
 
+      // Nudge connected clients to refetch auth session
+      ctx.publish(["auth"]);
+
       return {
         user,
         membership,
         roles: assignedRoles,
         plantScope,
       };
+    }),
+
+  /** Update a user's role assignments. Replaces all existing roles. */
+  updateRoles: permissionProcedure("settings", "write")
+    .input(z.object({
+      userId: z.string(),
+      roleIds: z.array(z.string()).min(1, "At least one role is required"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      // Validate user exists in this tenant
+      const membership = await ctx.repositories.membership.getByTenantAndUser(ctx.tenantId, input.userId);
+      if (!membership) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "User is not a member of this tenant." });
+      }
+
+      // Validate all role IDs
+      const roleChecks = await Promise.all(
+        input.roleIds.map((id) => ctx.repositories.role.getById(id, ctx.tenantId)),
+      );
+      const invalidRoles = input.roleIds.filter((_, i) => !roleChecks[i]);
+      if (invalidRoles.length > 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Role(s) not found: ${invalidRoles.join(", ")}` });
+      }
+
+      // Privilege escalation check
+      const validRoles = roleChecks.filter((r): r is NonNullable<typeof r> => r !== null);
+      const assignedPermissions = mergePermissions(
+        validRoles.map((r) => ({ slug: r.slug, name: r.name, description: r.description ?? "", isSystem: r.isSystem, permissions: r.permissions })),
+      );
+      if (!canGrantPermissions(ctx.session, assignedPermissions)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Cannot assign roles with permissions you don't have." });
+      }
+
+      // Replace roles
+      const roleEntries = input.roleIds.map((roleId) => ({ id: generateId("ur"), roleId }));
+      const assignedRoles = await ctx.repositories.userRole.replaceUserRoles(
+        input.userId, roleEntries, ctx.user.id,
+      );
+
+      // Audit log
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        resource: "settings",
+        action: "write",
+        entityType: "user",
+        entityId: input.userId,
+        detail: { action: "updateRoles", roleIds: input.roleIds },
+      });
+
+      ctx.publish(["auth"]);
+      return { userId: input.userId, roles: assignedRoles };
     }),
 });

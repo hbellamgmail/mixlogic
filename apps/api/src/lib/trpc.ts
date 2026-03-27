@@ -3,7 +3,8 @@ import superjson from "superjson";
 import type { Context } from "../context";
 import type { TenantRole } from "@dcop/types";
 import type { Resource, Action, UserSession } from "@dcop/types";
-import { canAccess } from "@dcop/shared";
+import { canAccess, isPlantInScope } from "@dcop/shared";
+import { generateId } from "./id";
 
 const t = initTRPC.context<Context>().create({
   transformer: superjson,
@@ -53,6 +54,15 @@ export function requirePermission(resource: Resource, action: Action) {
       throw new TRPCError({ code: "FORBIDDEN", message: "No RBAC session resolved." });
     }
     if (!canAccess(ctx.session, resource, action)) {
+      // Fire-and-forget audit log — record the denied access attempt
+      ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.session.userId,
+        resource,
+        action,
+        detail: { event: "forbidden", attempted: `${resource}:${action}` },
+      }).catch(() => {}); // Swallow errors — audit must not break the response
+
       throw new TRPCError({
         code: "FORBIDDEN",
         message: `Missing permission: ${resource}:${action}`,
@@ -75,6 +85,20 @@ export function requirePermission(resource: Resource, action: Action) {
  */
 export function permissionProcedure(resource: Resource, action: Action) {
   return t.procedure.use(requirePermission(resource, action));
+}
+
+/* ------------------------------------------------------------------ */
+/*  Plant scope validation                                             */
+/* ------------------------------------------------------------------ */
+
+/** Throw FORBIDDEN if the user's plant scope doesn't include the given plant ID. */
+export function assertPlantInScope(session: UserSession, plantId: string) {
+  if (!isPlantInScope(session, plantId)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `Plant ${plantId} is not in your scope.`,
+    });
+  }
 }
 
 /* ------------------------------------------------------------------ */

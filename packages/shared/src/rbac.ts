@@ -164,3 +164,23 @@ export function isPlantInScope(
 ): boolean {
   return session.plantScope === "all" || session.plantScope.includes(plantId);
 }
+
+/**
+ * Check if an assigner's permissions are a superset of the target permission map.
+ * Enforces "you can't give what you don't have" — prevents privilege escalation.
+ *
+ * Returns true if the assigner can grant ALL permissions in the target.
+ */
+export function canGrantPermissions(
+  assignerSession: UserSession,
+  targetPermissions: PermissionMap,
+): boolean {
+  for (const [resource, actions] of Object.entries(targetPermissions)) {
+    const assignerActions = assignerSession.effectivePermissions[resource as Resource];
+    if (!assignerActions) return false;
+    for (const action of actions) {
+      if (!assignerActions.includes(action as Action)) return false;
+    }
+  }
+  return true;
+}

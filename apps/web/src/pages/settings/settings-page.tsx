@@ -1,6 +1,7 @@
 import type { FeatureFlagsInput, OperationalDefaultsInput, TenantUpdateInput } from "@dcop/types";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
+import { useAuth } from "@/hooks/use-auth";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
 import { OrganizationTab } from "./components/organization-tab";

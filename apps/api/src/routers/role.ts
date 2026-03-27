@@ -1,4 +1,5 @@
 import { roleCreateSchema, roleUpdateSchema } from "@dcop/types";
+import { canGrantPermissions } from "@dcop/shared";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -22,6 +23,14 @@ export const roleRouter = router({
   create: permissionProcedure("settings", "write")
     .input(roleCreateSchema)
     .mutation(async ({ ctx, input }) => {
+      // Privilege escalation check — can't create a role with permissions you don't have
+      if (!canGrantPermissions(ctx.session, input.permissions)) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Cannot create a role with permissions you don't have.",
+        });
+      }
+
       const id = generateId("role");
       try {
         const role = await ctx.repositories.role.create(id, ctx.tenantId, input);
@@ -46,6 +55,15 @@ export const roleRouter = router({
     .input(z.object({ roleId: z.string() }).merge(roleUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { roleId, ...data } = input;
+
+      // Privilege escalation check — can't add permissions you don't have
+      if (data.permissions && !canGrantPermissions(ctx.session, data.permissions)) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Cannot update a role with permissions you don't have.",
+        });
+      }
+
       try {
         const updated = await ctx.repositories.role.update(roleId, ctx.tenantId, data);
         if (!updated) throwNotFound("Role", roleId);
@@ -60,6 +78,7 @@ export const roleRouter = router({
           detail: { action: "update", changes: data },
         });
 
+        ctx.publish(["auth"]);
         return updated;
       } catch (err) {
         // System role protection from repository
@@ -93,6 +112,7 @@ export const roleRouter = router({
           detail: { action: "delete", unassignedUsers: assignments.length },
         });
 
+        ctx.publish(["auth"]);
         return { success: true };
       } catch (err) {
         if (err instanceof Error && err.message.includes("system role")) {
@@ -113,6 +133,14 @@ export const roleRouter = router({
     .mutation(async ({ ctx, input }) => {
       const source = await ctx.repositories.role.getById(input.sourceRoleId, ctx.tenantId);
       if (!source) throwNotFound("Source role", input.sourceRoleId);
+
+      // Privilege escalation check — can't clone a role with permissions you don't have
+      if (!canGrantPermissions(ctx.session, source.permissions)) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Cannot clone a role with permissions you don't have.",
+        });
+      }
 
       const id = generateId("role");
       try {

@@ -2,7 +2,7 @@ import { truckCatalogQuerySchema, truckCreateSchema, truckUpdateSchema } from "@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, permissionProcedure } from "../lib/trpc";
+import { router, permissionProcedure, assertPlantInScope } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
@@ -67,6 +67,7 @@ export const truckRouter = router({
   create: permissionProcedure("fleet", "write")
     .input(truckCreateSchema)
     .mutation(async ({ ctx, input }) => {
+      assertPlantInScope(ctx.session, input.homePlantId);
       const plant = await ctx.repositories.plant.getById(input.homePlantId, ctx.tenantId);
       if (!plant) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.homePlantId} not found.` });
@@ -86,6 +87,7 @@ export const truckRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { truckId, ...data } = input;
       if (data.homePlantId) {
+        assertPlantInScope(ctx.session, data.homePlantId);
         const plant = await ctx.repositories.plant.getById(data.homePlantId, ctx.tenantId);
         if (!plant) {
           throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${data.homePlantId} not found.` });

@@ -5,6 +5,7 @@ import { FlaskConical, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { useAuth } from "@/hooks/use-auth";
 import { FilterBar } from "@/components/filter-bar";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
 import { MetricCardGrid } from "@/components/metric-card";
@@ -94,6 +95,8 @@ function toFilterValues<T extends string>(values: Set<string> | undefined): T[] 
 }
 
 export function MaterialsPage() {
+  const { can } = useAuth();
+  const canWrite = can("materials", "write");
   const navigate = useNavigate();
 
   // Sheets / dialogs
@@ -244,10 +247,12 @@ export function MaterialsPage() {
               Manage your raw ingredients catalog — cement, aggregates, admixtures, and more.
             </p>
           </div>
-          <Button onClick={() => setAddOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Material
-          </Button>
+          {canWrite && (
+            <Button onClick={() => setAddOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Material
+            </Button>
+          )}
         </div>
 
         {/* Summary metrics */}
@@ -313,28 +318,30 @@ export function MaterialsPage() {
                           {material.status === "active" ? "Active" : "Inactive"}
                         </Badge>
                       </TableCell>
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => setEditingMaterial(material)}>
-                              <Pencil className="mr-2 h-4 w-4" />
-                              Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onClick={() => setDeletingMaterial(material)}
-                            >
-                              <Trash2 className="mr-2 h-4 w-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
+                      {canWrite && (
+                        <TableCell onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => setEditingMaterial(material)}>
+                                <Pencil className="mr-2 h-4 w-4" />
+                                Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => setDeletingMaterial(material)}
+                              >
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

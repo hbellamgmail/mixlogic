@@ -31,10 +31,13 @@ import {
 } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
+import type { Resource, Action } from "@dcop/types";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { DevUserSwitcher } from "@/components/dev-user-switcher";
+import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +49,8 @@ interface NavDef {
   label: string;
   to: string;
   icon: typeof LayoutDashboard;
+  /** If set, nav item is hidden when user lacks this permission. */
+  permission?: { resource: Resource; action: Action };
 }
 
 interface NavGroup {
@@ -58,55 +63,51 @@ const navGroups: NavGroup[] = [
     title: "Operations",
     items: [
       { label: "Overview", to: "/", icon: LayoutDashboard },
-      { label: "Dispatch", to: "/dispatch", icon: Gauge },
-      { label: "Plant Ops", to: "/plant-ops", icon: Factory },
-      { label: "Driver Schedule", to: "/driver-schedule", icon: CalendarClock },
-      { label: "Copilot", to: "/copilot", icon: Bot },
+      { label: "Dispatch", to: "/dispatch", icon: Gauge, permission: { resource: "dispatch", action: "read" } },
+      { label: "Plant Ops", to: "/plant-ops", icon: Factory, permission: { resource: "plant_ops", action: "read" } },
+      { label: "Driver Schedule", to: "/driver-schedule", icon: CalendarClock, permission: { resource: "dispatch", action: "read" } },
+      { label: "Copilot", to: "/copilot", icon: Bot, permission: { resource: "copilot", action: "read" } },
     ],
   },
   {
     title: "Management",
     items: [
-      { label: "Customers", to: "/customers", icon: Building2 },
-      { label: "Jobs", to: "/jobs", icon: ClipboardList },
-      { label: "Orders", to: "/orders", icon: Package },
-      { label: "Tickets", to: "/tickets", icon: Receipt },
+      { label: "Customers", to: "/customers", icon: Building2, permission: { resource: "customers", action: "read" } },
+      { label: "Jobs", to: "/jobs", icon: ClipboardList, permission: { resource: "customers", action: "read" } },
+      { label: "Orders", to: "/orders", icon: Package, permission: { resource: "orders", action: "read" } },
+      { label: "Tickets", to: "/tickets", icon: Receipt, permission: { resource: "dispatch", action: "read" } },
     ],
   },
   {
     title: "Configuration",
     items: [
-      { label: "Plants", to: "/plants", icon: Factory },
-      { label: "Fleet", to: "/fleet", icon: Truck },
-      { label: "Workforce", to: "/workforce", icon: UserCog },
-      { label: "Connectors", to: "/connectors", icon: Cable },
+      { label: "Plants", to: "/plants", icon: Factory, permission: { resource: "plant_ops", action: "read" } },
+      { label: "Fleet", to: "/fleet", icon: Truck, permission: { resource: "fleet", action: "read" } },
+      { label: "Workforce", to: "/workforce", icon: UserCog, permission: { resource: "drivers", action: "read" } },
+      { label: "Connectors", to: "/connectors", icon: Cable, permission: { resource: "settings", action: "read" } },
     ],
   },
   {
     title: "Products",
     items: [
-      { label: "Mixes", to: "/mix-designs", icon: FlaskConical },
-      { label: "Materials", to: "/materials", icon: Blocks },
-      { label: "Extras", to: "/extras", icon: CircleDollarSign },
-      { label: "Additives", to: "/additives", icon: Beaker },
-      { label: "Pricing", to: "/pricing", icon: BadgeDollarSign },
+      { label: "Mixes", to: "/mix-designs", icon: FlaskConical, permission: { resource: "mix_designs", action: "read" } },
+      { label: "Materials", to: "/materials", icon: Blocks, permission: { resource: "materials", action: "read" } },
+      { label: "Extras", to: "/extras", icon: CircleDollarSign, permission: { resource: "pricing", action: "read" } },
+      { label: "Additives", to: "/additives", icon: Beaker, permission: { resource: "materials", action: "read" } },
+      { label: "Pricing", to: "/pricing", icon: BadgeDollarSign, permission: { resource: "pricing", action: "read" } },
     ],
   },
   {
     title: "Data Flow",
     items: [
-      { label: "Data Sources", to: "/data-sources", icon: ArrowDownToLine },
-      { label: "Data Exports", to: "/data-exports", icon: ArrowUpFromLine },
+      { label: "Data Sources", to: "/data-sources", icon: ArrowDownToLine, permission: { resource: "settings", action: "read" } },
+      { label: "Data Exports", to: "/data-exports", icon: ArrowUpFromLine, permission: { resource: "settings", action: "read" } },
     ],
-  },
-  {
-    title: "Intelligence",
-    items: [],
   },
 ];
 
 const bottomNav: NavDef[] = [
-  { label: "Settings", to: "/settings", icon: Settings },
+  { label: "Settings", to: "/settings", icon: Settings, permission: { resource: "settings", action: "read" } },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -202,6 +203,43 @@ function MobileSidebarLink({ item, onClose }: { item: NavDef; onClose: () => voi
 /*  AppShell                                                           */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/*  Production user display (non-interactive)                          */
+/* ------------------------------------------------------------------ */
+
+function UserDisplay({ collapsed }: { collapsed: boolean }) {
+  const { user, session } = useAuth();
+  const name = user?.name ?? "User";
+  const initials = name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  const roleName = session?.roles[0]?.name ?? "Member";
+
+  if (collapsed) {
+    return (
+      <div className="flex justify-center py-2" title={`${name} (${roleName})`}>
+        <Avatar className="h-7 w-7">
+          <AvatarFallback className="text-xs">{initials}</AvatarFallback>
+        </Avatar>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-3 px-3 py-2">
+      <Avatar className="h-7 w-7">
+        <AvatarFallback className="text-xs">{initials}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{name}</p>
+        <p className="truncate text-[11px] text-muted-foreground">{roleName}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  AppShell                                                           */
+/* ------------------------------------------------------------------ */
+
 interface AppShellProps {
   children: ReactNode;
   /** When true, main area has no padding and overflow-hidden (for full-bleed pages like dispatch). */
@@ -210,9 +248,24 @@ interface AppShellProps {
 
 export function AppShell({ children, flush }: AppShellProps) {
   const { theme, toggle } = useTheme();
+  const { can } = useAuth();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(getInitialCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Filter nav items by permission
+  const filteredNavGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => !item.permission || can(item.permission.resource, item.permission.action),
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const filteredBottomNav = bottomNav.filter(
+    (item) => !item.permission || can(item.permission.resource, item.permission.action),
+  );
 
   const toggleCollapsed = useCallback(() => {
     setCollapsed((c) => {
@@ -273,7 +326,7 @@ export function AppShell({ children, flush }: AppShellProps) {
 
         {/* Nav groups */}
         <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-4">
-          {navGroups.filter((g) => g.items.length > 0).map((group) => (
+          {filteredNavGroups.map((group) => (
             <div key={group.title}>
               {!collapsed && (
                 <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -291,25 +344,13 @@ export function AppShell({ children, flush }: AppShellProps) {
 
         {/* Bottom */}
         <div className="space-y-0.5 border-t px-2 py-3">
-          {bottomNav.map((item) => (
+          {filteredBottomNav.map((item) => (
             <SidebarLink key={item.to} item={item} collapsed={collapsed} />
           ))}
-          {!collapsed && (
-            <div className="flex items-center gap-3 px-3 py-2">
-              <Avatar className="h-7 w-7">
-                <AvatarFallback className="text-xs">DW</AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">Dispatch Lead</p>
-              </div>
-            </div>
-          )}
-          {collapsed && (
-            <div className="flex justify-center py-2">
-              <Avatar className="h-7 w-7">
-                <AvatarFallback className="text-xs">DW</AvatarFallback>
-              </Avatar>
-            </div>
+          {import.meta.env.DEV ? (
+            <DevUserSwitcher collapsed={collapsed} />
+          ) : (
+            <UserDisplay collapsed={collapsed} />
           )}
         </div>
       </aside>
@@ -334,7 +375,7 @@ export function AppShell({ children, flush }: AppShellProps) {
                   <span className="text-sm font-semibold tracking-tight">Dcop</span>
                 </div>
                 <nav className="flex-1 space-y-4 px-3 py-4">
-                  {navGroups.filter((g) => g.items.length > 0).map((group) => (
+                  {filteredNavGroups.map((group) => (
                     <div key={group.title}>
                       <p className="mb-1 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                         {group.title}
@@ -348,7 +389,7 @@ export function AppShell({ children, flush }: AppShellProps) {
                   ))}
                 </nav>
                 <div className="border-t px-3 py-3">
-                  {bottomNav.map((item) => (
+                  {filteredBottomNav.map((item) => (
                     <MobileSidebarLink key={item.to} item={item} onClose={() => setMobileOpen(false)} />
                   ))}
                 </div>

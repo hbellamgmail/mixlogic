@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 
 import { trpc, createTrpcClient } from "./lib/trpc";
+import { AuthProvider } from "./hooks/use-auth";
 import { App } from "./App";
 import { PwaReloadPrompt } from "./components/pwa-reload-prompt";
 import "./styles.css";
@@ -22,9 +23,11 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <App />
-          <Toaster richColors position="top-right" />
-          <PwaReloadPrompt />
+          <AuthProvider>
+            <App />
+            <Toaster richColors position="top-right" />
+            <PwaReloadPrompt />
+          </AuthProvider>
         </BrowserRouter>
       </QueryClientProvider>
     </trpc.Provider>

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-export type InvalidateResource = "tickets" | "trucks" | "orders";
+export type InvalidateResource = "tickets" | "trucks" | "orders" | "auth";
 
 export interface InvalidateEvent {
   tenantId: string;

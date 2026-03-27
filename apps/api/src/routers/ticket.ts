@@ -14,7 +14,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, permissionProcedure } from "../lib/trpc";
+import { router, permissionProcedure, assertPlantInScope } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import {
@@ -578,7 +578,8 @@ export const ticketRouter = router({
       if (!customer) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${input.customerId} not found.` });
       }
-      // Validate plantId FK
+      // Validate plantId FK + scope
+      assertPlantInScope(ctx.session, input.plantId);
       const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
       if (!plant) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.plantId} not found.` });

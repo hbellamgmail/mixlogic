@@ -2,7 +2,7 @@ import { plantCreateSchema, plantUpdateSchema, plantCatalogQuerySchema } from "@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, permissionProcedure } from "../lib/trpc";
+import { router, permissionProcedure, assertPlantInScope } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
@@ -28,6 +28,7 @@ export const plantRouter = router({
   getById: permissionProcedure("plant_ops", "read")
     .input(z.object({ plantId: z.string() }))
     .query(async ({ ctx, input }) => {
+      assertPlantInScope(ctx.session, input.plantId);
       const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
       if (!plant) throwNotFound("Plant", input.plantId);
       return plant;

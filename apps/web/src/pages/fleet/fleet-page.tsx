@@ -4,6 +4,7 @@ import { MoreHorizontal, Pencil, Plus, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { useAuth } from "@/hooks/use-auth";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
 import { FilterBar } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
@@ -106,6 +107,10 @@ function toFilterValues<T extends string>(set: Set<string> | undefined): T[] | u
 }
 
 export function FleetPage() {
+  const { can } = useAuth();
+  const canWrite = can("fleet", "write");
+  const canDelete = can("fleet", "delete");
+
   // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
   const [editingTruck, setEditingTruck] = useState<FleetConfigViewModel | null>(null);
@@ -254,10 +259,10 @@ export function FleetPage() {
               Manage your mixer trucks, pumps, and fleet assets.
             </p>
           </div>
-          <Button onClick={() => setAddOpen(true)}>
+          {canWrite && <Button onClick={() => setAddOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
             Add Truck
-          </Button>
+          </Button>}
         </div>
 
         {/* Summary metrics (from server) */}
@@ -346,7 +351,7 @@ export function FleetPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        <DropdownMenu>
+                        {canWrite && <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" className="h-8 w-8">
                               <MoreHorizontal className="h-4 w-4" />
@@ -357,12 +362,12 @@ export function FleetPage() {
                               <Pencil className="mr-2 h-4 w-4" />
                               Edit
                             </DropdownMenuItem>
-                            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingTruck(truck)}>
+                            {canDelete && <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingTruck(truck)}>
                               <Trash2 className="mr-2 h-4 w-4" />
                               Delete
-                            </DropdownMenuItem>
+                            </DropdownMenuItem>}
                           </DropdownMenuContent>
-                        </DropdownMenu>
+                        </DropdownMenu>}
                       </TableCell>
                     </TableRow>
                   ))}

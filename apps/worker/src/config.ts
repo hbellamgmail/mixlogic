@@ -30,6 +30,13 @@ export interface WorkerEnv {
 export function readWorkerEnv(source: Record<string, string | undefined> = process.env): WorkerEnv {
   const env = readEnv(workerEnvSchema, source);
 
+  if (env.NODE_ENV === "production") {
+    const missing = (["DATABASE_URL", "REDIS_URL", "EVENT_QUEUE_URL"] as const).filter((k) => !env[k]);
+    if (missing.length > 0) {
+      throw new Error(`[worker] Missing required env vars in production: ${missing.join(", ")}`);
+    }
+  }
+
   return {
     ...env,
     WORKER_ENABLE_STUB_TENANT: env.WORKER_ENABLE_STUB_TENANT === "true",

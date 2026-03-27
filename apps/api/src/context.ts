@@ -160,11 +160,14 @@ export async function createContext(args: {
   };
 
   // Dev-mode mock auth: resolve user from x-dev-user-email header
+  // SECURITY: Only process dev-mode header in non-production environments
   let user: User | null = null;
   let membership: TenantMembership | null = null;
   let session: UserSession | null = null;
 
-  const devEmail = args.request.headers.get("x-dev-user-email");
+  const devEmail = args.env.NODE_ENV !== "production"
+    ? args.request.headers.get("x-dev-user-email")
+    : null;
   if (devEmail && args.clients.database.configured) {
     user = await repositories.user.getByEmail(devEmail);
     if (user) {

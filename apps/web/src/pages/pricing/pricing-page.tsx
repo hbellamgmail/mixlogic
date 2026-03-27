@@ -11,6 +11,7 @@ import { BadgeDollarSign, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { useAuth } from "@/hooks/use-auth";
 import { FilterBar } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
@@ -78,6 +79,9 @@ function toSortedFilterValues<T extends string>(values: Set<string> | undefined)
 }
 
 export function PricingPage() {
+  const { can } = useAuth();
+  const canWrite = can("pricing", "write");
+
   const [addOpen, setAddOpen] = useState(false);
   const [editingPrice, setEditingPrice] = useState<PriceConfigViewModel | null>(null);
   const [deletingPrice, setDeletingPrice] = useState<PriceConfigViewModel | null>(null);
@@ -323,16 +327,18 @@ export function PricingPage() {
               Manage pricing rules, overrides, and effective windows before they are used operationally.
             </p>
           </div>
-          <Button
-            onClick={() => {
-              clearActivationFlow();
-              setPriceSubmitError(null);
-              setAddOpen(true);
-            }}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            Add Price
-          </Button>
+          {canWrite && (
+            <Button
+              onClick={() => {
+                clearActivationFlow();
+                setPriceSubmitError(null);
+                setAddOpen(true);
+              }}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Add Price
+            </Button>
+          )}
         </div>
 
         <Tabs defaultValue="catalog">
@@ -388,6 +394,7 @@ export function PricingPage() {
                     <PricingTable
                       prices={prices}
                       showScope
+                      canWrite={canWrite}
                       onEdit={(price) => {
                         clearActivationFlow();
                         setPriceSubmitError(null);

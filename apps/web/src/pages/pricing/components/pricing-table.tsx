@@ -22,6 +22,7 @@ import { priceStatusBadgeVariant } from "@/lib/status-maps";
 interface PricingTableProps {
   prices: PriceConfigViewModel[];
   showScope?: boolean;
+  canWrite?: boolean;
   onEdit: (price: PriceConfigViewModel) => void;
   onDelete: (price: PriceConfigViewModel) => void;
 }
@@ -29,6 +30,7 @@ interface PricingTableProps {
 export function PricingTable({
   prices,
   showScope = true,
+  canWrite = true,
   onEdit,
   onDelete,
 }: PricingTableProps) {
@@ -124,25 +126,27 @@ export function PricingTable({
               </Badge>
             </TableCell>
 
-            <TableCell className="w-12">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => onEdit(price)}>
-                    <Pencil className="mr-2 h-4 w-4" />
-                    Edit
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="text-destructive" onClick={() => onDelete(price)}>
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </TableCell>
+            {canWrite && (
+              <TableCell className="w-12">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => onEdit(price)}>
+                      <Pencil className="mr-2 h-4 w-4" />
+                      Edit
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="text-destructive" onClick={() => onDelete(price)}>
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </TableCell>
+            )}
           </TableRow>
         ))}
       </TableBody>

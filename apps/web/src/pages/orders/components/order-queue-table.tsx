@@ -50,6 +50,7 @@ function formatDateHeader(dateStr: string, timezone?: string | null): string {
 
 interface OrderQueueTableProps {
   orders: OrderListViewModel[];
+  canWrite?: boolean;
   onEdit: (order: OrderListViewModel) => void;
   onCancel: (order: OrderListViewModel) => void;
   onHold: (order: OrderListViewModel) => void;
@@ -59,6 +60,7 @@ interface OrderQueueTableProps {
 
 export function OrderQueueTable({
   orders,
+  canWrite = true,
   onEdit,
   onCancel,
   onHold,
@@ -151,55 +153,57 @@ export function OrderQueueTable({
                     <TableCell>
                       <Badge variant={statusBadgeVariant[o.status]}>{capitalize(o.status)}</Badge>
                     </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {o.orderType === "will_call" &&
-                            !o.releasedAt &&
-                            o.status !== "cancelled" &&
-                            o.status !== "completed" &&
-                            o.status !== "invoiced" &&
-                            onRelease && (
-                              <DropdownMenuItem onClick={() => onRelease(o)}>
-                                <PhoneForwarded className="mr-2 h-4 w-4" />
-                                Release
-                              </DropdownMenuItem>
-                            )}
-                          <DropdownMenuItem onClick={() => onEdit(o)}>
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </DropdownMenuItem>
-                          {o.heldAt ? (
-                            <DropdownMenuItem onClick={() => onResume(o)}>
-                              <Play className="mr-2 h-4 w-4" />
-                              Resume
+                    {canWrite && (
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {o.orderType === "will_call" &&
+                              !o.releasedAt &&
+                              o.status !== "cancelled" &&
+                              o.status !== "completed" &&
+                              o.status !== "invoiced" &&
+                              onRelease && (
+                                <DropdownMenuItem onClick={() => onRelease(o)}>
+                                  <PhoneForwarded className="mr-2 h-4 w-4" />
+                                  Release
+                                </DropdownMenuItem>
+                              )}
+                            <DropdownMenuItem onClick={() => onEdit(o)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
                             </DropdownMenuItem>
-                          ) : (
-                            o.status !== "cancelled" &&
-                            o.status !== "completed" &&
-                            o.status !== "invoiced" && (
-                              <DropdownMenuItem onClick={() => onHold(o)}>
-                                <Pause className="mr-2 h-4 w-4" />
-                                Hold
+                            {o.heldAt ? (
+                              <DropdownMenuItem onClick={() => onResume(o)}>
+                                <Play className="mr-2 h-4 w-4" />
+                                Resume
                               </DropdownMenuItem>
-                            )
-                          )}
-                          {o.status !== "cancelled" &&
-                            o.status !== "completed" &&
-                            o.status !== "invoiced" && (
-                              <DropdownMenuItem onClick={() => onCancel(o)}>
-                                <XCircle className="mr-2 h-4 w-4" />
-                                Cancel
-                              </DropdownMenuItem>
+                            ) : (
+                              o.status !== "cancelled" &&
+                              o.status !== "completed" &&
+                              o.status !== "invoiced" && (
+                                <DropdownMenuItem onClick={() => onHold(o)}>
+                                  <Pause className="mr-2 h-4 w-4" />
+                                  Hold
+                                </DropdownMenuItem>
+                              )
                             )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
+                            {o.status !== "cancelled" &&
+                              o.status !== "completed" &&
+                              o.status !== "invoiced" && (
+                                <DropdownMenuItem onClick={() => onCancel(o)}>
+                                  <XCircle className="mr-2 h-4 w-4" />
+                                  Cancel
+                                </DropdownMenuItem>
+                              )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>

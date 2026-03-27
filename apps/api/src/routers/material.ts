@@ -2,7 +2,7 @@ import { materialCreateSchema, materialUpdateSchema, materialCatalogQuerySchema,
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, permissionProcedure } from "../lib/trpc";
+import { router, permissionProcedure, assertPlantInScope } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
@@ -99,7 +99,8 @@ export const materialRouter = router({
     create: permissionProcedure("materials", "write")
       .input(plantMaterialCreateSchema)
       .mutation(async ({ ctx, input }) => {
-        // Validate plant exists
+        // Validate plant exists + scope
+        assertPlantInScope(ctx.session, input.plantId);
         const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
         if (!plant) throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.plantId} not found.` });
         // Validate material exists

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { PermissionMap, RoleDefinition, UserSession } from "@dcop/types";
 
-import { canAccess, isPlantInScope, mergePermissions, PRESET_ROLES } from "./rbac";
+import { canAccess, canGrantPermissions, isPlantInScope, mergePermissions, PRESET_ROLES } from "./rbac";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -192,4 +192,40 @@ test("PRESET_ROLES: no role has empty permissions", () => {
   for (const [slug, role] of Object.entries(PRESET_ROLES)) {
     assert.ok(Object.keys(role.permissions).length > 0, `${slug} has empty permissions`);
   }
+});
+
+/* ------------------------------------------------------------------ */
+/*  canGrantPermissions                                                */
+/* ------------------------------------------------------------------ */
+
+test("canGrantPermissions: admin can grant dispatcher permissions", () => {
+  const admin = makeSession({ effectivePermissions: PRESET_ROLES.admin.permissions });
+  const dispatcherPerms = PRESET_ROLES.dispatcher.permissions;
+  assert.equal(canGrantPermissions(admin, dispatcherPerms), true);
+});
+
+test("canGrantPermissions: dispatcher cannot grant admin permissions", () => {
+  const dispatcher = makeSession({ effectivePermissions: PRESET_ROLES.dispatcher.permissions });
+  const adminPerms = PRESET_ROLES.admin.permissions;
+  assert.equal(canGrantPermissions(dispatcher, adminPerms), false);
+});
+
+test("canGrantPermissions: user can grant exact same permissions", () => {
+  const session = makeSession({ effectivePermissions: { fleet: ["read", "write"], dispatch: ["read"] } });
+  assert.equal(canGrantPermissions(session, { fleet: ["read", "write"], dispatch: ["read"] }), true);
+});
+
+test("canGrantPermissions: fails if target has action assigner lacks", () => {
+  const session = makeSession({ effectivePermissions: { fleet: ["read"] } });
+  assert.equal(canGrantPermissions(session, { fleet: ["read", "write"] }), false);
+});
+
+test("canGrantPermissions: fails if target has resource assigner lacks", () => {
+  const session = makeSession({ effectivePermissions: { fleet: ["read"] } });
+  assert.equal(canGrantPermissions(session, { settings: ["read"] }), false);
+});
+
+test("canGrantPermissions: empty target always passes", () => {
+  const session = makeSession({ effectivePermissions: {} });
+  assert.equal(canGrantPermissions(session, {}), true);
 });

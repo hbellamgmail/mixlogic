@@ -1,7 +1,6 @@
 import {
   membershipCreateSchema,
   membershipUpdateSchema,
-  roleChangeSchema,
 } from "@dcop/types";
 import { z } from "zod";
 
@@ -43,12 +42,7 @@ export const membershipRouter = router({
       return updated;
     }),
 
-  changeRole: permissionProcedure("settings", "write")
-    .input(z.object({ membershipId: z.string() }).merge(roleChangeSchema))
-    .mutation(async ({ ctx, input }) => {
-      const { membershipId, ...data } = input;
-      const updated = await ctx.repositories.membership.changeRole(membershipId, ctx.tenantId, data);
-      if (!updated) throwNotFound("Membership", membershipId);
-      return updated;
-    }),
+  // NOTE: changeRole removed — use user.updateRoles or user.invite instead.
+  // The legacy membership.role field is kept for backward compat but is not
+  // authoritative. RBAC permissions come from the user_roles table.
 });

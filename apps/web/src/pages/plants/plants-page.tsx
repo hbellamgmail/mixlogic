@@ -78,6 +78,7 @@ function toFilterValues<T extends string>(values: Set<string> | undefined): T[] 
 export function PlantsPage() {
   const { can } = useAuth();
   const canWrite = can("plant_ops", "write");
+  const canDelete = can("plant_ops", "delete");
 
   const { areas, isLoading: areasLoading, error: areasError, addArea, updateArea, deleteArea } = useAreas();
 
@@ -367,6 +368,7 @@ export function PlantsPage() {
                 area={{ ...area, plantCount: allAreaPlants.length }}
                 isOpen={isOpen}
                 canWrite={canWrite}
+                canDelete={canDelete}
                 onEdit={() => setEditingArea(area)}
                 onDelete={() => setDeletingArea(area)}
                 onAddPlant={() => setAddPlantAreaId(area.id)}
@@ -435,10 +437,10 @@ export function PlantsPage() {
                                       <Pencil className="mr-2 h-4 w-4" />
                                       Edit
                                     </DropdownMenuItem>
-                                    <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingPlant(plant)}>
+                                    {canDelete && <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingPlant(plant)}>
                                       <Trash2 className="mr-2 h-4 w-4" />
                                       Delete
-                                    </DropdownMenuItem>
+                                    </DropdownMenuItem>}
                                   </DropdownMenuContent>
                                 </DropdownMenu>
                               </TableCell>

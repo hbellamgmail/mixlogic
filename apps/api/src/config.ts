@@ -26,6 +26,13 @@ export interface ApiEnv {
 export function readApiEnv(source: Record<string, string | undefined> = process.env): ApiEnv {
   const env = readEnv(apiEnvSchema, source);
 
+  if (env.NODE_ENV === "production") {
+    const missing = (["DATABASE_URL", "REDIS_URL"] as const).filter((k) => !env[k]);
+    if (missing.length > 0) {
+      throw new Error(`[api] Missing required env vars in production: ${missing.join(", ")}`);
+    }
+  }
+
   return {
     ...env,
     API_PORT: readOptionalNumber(env.API_PORT, defaultPorts.api),

@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { RequirePermission } from "@/components/require-permission";
 
 import { CopilotPage } from "@/pages/copilot/copilot-page";
 import { DispatchPage } from "@/pages/dispatch/dispatch-page";
@@ -30,7 +31,6 @@ import { MixDesignsPage } from "@/pages/mix-designs/mix-designs-page";
 import { MixDetailPage } from "@/pages/mix-designs/mix-detail-page";
 import { MaterialsPage } from "@/pages/materials/materials-page";
 import { MaterialDetailPage } from "@/pages/materials/material-detail-page";
-import { ProductsPage } from "@/pages/products/products-page";
 import { ExtrasPage } from "@/pages/extras/extras-page";
 import { AdditivesPage } from "@/pages/additives/additives-page";
 import { PricingPage } from "@/pages/pricing/pricing-page";
@@ -43,53 +43,50 @@ import { DataExportsPage } from "@/pages/data-flow/data-exports-page";
 export function App() {
   return (
     <Routes>
-      {/* Operations */}
+      {/* Public — always accessible */}
       <Route path="/" element={<OverviewPage />} />
-      <Route path="/dispatch" element={<DispatchPage />} />
-      <Route path="/plant-ops" element={<PlantOpsPage />} />
-      <Route path="/plant-ops/:id" element={<PlantDashboardPage />} />
-
-      <Route path="/driver-schedule" element={<DriverSchedulePage />} />
-
-      {/* Management */}
-      <Route path="/orders" element={<OrdersPage />} />
-      <Route path="/orders/:id" element={<OrderDetailPage />} />
-      <Route path="/jobs" element={<JobsPage />} />
-      <Route path="/jobs/:id" element={<JobDetailPage />} />
-      <Route path="/tickets" element={<TicketsPage />} />
-      <Route path="/tickets/:id" element={<TicketDetailPage />} />
-      <Route path="/customers" element={<CustomersPage />} />
-      <Route path="/customers/:id" element={<CustomerDetailPage />} />
-
-      {/* Configuration */}
-      <Route path="/plants" element={<PlantsPage />} />
-      <Route path="/fleet" element={<FleetPage />} />
-      <Route path="/workforce" element={<WorkforcePage />} />
-      <Route path="/mix-designs" element={<MixDesignsPage />} />
-      <Route path="/mix-designs/:id" element={<MixDetailPage />} />
-      <Route path="/materials" element={<MaterialsPage />} />
-      <Route path="/materials/:id" element={<MaterialDetailPage />} />
-      <Route path="/products" element={<Navigate replace to="/materials" />} />
-      <Route path="/extras" element={<ExtrasPage />} />
-      <Route path="/additives" element={<AdditivesPage />} />
-      <Route path="/pricing" element={<PricingPage />} />
-
-      {/* Connectors & Data Flow */}
-      <Route path="/connectors" element={<ConnectorsPage />} />
-      <Route path="/data-sources" element={<DataSourcesPage />} />
-      <Route path="/data-exports" element={<DataExportsPage />} />
-      <Route path="/adapters" element={<Navigate replace to="/connectors" />} />
-
-      {/* Intelligence */}
-      <Route path="/copilot" element={<CopilotPage />} />
-
-      {/* Settings */}
-      <Route path="/settings" element={<SettingsPage />} />
-
-      {/* Tracking (public) */}
       <Route path="/track/:trackingCode" element={<TrackingPage />} />
 
+      {/* Operations */}
+      <Route path="/dispatch" element={<RequirePermission resource="dispatch" action="read" redirect><DispatchPage /></RequirePermission>} />
+      <Route path="/plant-ops" element={<RequirePermission resource="plant_ops" action="read" redirect><PlantOpsPage /></RequirePermission>} />
+      <Route path="/plant-ops/:id" element={<RequirePermission resource="plant_ops" action="read" redirect><PlantDashboardPage /></RequirePermission>} />
+      <Route path="/driver-schedule" element={<RequirePermission resource="dispatch" action="read" redirect><DriverSchedulePage /></RequirePermission>} />
+      <Route path="/copilot" element={<RequirePermission resource="copilot" action="read" redirect><CopilotPage /></RequirePermission>} />
+
+      {/* Management */}
+      <Route path="/orders" element={<RequirePermission resource="orders" action="read" redirect><OrdersPage /></RequirePermission>} />
+      <Route path="/orders/:id" element={<RequirePermission resource="orders" action="read" redirect><OrderDetailPage /></RequirePermission>} />
+      <Route path="/jobs" element={<RequirePermission resource="customers" action="read" redirect><JobsPage /></RequirePermission>} />
+      <Route path="/jobs/:id" element={<RequirePermission resource="customers" action="read" redirect><JobDetailPage /></RequirePermission>} />
+      <Route path="/tickets" element={<RequirePermission resource="dispatch" action="read" redirect><TicketsPage /></RequirePermission>} />
+      <Route path="/tickets/:id" element={<RequirePermission resource="dispatch" action="read" redirect><TicketDetailPage /></RequirePermission>} />
+      <Route path="/customers" element={<RequirePermission resource="customers" action="read" redirect><CustomersPage /></RequirePermission>} />
+      <Route path="/customers/:id" element={<RequirePermission resource="customers" action="read" redirect><CustomerDetailPage /></RequirePermission>} />
+
+      {/* Configuration */}
+      <Route path="/plants" element={<RequirePermission resource="plant_ops" action="read" redirect><PlantsPage /></RequirePermission>} />
+      <Route path="/fleet" element={<RequirePermission resource="fleet" action="read" redirect><FleetPage /></RequirePermission>} />
+      <Route path="/workforce" element={<RequirePermission resource="drivers" action="read" redirect><WorkforcePage /></RequirePermission>} />
+      <Route path="/mix-designs" element={<RequirePermission resource="mix_designs" action="read" redirect><MixDesignsPage /></RequirePermission>} />
+      <Route path="/mix-designs/:id" element={<RequirePermission resource="mix_designs" action="read" redirect><MixDetailPage /></RequirePermission>} />
+      <Route path="/materials" element={<RequirePermission resource="materials" action="read" redirect><MaterialsPage /></RequirePermission>} />
+      <Route path="/materials/:id" element={<RequirePermission resource="materials" action="read" redirect><MaterialDetailPage /></RequirePermission>} />
+      <Route path="/extras" element={<RequirePermission resource="pricing" action="read" redirect><ExtrasPage /></RequirePermission>} />
+      <Route path="/additives" element={<RequirePermission resource="materials" action="read" redirect><AdditivesPage /></RequirePermission>} />
+      <Route path="/pricing" element={<RequirePermission resource="pricing" action="read" redirect><PricingPage /></RequirePermission>} />
+
+      {/* Connectors & Data Flow */}
+      <Route path="/connectors" element={<RequirePermission resource="settings" action="read" redirect><ConnectorsPage /></RequirePermission>} />
+      <Route path="/data-sources" element={<RequirePermission resource="settings" action="read" redirect><DataSourcesPage /></RequirePermission>} />
+      <Route path="/data-exports" element={<RequirePermission resource="settings" action="read" redirect><DataExportsPage /></RequirePermission>} />
+
+      {/* Settings */}
+      <Route path="/settings" element={<RequirePermission resource="settings" action="read" redirect><SettingsPage /></RequirePermission>} />
+
       {/* Legacy redirects */}
+      <Route path="/products" element={<Navigate replace to="/materials" />} />
+      <Route path="/adapters" element={<Navigate replace to="/connectors" />} />
       <Route path="/dispatcher" element={<Navigate replace to="/dispatch" />} />
       <Route path="/admin" element={<Navigate replace to="/settings" />} />
       <Route path="/gm" element={<Navigate replace to="/" />} />

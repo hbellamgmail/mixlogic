@@ -4,6 +4,7 @@ import { ClipboardList, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { useAuth } from "@/hooks/use-auth";
 import { DateRangeFilter } from "@/components/date-range-filter";
 import { FilterBar, matchesFilter } from "@/components/filter-bar";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
@@ -53,6 +54,9 @@ const DATE_PRESETS: { value: DateRangePreset; label: string }[] = [
 ];
 
 export function OrdersPage() {
+  const { can } = useAuth();
+  const canWrite = can("orders", "write");
+
   // Tenant timezone drives "today" for all date presets
   const { tenantSettings } = useTenantSettings();
   const tz = tenantSettings?.timezone ?? null;
@@ -271,10 +275,12 @@ export function OrdersPage() {
               Manage customer orders, scheduling, and reconciliation.
             </p>
           </div>
-          <Button onClick={() => setAddOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            New Order
-          </Button>
+          {canWrite && (
+            <Button onClick={() => setAddOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              New Order
+            </Button>
+          )}
         </div>
 
         {/* Tabs */}
@@ -339,6 +345,7 @@ export function OrdersPage() {
               {queueOrders.length > 0 && (
                 <OrderQueueTable
                   orders={queueOrders}
+                  canWrite={canWrite}
                   onEdit={setEditingOrder}
                   onCancel={setCancellingOrder}
                   onHold={setHoldingOrder}
