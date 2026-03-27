@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import type { Resource, Action, UserSession, TenantMembership, User } from "@dcop/types";
 import { trpc, setDevEmail, getDevEmail } from "@/lib/trpc";
 import { Bot, Loader2 } from "lucide-react";
+import { LandingPage } from "@/pages/landing/landing-page";
 
 /* ------------------------------------------------------------------ */
 /*  Context shape                                                      */
@@ -82,10 +83,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  // In production, redirect to WorkOS login if unauthenticated
+  // In production, show landing page if unauthenticated
   if (meQuery.error && !import.meta.env.DEV) {
-    window.location.href = "/auth/login";
-    return null;
+    return <LandingPage />;
   }
 
   return (

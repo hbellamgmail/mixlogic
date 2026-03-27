@@ -103,7 +103,13 @@ app.get("/auth/callback", async (c) => {
   }
   try {
     const { user: workosUser, sealedSession } = await exchangeCodeForSession(env, code);
-    await provisionWorkOSUser(clients, workosUser, state.defaultTenantId);
+    const result = await provisionWorkOSUser(clients, workosUser, state.defaultTenantId);
+
+    if (!result) {
+      // User not invited — redirect to landing page with error
+      return c.redirect("/?error=not_invited");
+    }
+
     setCookie(c, "wos-session", sealedSession, {
       path: "/",
       httpOnly: true,

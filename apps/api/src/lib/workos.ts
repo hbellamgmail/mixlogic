@@ -3,14 +3,11 @@ import { WorkOS } from "@workos-inc/node";
 import {
   createUserRepository,
   createMembershipRepository,
-  createRoleRepository,
-  createUserRoleRepository,
   type DatabaseClients,
 } from "@dcop/db";
 import type { User, TenantMembership } from "@dcop/types";
 
 import type { ApiEnv } from "../config";
-import { generateId } from "./id";
 
 /* ------------------------------------------------------------------ */
 /*  WorkOS client singleton                                            */
@@ -81,7 +78,7 @@ export function loadSession(env: ApiEnv, cookieValue: string) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  User auto-provisioning                                             */
+/*  Invite-only user provisioning                                      */
 /* ------------------------------------------------------------------ */
 
 interface WorkOSUserProfile {
@@ -92,17 +89,29 @@ interface WorkOSUserProfile {
   profilePictureUrl: string | null;
 }
 
+/**
+ * Strict invite-only provisioning (B2B).
+ *
+ * Users must be pre-created by an admin in Settings before they can log in.
+ * The first admin is seeded via a database migration during tenant onboarding.
+ *
+ * - If the WorkOS user already has a linked account → update profile, allow login.
+ * - If the email matches a pre-created (invited) user → link WorkOS ID, allow login.
+ * - Otherwise → reject. No self-registration, ever.
+ *
+ * Returns null when the user is not authorized (not invited).
+ */
 export async function provisionWorkOSUser(
   clients: DatabaseClients,
   workosUser: WorkOSUserProfile,
   defaultTenantId: string,
-): Promise<{ user: User; membership: TenantMembership }> {
+): Promise<{ user: User; membership: TenantMembership } | null> {
   const userRepo = createUserRepository(clients);
   const membershipRepo = createMembershipRepository(clients);
 
   const displayName = [workosUser.firstName, workosUser.lastName].filter(Boolean).join(" ") || workosUser.email;
 
-  // 1. Look up by workos_user_id
+  // 1. Look up by workos_user_id (returning user)
   let user = await userRepo.getByWorkosId(workosUser.id);
 
   if (user) {
@@ -112,48 +121,26 @@ export async function provisionWorkOSUser(
       avatarUrl: workosUser.profilePictureUrl ?? null,
     }))!;
   } else {
-    // 2. Look up by email (existing user without WorkOS link)
+    // 2. Look up by email (invited user's first login)
     user = await userRepo.getByEmail(workosUser.email);
 
     if (user) {
-      // Link WorkOS ID to existing user + sync profile
+      // Link WorkOS ID to pre-created user
       user = (await userRepo.linkWorkosUser(user.id, workosUser.id, {
         name: displayName,
         avatarUrl: workosUser.profilePictureUrl ?? null,
       }))!;
     } else {
-      // 3. Create new user
-      user = await userRepo.create(generateId("usr"), {
-        email: workosUser.email,
-        name: displayName,
-        avatarUrl: workosUser.profilePictureUrl ?? null,
-        workosUserId: workosUser.id,
-      });
+      // Not invited — reject. No self-registration.
+      return null;
     }
   }
 
-  // Ensure membership exists
-  let membership = await membershipRepo.getByTenantAndUser(defaultTenantId, user.id);
+  // Verify the user has a membership in this tenant
+  const membership = await membershipRepo.getByTenantAndUser(defaultTenantId, user.id);
   if (!membership) {
-    // First user in the tenant becomes admin; everyone else is viewer
-    const existingMembers = await membershipRepo.listByTenant(defaultTenantId);
-    const isFirstUser = existingMembers.length === 0;
-    const assignedRole = isFirstUser ? "admin" : "viewer";
-
-    membership = await membershipRepo.create(
-      generateId("mbr"),
-      defaultTenantId,
-      { userId: user.id, role: assignedRole },
-      user.id,
-    );
-
-    // Also assign the RBAC role so resolveSession() picks it up
-    const roleRepo = createRoleRepository(clients);
-    const userRoleRepo = createUserRoleRepository(clients);
-    const rbacRole = await roleRepo.getBySlug(defaultTenantId, assignedRole);
-    if (rbacRole) {
-      await userRoleRepo.assign(generateId("uro"), user.id, rbacRole.id, user.id);
-    }
+    // User exists but has no membership in this tenant — reject
+    return null;
   }
 
   return { user, membership };
