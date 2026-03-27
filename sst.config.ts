@@ -23,11 +23,9 @@ export default $config({
     });
 
     // Single-instance RDS Postgres (free tier eligible for 12 months)
-    const database = new sst.aws.Rds("Database", {
+    const database = new sst.aws.Postgres("Database", {
       vpc,
-      engine: "postgresql16.4",
-      instance: "db.t4g.micro",
-      storage: "20 GB",
+      version: "16.4",
     });
 
     const eventQueue = new sst.aws.Queue("EventQueue", { fifo: true });
@@ -60,7 +58,7 @@ export default $config({
       },
       environment: {
         API_PORT: "3000",
-        DATABASE_URL: database.url,
+        DATABASE_URL: $interpolate`postgresql://${database.username}:${database.password}@${database.host}:${database.port}/${database.database}`,
         EVENT_QUEUE_URL: eventQueue.url,
         DEAD_LETTER_QUEUE_URL: deadLetterQueue.url,
         EVENT_ARCHIVE_BUCKET: eventArchive.name,
@@ -113,7 +111,7 @@ export default $config({
     return {
       api: api.url,
       web: web.url,
-      database: database.url,
+      database: database.host,
     };
   },
 });
