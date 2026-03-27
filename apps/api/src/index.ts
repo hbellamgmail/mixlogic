@@ -103,14 +103,18 @@ app.get("/auth/callback", async (c) => {
     return c.json({ error: "Missing authorization code" }, 400);
   }
   try {
+    logger.info("Auth callback: exchanging code");
     const { user: workosUser, sealedSession } = await exchangeCodeForSession(env, code);
+    logger.info("Auth callback: code exchanged", { workosUserId: workosUser.id, email: workosUser.email, sealedSessionLength: sealedSession?.length ?? 0 });
+
     const result = await provisionWorkOSUser(clients, workosUser);
 
     if (!result) {
-      // User not invited — redirect to landing page with error
+      logger.warn("Auth callback: user not invited", { email: workosUser.email });
       return c.redirect("/?error=not_invited");
     }
 
+    logger.info("Auth callback: user provisioned, setting cookie", { userId: result.user.id });
     setCookie(c, "wos-session", sealedSession, {
       path: "/",
       httpOnly: true,

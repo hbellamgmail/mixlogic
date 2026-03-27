@@ -58,12 +58,14 @@ import {
   type AuditLogRepository,
 } from "@dcop/db";
 
-import { mergePermissions, PRESET_ROLES } from "@dcop/shared";
+import { mergePermissions, PRESET_ROLES, createLogger } from "@dcop/shared";
 import type { TenantMembership, TenantRole, User, UserSession, PresetRoleSlug, RoleDefinition } from "@dcop/types";
 import type { ApiEnv } from "./config";
 import { type InvalidateResource, nudgeBus } from "./lib/event-bus";
 import { loadSession } from "./lib/workos";
 import type { ApiRuntimeState } from "./state";
+
+const logger = createLogger("auth");
 
 /* ------------------------------------------------------------------ */
 /*  Cookie parser (raw Request — no Hono context available)            */
@@ -189,10 +191,14 @@ export async function createContext(args: {
             const all = await repositories.membership.listByUser(user.id);
             membership = all.find((m) => m.status === "active") ?? all[0] ?? null;
           }
+        } else {
+          logger.warn("WorkOS user authenticated but not found in DB", { workosUserId: authResult.user.id });
         }
+      } else {
+        logger.warn("WorkOS session not authenticated", { reason: (authResult as { reason?: string }).reason ?? "unknown" });
       }
-    } catch {
-      // Invalid or expired session — fall through to dev-mode or unauthenticated
+    } catch (err) {
+      logger.error("WorkOS session validation threw", err);
     }
   }
 
