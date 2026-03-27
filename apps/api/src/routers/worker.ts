@@ -2,27 +2,27 @@ import { workerCreateSchema, workerUpdateSchema, workerCatalogQuerySchema } from
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
 export const workerRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("drivers", "read").query(({ ctx }) =>
     ctx.repositories.worker.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("drivers", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.worker.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("drivers", "read")
     .input(workerCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.worker.listCatalogPage(ctx.tenantId, input)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("drivers", "read")
     .input(z.object({ workerId: z.string() }))
     .query(async ({ ctx, input }) => {
       const worker = await ctx.repositories.worker.getById(input.workerId, ctx.tenantId);
@@ -30,7 +30,7 @@ export const workerRouter = router({
       return worker;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("drivers", "write")
     .input(workerCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const plant = await ctx.repositories.plant.getById(input.homePlantId, ctx.tenantId);
@@ -45,7 +45,7 @@ export const workerRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("drivers", "write")
     .input(z.object({ workerId: z.string() }).merge(workerUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { workerId, ...data } = input;
@@ -64,7 +64,7 @@ export const workerRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("drivers", "write")
     .input(z.object({ workerId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.worker.softDelete(input.workerId, ctx.tenantId);

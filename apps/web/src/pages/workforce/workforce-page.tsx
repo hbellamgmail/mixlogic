@@ -1,11 +1,11 @@
-import type { WorkerConfigViewModel, WorkerCreateInput } from "@dcop/types";
+import type { WorkerCatalogQueryInput, WorkerConfigViewModel, WorkerCreateInput } from "@dcop/types";
 import { useEffect, useMemo, useState } from "react";
 import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
-import { FilterBar, matchesFilter } from "@/components/filter-bar";
+import { FilterBar } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -97,8 +97,13 @@ function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 }
 
+/* ---- Convert FilterState Sets → sorted arrays for API ---- */
+function toFilterValues<T extends string>(values: Set<string> | undefined): T[] | undefined {
+  if (!values || values.size === 0) return undefined;
+  return Array.from(values).sort() as T[];
+}
+
 export function WorkforcePage() {
-  const { workers, plants, isLoading, error, addWorker, updateWorker, deleteWorker } = useWorkers();
 
   // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
@@ -127,40 +132,53 @@ export function WorkforcePage() {
     setPage(1);
   }, [filters, debouncedSearchQuery]);
 
-  /* ---- Filtered list ---- */
-  const filtered = useMemo(() => {
-    let result = workers;
-    result = result.filter((w) => matchesFilter(filters.workerType, w.workerType));
-    result = result.filter((w) => matchesFilter(filters.status, w.status));
-    if (debouncedSearchQuery) {
-      const q = debouncedSearchQuery.toLowerCase();
-      result = result.filter(
-        (w) =>
-          w.name.toLowerCase().includes(q) ||
-          w.firstName.toLowerCase().includes(q) ||
-          w.lastName.toLowerCase().includes(q) ||
-          (w.externalId ?? "").toLowerCase().includes(q) ||
-          w.homePlantName.toLowerCase().includes(q),
-      );
-    }
-    return result;
-  }, [workers, filters, debouncedSearchQuery]);
+  /* ---- Build server catalog input ---- */
+  const workerTypes = useMemo(() => toFilterValues<"driver" | "maintenance" | "support" | "yard">(filters.workerType), [filters.workerType]);
+  const statuses = useMemo(() => toFilterValues<"active" | "inactive" | "on_leave">(filters.status), [filters.status]);
 
-  /* ---- Pagination ---- */
-  const totalItems = filtered.length;
-  const totalPages = Math.max(Math.ceil(totalItems / PAGE_SIZE), 1);
-  const currentPage = Math.min(page, totalPages);
-  const hasPrevious = currentPage > 1;
-  const hasNext = currentPage < totalPages;
+  const catalogInput = useMemo<WorkerCatalogQueryInput>(
+    () => ({
+      page,
+      pageSize: PAGE_SIZE,
+      search: debouncedSearchQuery || undefined,
+      workerTypes,
+      statuses,
+    }),
+    [page, debouncedSearchQuery, workerTypes, statuses],
+  );
+
+  const {
+    workers,
+    allWorkers,
+    totalItems,
+    totalPages,
+    hasPrevious,
+    hasNext,
+    isFetching,
+    plants,
+    isLoading,
+    error,
+    addWorker,
+    updateWorker,
+    deleteWorker,
+  } = useWorkers(catalogInput);
+
+  // Clamp page when totalPages changes
+  const currentPage = useMemo(() => Math.min(page, Math.max(totalPages, 1)), [page, totalPages]);
+  useEffect(() => {
+    if (page > Math.max(totalPages, 1)) {
+      setPage(Math.max(totalPages, 1));
+    }
+  }, [page, totalPages]);
+
   const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
-  const paginatedItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   /* ---- Summary metrics ---- */
-  const totalWorkers = workers.length;
-  const totalDrivers = workers.filter((w) => w.workerType === "driver").length;
+  const totalWorkers = allWorkers.length;
+  const totalDrivers = allWorkers.filter((w) => w.workerType === "driver").length;
   const otherWorkers = totalWorkers - totalDrivers;
-  const hosWarnings = workers.filter((w) => w.hosWarning).length;
+  const hosWarnings = allWorkers.filter((w) => w.hosWarning).length;
 
   /* ---- Handlers ---- */
   async function handleAdd(values: WorkerCreateInput) {
@@ -254,7 +272,7 @@ export function WorkforcePage() {
         />
 
         {/* Empty state */}
-        {workers.length === 0 && (
+        {totalWorkers === 0 && (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <Users className="mb-3 h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm font-medium">No workers yet</p>
@@ -265,7 +283,7 @@ export function WorkforcePage() {
         )}
 
         {/* Workforce table */}
-        {paginatedItems.length > 0 && (
+        {workers.length > 0 && (
           <div className="overflow-hidden rounded-lg border bg-card">
             <div className="overflow-x-auto">
               <Table>
@@ -281,7 +299,7 @@ export function WorkforcePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {paginatedItems.map((w) => (
+                  {workers.map((w) => (
                     <TableRow key={w.id}>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -348,6 +366,7 @@ export function WorkforcePage() {
             <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm text-muted-foreground">
                 Showing {pageStart}–{pageEnd} of {totalItems} workers
+                {isFetching ? " · Updating..." : ""}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <span className="text-sm text-muted-foreground">
@@ -358,7 +377,7 @@ export function WorkforcePage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage(Math.max(currentPage - 1, 1))}
-                    disabled={!hasPrevious}
+                    disabled={!hasPrevious || isFetching}
                   >
                     Previous
                   </Button>
@@ -366,7 +385,7 @@ export function WorkforcePage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage(currentPage + 1)}
-                    disabled={!hasNext}
+                    disabled={!hasNext || isFetching}
                   >
                     Next
                   </Button>
@@ -377,7 +396,7 @@ export function WorkforcePage() {
         )}
 
         {/* Filtered empty state */}
-        {workers.length > 0 && filtered.length === 0 && (
+        {totalWorkers > 0 && workers.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-sm font-medium">No matching workers</p>
             <p className="mt-1 text-sm text-muted-foreground">

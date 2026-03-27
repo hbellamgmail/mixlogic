@@ -1,4 +1,4 @@
-import type { Plant, UiTone, Worker, WorkerConfigViewModel, WorkerCreateInput, WorkerUpdateInput } from "@dcop/types";
+import type { Plant, UiTone, Worker, WorkerCatalogQueryInput, WorkerConfigViewModel, WorkerCreateInput, WorkerUpdateInput } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate } from "@/lib/format";
@@ -81,20 +81,42 @@ function mapWorkerToViewModel(worker: Worker, plantLookup: Map<string, Plant>): 
   };
 }
 
-export function useWorkers() {
+export function useWorkers(catalogInput?: WorkerCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const workersQuery = trpc.worker.list.useQuery();
+  // Server-side paginated catalog query (used when catalogInput is provided)
+  const catalogQuery = trpc.worker.listCatalog.useQuery(
+    catalogInput ?? { page: 1, pageSize: 50 },
+    {
+      placeholderData: (previousData) => previousData,
+      enabled: !!catalogInput,
+    },
+  );
+
+  // Full list for summary metrics (lightweight — no filters)
+  const allWorkersQuery = trpc.worker.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+
   const plantsQuery = trpc.plant.list.useQuery();
 
   const createWorker = trpc.worker.create.useMutation({
-    onSuccess: () => utils.worker.list.invalidate(),
+    onSuccess: () => {
+      utils.worker.list.invalidate();
+      utils.worker.listCatalog.invalidate();
+    },
   });
   const updateWorkerMut = trpc.worker.update.useMutation({
-    onSuccess: () => utils.worker.list.invalidate(),
+    onSuccess: () => {
+      utils.worker.list.invalidate();
+      utils.worker.listCatalog.invalidate();
+    },
   });
   const deleteWorkerMut = trpc.worker.delete.useMutation({
-    onSuccess: () => utils.worker.list.invalidate(),
+    onSuccess: () => {
+      utils.worker.list.invalidate();
+      utils.worker.listCatalog.invalidate();
+    },
   });
 
   const plantLookup = new Map<string, Plant>();
@@ -104,15 +126,34 @@ export function useWorkers() {
 
   const plants = plantsQuery.data ?? [];
 
-  const workers: WorkerConfigViewModel[] = (workersQuery.data ?? []).map((worker) =>
+  // Paginated items from server
+  const catalogItems: WorkerConfigViewModel[] = (catalogQuery.data?.items ?? []).map((worker) =>
+    mapWorkerToViewModel(worker, plantLookup),
+  );
+
+  // All items for summary metrics
+  const allWorkers: WorkerConfigViewModel[] = (allWorkersQuery.data ?? []).map((worker) =>
     mapWorkerToViewModel(worker, plantLookup),
   );
 
   return {
-    workers,
+    // Catalog (paginated, filtered by server)
+    workers: catalogInput ? catalogItems : allWorkers,
+    // Unfiltered list for summary metrics
+    allWorkers,
     plants,
-    isLoading: workersQuery.isLoading,
-    error: workersQuery.error,
+    // Pagination metadata from server
+    page: catalogQuery.data?.page ?? 1,
+    pageSize: catalogQuery.data?.pageSize ?? 50,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Loading / error
+    isLoading: catalogInput ? catalogQuery.isLoading : allWorkersQuery.isLoading,
+    error: catalogQuery.error ?? allWorkersQuery.error,
+    // Mutations
     addWorker: (input: WorkerCreateInput) => createWorker.mutateAsync(input),
     updateWorker: (workerId: string, input: WorkerUpdateInput) =>
       updateWorkerMut.mutateAsync({ workerId, ...input }),

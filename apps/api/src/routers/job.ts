@@ -2,32 +2,32 @@ import { jobCreateSchema, jobUpdateSchema, jobCatalogQuerySchema } from "@dcop/t
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId, generateJobCode } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
 export const jobRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("customers", "read").query(({ ctx }) =>
     ctx.repositories.job.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("customers", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.job.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("customers", "read")
     .input(jobCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.job.listCatalogPage(ctx.tenantId, input)),
 
-  listByCustomer: authedProcedure
+  listByCustomer: permissionProcedure("customers", "read")
     .input(z.object({ customerId: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.job.listByCustomer(input.customerId, ctx.tenantId)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("customers", "read")
     .input(z.object({ jobId: z.string() }))
     .query(async ({ ctx, input }) => {
       const job = await ctx.repositories.job.getById(input.jobId, ctx.tenantId);
@@ -35,7 +35,7 @@ export const jobRouter = router({
       return job;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("customers", "write")
     .input(jobCreateSchema)
     .mutation(async ({ ctx, input }) => {
       // Validate customerId FK
@@ -81,7 +81,7 @@ export const jobRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("customers", "write")
     .input(z.object({ jobId: z.string() }).merge(jobUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { jobId, ...data } = input;
@@ -112,7 +112,7 @@ export const jobRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("customers", "write")
     .input(z.object({ jobId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.job.softDelete(input.jobId, ctx.tenantId);

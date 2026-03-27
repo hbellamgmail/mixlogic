@@ -1,4 +1,4 @@
-import type { JobConfigViewModel, JobCreateInput } from "@dcop/types";
+import type { JobCatalogQueryInput, JobConfigViewModel, JobCreateInput } from "@dcop/types";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Briefcase, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
-import { FilterBar, matchesFilter } from "@/components/filter-bar";
+import { FilterBar } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,10 +60,11 @@ const FILTER_DIMENSIONS: FilterDimension[] = [
     key: "segment",
     label: "Segment",
     options: [
-      { value: "commercial", label: "Commercial" },
       { value: "residential", label: "Residential" },
-      { value: "government", label: "Government" },
-      { value: "dot", label: "DOT" },
+      { value: "commercial", label: "Commercial" },
+      { value: "infrastructure", label: "Infrastructure" },
+      { value: "industrial", label: "Industrial" },
+      { value: "institutional", label: "Institutional" },
     ],
   },
 ];
@@ -79,8 +80,13 @@ function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 }
 
+/* ---- Convert FilterState Sets → sorted arrays for API ---- */
+function toFilterValues<T extends string>(values: Set<string> | undefined): T[] | undefined {
+  if (!values || values.size === 0) return undefined;
+  return Array.from(values).sort() as T[];
+}
+
 export function JobsPage() {
-  const { jobs, customers, plants, mixes, isLoading, error, addJob, updateJob, deleteJob } = useJobs();
 
   // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
@@ -109,39 +115,55 @@ export function JobsPage() {
     setPage(1);
   }, [filters, debouncedSearchQuery]);
 
-  /* ---- Filtered jobs ---- */
-  const filtered = useMemo(() => {
-    let result = jobs;
-    result = result.filter((j) => matchesFilter(filters.status, j.status));
-    result = result.filter((j) => matchesFilter(filters.segment, j.segment ?? ""));
-    if (debouncedSearchQuery) {
-      const q = debouncedSearchQuery.toLowerCase();
-      result = result.filter(
-        (j) =>
-          j.name.toLowerCase().includes(q) ||
-          j.code.toLowerCase().includes(q) ||
-          j.customerName.toLowerCase().includes(q) ||
-          (j.poNumber && j.poNumber.toLowerCase().includes(q)),
-      );
-    }
-    return result;
-  }, [jobs, filters, debouncedSearchQuery]);
+  /* ---- Build server catalog input ---- */
+  const statuses = useMemo(() => toFilterValues<"active" | "completed" | "on_hold" | "cancelled">(filters.status), [filters.status]);
+  const segments = useMemo(() => toFilterValues<"residential" | "commercial" | "infrastructure" | "industrial" | "institutional">(filters.segment), [filters.segment]);
 
-  /* ---- Pagination ---- */
-  const totalItems = filtered.length;
-  const totalPages = Math.max(Math.ceil(totalItems / PAGE_SIZE), 1);
-  const currentPage = Math.min(page, totalPages);
-  const hasPrevious = currentPage > 1;
-  const hasNext = currentPage < totalPages;
+  const catalogInput = useMemo<JobCatalogQueryInput>(
+    () => ({
+      page,
+      pageSize: PAGE_SIZE,
+      search: debouncedSearchQuery || undefined,
+      statuses,
+      segments,
+    }),
+    [page, debouncedSearchQuery, statuses, segments],
+  );
+
+  const {
+    jobs,
+    allJobs,
+    totalItems,
+    totalPages,
+    hasPrevious,
+    hasNext,
+    isFetching,
+    customers,
+    plants,
+    mixes,
+    isLoading,
+    error,
+    addJob,
+    updateJob,
+    deleteJob,
+  } = useJobs(catalogInput);
+
+  // Clamp page when totalPages changes
+  const currentPage = useMemo(() => Math.min(page, Math.max(totalPages, 1)), [page, totalPages]);
+  useEffect(() => {
+    if (page > Math.max(totalPages, 1)) {
+      setPage(Math.max(totalPages, 1));
+    }
+  }, [page, totalPages]);
+
   const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
-  const paginatedItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   /* ---- Summary metrics ---- */
-  const totalJobs = jobs.length;
-  const activeJobs = jobs.filter((j) => j.status === "active").length;
-  const dotJobs = jobs.filter((j) => j.isDotJob).length;
-  const onHoldJobs = jobs.filter((j) => j.status === "on_hold").length;
+  const totalJobs = allJobs.length;
+  const activeJobs = allJobs.filter((j) => j.status === "active").length;
+  const dotJobs = allJobs.filter((j) => j.isDotJob).length;
+  const onHoldJobs = allJobs.filter((j) => j.status === "on_hold").length;
 
   /* ---- Handlers ---- */
   async function handleAdd(values: JobCreateInput) {
@@ -235,7 +257,7 @@ export function JobsPage() {
         />
 
         {/* Empty state */}
-        {jobs.length === 0 && (
+        {totalJobs === 0 && (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <Briefcase className="mb-3 h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm font-medium">No jobs yet</p>
@@ -246,7 +268,7 @@ export function JobsPage() {
         )}
 
         {/* Table */}
-        {paginatedItems.length > 0 && (
+        {jobs.length > 0 && (
           <div className="overflow-hidden rounded-lg border bg-card">
             <div className="overflow-x-auto">
               <Table>
@@ -265,7 +287,7 @@ export function JobsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {paginatedItems.map((j) => (
+                  {jobs.map((j) => (
                     <TableRow key={j.id}>
                       <TableCell>
                         <Link to={`/jobs/${j.id}`} className="font-medium hover:underline">
@@ -329,6 +351,7 @@ export function JobsPage() {
             <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm text-muted-foreground">
                 Showing {pageStart}–{pageEnd} of {totalItems} jobs
+                {isFetching ? " · Updating..." : ""}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <span className="text-sm text-muted-foreground">
@@ -339,7 +362,7 @@ export function JobsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage(Math.max(currentPage - 1, 1))}
-                    disabled={!hasPrevious}
+                    disabled={!hasPrevious || isFetching}
                   >
                     Previous
                   </Button>
@@ -347,7 +370,7 @@ export function JobsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage(currentPage + 1)}
-                    disabled={!hasNext}
+                    disabled={!hasNext || isFetching}
                   >
                     Next
                   </Button>
@@ -358,7 +381,7 @@ export function JobsPage() {
         )}
 
         {/* Filtered empty state */}
-        {jobs.length > 0 && filtered.length === 0 && (
+        {totalJobs > 0 && jobs.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-sm font-medium">No matching jobs</p>
             <p className="mt-1 text-sm text-muted-foreground">

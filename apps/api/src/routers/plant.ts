@@ -2,30 +2,30 @@ import { plantCreateSchema, plantUpdateSchema, plantCatalogQuerySchema } from "@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
 export const plantRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("plant_ops", "read").query(({ ctx }) =>
     ctx.repositories.plant.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("plant_ops", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.plant.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("plant_ops", "read")
     .input(plantCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.plant.listCatalogPage(ctx.tenantId, input)),
 
-  listStatus: authedProcedure.query(({ ctx }) =>
+  listStatus: permissionProcedure("plant_ops", "read").query(({ ctx }) =>
     ctx.repositories.dispatcher.listPlantStatus(ctx.tenantId)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("plant_ops", "read")
     .input(z.object({ plantId: z.string() }))
     .query(async ({ ctx, input }) => {
       const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
@@ -33,7 +33,7 @@ export const plantRouter = router({
       return plant;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("plant_ops", "write")
     .input(plantCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const area = await ctx.repositories.area.getById(input.areaId, ctx.tenantId);
@@ -44,7 +44,7 @@ export const plantRouter = router({
       return ctx.repositories.plant.create(id, ctx.tenantId, input);
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("plant_ops", "write")
     .input(z.object({ plantId: z.string() }).merge(plantUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { plantId, ...data } = input;
@@ -59,7 +59,7 @@ export const plantRouter = router({
       return updated;
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("plant_ops", "write")
     .input(z.object({ plantId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.plant.softDelete(input.plantId, ctx.tenantId);

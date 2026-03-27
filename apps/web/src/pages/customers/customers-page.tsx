@@ -1,4 +1,4 @@
-import type { CustomerConfigViewModel, CustomerCreateInput } from "@dcop/types";
+import type { CustomerCatalogQueryInput, CustomerConfigViewModel, CustomerCreateInput } from "@dcop/types";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
-import { FilterBar, matchesFilter } from "@/components/filter-bar";
+import { FilterBar } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,9 +86,13 @@ function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 }
 
-export function CustomersPage() {
-  const { customers, plants, isLoading, error, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
+/* ---- Convert FilterState Sets → sorted arrays for API ---- */
+function toFilterValues<T extends string>(values: Set<string> | undefined): T[] | undefined {
+  if (!values || values.size === 0) return undefined;
+  return Array.from(values).sort() as T[];
+}
 
+export function CustomersPage() {
   // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<CustomerConfigViewModel | null>(null);
@@ -116,39 +120,53 @@ export function CustomersPage() {
     setPage(1);
   }, [filters, debouncedSearchQuery]);
 
-  /* ---- Filtered customers ---- */
-  const filtered = useMemo(() => {
-    let result = customers;
-    result = result.filter((c) => matchesFilter(filters.status, c.status));
-    result = result.filter((c) => matchesFilter(filters.creditStatus, c.creditStatus));
-    if (debouncedSearchQuery) {
-      const q = debouncedSearchQuery.toLowerCase();
-      result = result.filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.code.toLowerCase().includes(q) ||
-          (c.externalId ?? "").toLowerCase().includes(q) ||
-          (c.email && c.email.toLowerCase().includes(q)),
-      );
-    }
-    return result;
-  }, [customers, filters, debouncedSearchQuery]);
+  /* ---- Build server catalog input ---- */
+  const statuses = useMemo(() => toFilterValues<"active" | "inactive" | "hold" | "prospect">(filters.status), [filters.status]);
+  const creditStatuses = useMemo(() => toFilterValues<"approved" | "cod_only" | "hold" | "pending">(filters.creditStatus), [filters.creditStatus]);
 
-  /* ---- Pagination ---- */
-  const totalItems = filtered.length;
-  const totalPages = Math.max(Math.ceil(totalItems / PAGE_SIZE), 1);
-  const currentPage = Math.min(page, totalPages);
-  const hasPrevious = currentPage > 1;
-  const hasNext = currentPage < totalPages;
+  const catalogInput = useMemo<CustomerCatalogQueryInput>(
+    () => ({
+      page,
+      pageSize: PAGE_SIZE,
+      search: debouncedSearchQuery || undefined,
+      statuses,
+      creditStatuses,
+    }),
+    [page, debouncedSearchQuery, statuses, creditStatuses],
+  );
+
+  const {
+    customers,
+    allCustomers,
+    totalItems,
+    totalPages,
+    hasPrevious,
+    hasNext,
+    isFetching,
+    plants,
+    isLoading,
+    error,
+    addCustomer,
+    updateCustomer,
+    deleteCustomer,
+  } = useCustomers(catalogInput);
+
+  // Clamp page when totalPages changes
+  const currentPage = useMemo(() => Math.min(page, Math.max(totalPages, 1)), [page, totalPages]);
+  useEffect(() => {
+    if (page > Math.max(totalPages, 1)) {
+      setPage(Math.max(totalPages, 1));
+    }
+  }, [page, totalPages]);
+
   const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
-  const paginatedItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   /* ---- Summary metrics ---- */
-  const totalCustomers = customers.length;
-  const activeCustomers = customers.filter((c) => c.status === "active").length;
-  const creditHoldCount = customers.filter((c) => c.creditStatus === "hold").length;
-  const codCount = customers.filter((c) => c.creditStatus === "cod_only").length;
+  const totalCustomers = allCustomers.length;
+  const activeCustomers = allCustomers.filter((c) => c.status === "active").length;
+  const creditHoldCount = allCustomers.filter((c) => c.creditStatus === "hold").length;
+  const codCount = allCustomers.filter((c) => c.creditStatus === "cod_only").length;
 
   /* ---- Handlers ---- */
   async function handleAdd(values: CustomerCreateInput) {
@@ -242,7 +260,7 @@ export function CustomersPage() {
         />
 
         {/* Empty state */}
-        {customers.length === 0 && (
+        {totalCustomers === 0 && (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <Users className="mb-3 h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm font-medium">No customers yet</p>
@@ -253,7 +271,7 @@ export function CustomersPage() {
         )}
 
         {/* Table */}
-        {paginatedItems.length > 0 && (
+        {customers.length > 0 && (
           <div className="overflow-hidden rounded-lg border bg-card">
             <div className="overflow-x-auto">
               <Table>
@@ -272,7 +290,7 @@ export function CustomersPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {paginatedItems.map((c) => (
+                  {customers.map((c) => (
                     <TableRow key={c.id}>
                       <TableCell>
                         <Link to={`/customers/${c.id}`} className="font-medium hover:underline">
@@ -331,6 +349,7 @@ export function CustomersPage() {
             <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm text-muted-foreground">
                 Showing {pageStart}–{pageEnd} of {totalItems} customers
+                {isFetching ? " · Updating..." : ""}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <span className="text-sm text-muted-foreground">
@@ -341,7 +360,7 @@ export function CustomersPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage(Math.max(currentPage - 1, 1))}
-                    disabled={!hasPrevious}
+                    disabled={!hasPrevious || isFetching}
                   >
                     Previous
                   </Button>
@@ -349,7 +368,7 @@ export function CustomersPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage(currentPage + 1)}
-                    disabled={!hasNext}
+                    disabled={!hasNext || isFetching}
                   >
                     Next
                   </Button>
@@ -360,7 +379,7 @@ export function CustomersPage() {
         )}
 
         {/* Filtered empty state */}
-        {customers.length > 0 && filtered.length === 0 && (
+        {totalCustomers > 0 && customers.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-sm font-medium">No matching customers</p>
             <p className="mt-1 text-sm text-muted-foreground">

@@ -1,4 +1,4 @@
-import type { Customer, Job, JobConfigViewModel, JobCreateInput, JobUpdateInput, Mix, Plant } from "@dcop/types";
+import type { Customer, Job, JobCatalogQueryInput, JobConfigViewModel, JobCreateInput, JobUpdateInput, Mix, Plant } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatAddress } from "@/lib/format";
@@ -103,10 +103,23 @@ function mapJobToViewModel(
   };
 }
 
-export function useJobs() {
+export function useJobs(catalogInput?: JobCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const jobsQuery = trpc.job.list.useQuery();
+  // Server-side paginated catalog query (used when catalogInput is provided)
+  const catalogQuery = trpc.job.listCatalog.useQuery(
+    catalogInput ?? { page: 1, pageSize: 50 },
+    {
+      placeholderData: (previousData) => previousData,
+      enabled: !!catalogInput,
+    },
+  );
+
+  // Full list for summary metrics (lightweight — no filters)
+  const allJobsQuery = trpc.job.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+
   const customersQuery = trpc.customer.list.useQuery();
   const plantsQuery = trpc.plant.list.useQuery();
   const mixesQuery = trpc.mix.list.useQuery();
@@ -114,15 +127,20 @@ export function useJobs() {
   const createJobMut = trpc.job.create.useMutation({
     onSuccess: () => {
       utils.job.list.invalidate();
+      utils.job.listCatalog.invalidate();
       utils.customer.list.invalidate(); // job count may change
     },
   });
   const updateJobMut = trpc.job.update.useMutation({
-    onSuccess: () => utils.job.list.invalidate(),
+    onSuccess: () => {
+      utils.job.list.invalidate();
+      utils.job.listCatalog.invalidate();
+    },
   });
   const deleteJobMut = trpc.job.delete.useMutation({
     onSuccess: () => {
       utils.job.list.invalidate();
+      utils.job.listCatalog.invalidate();
       utils.customer.list.invalidate();
     },
   });
@@ -142,17 +160,38 @@ export function useJobs() {
     mixLookup.set(m.id, m);
   }
 
-  const jobs: JobConfigViewModel[] = (jobsQuery.data ?? []).map((j) =>
+  // Paginated items from server
+  const catalogItems: JobConfigViewModel[] = (catalogQuery.data?.items ?? []).map((j) =>
+    mapJobToViewModel(j, customerLookup, plantLookup, mixLookup),
+  );
+
+  // All items for summary metrics
+  const allJobs: JobConfigViewModel[] = (allJobsQuery.data ?? []).map((j) =>
     mapJobToViewModel(j, customerLookup, plantLookup, mixLookup),
   );
 
   return {
-    jobs,
+    // Catalog (paginated, filtered by server)
+    jobs: catalogInput ? catalogItems : allJobs,
+    // Unfiltered list for summary metrics
+    allJobs,
     customers: customersQuery.data ?? [],
     plants: plantsQuery.data ?? [],
     mixes: mixesQuery.data ?? [],
-    isLoading: jobsQuery.isLoading || customersQuery.isLoading || plantsQuery.isLoading || mixesQuery.isLoading,
-    error: jobsQuery.error || customersQuery.error || plantsQuery.error || mixesQuery.error,
+    // Pagination metadata from server
+    page: catalogQuery.data?.page ?? 1,
+    pageSize: catalogQuery.data?.pageSize ?? 50,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Loading / error
+    isLoading: catalogInput
+      ? catalogQuery.isLoading
+      : allJobsQuery.isLoading || customersQuery.isLoading || plantsQuery.isLoading || mixesQuery.isLoading,
+    error: catalogQuery.error ?? allJobsQuery.error ?? customersQuery.error ?? plantsQuery.error ?? mixesQuery.error,
+    // Mutations
     addJob: (input: JobCreateInput) => createJobMut.mutateAsync(input),
     updateJob: (jobId: string, input: JobUpdateInput) =>
       updateJobMut.mutateAsync({ jobId, ...input }),

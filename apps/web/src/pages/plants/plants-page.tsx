@@ -1,11 +1,11 @@
-import type { AreaConfigViewModel, AreaCreateInput, PlantConfigViewModel, PlantCreateInput } from "@dcop/types";
+import type { AreaConfigViewModel, AreaCreateInput, PlantCatalogQueryInput, PlantConfigViewModel, PlantCreateInput } from "@dcop/types";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Factory, List, Map as MapIcon, MapPin, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
-import { FilterBar, matchesFilter } from "@/components/filter-bar";
+import { FilterBar } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,12 +65,16 @@ const FILTER_DIMENSIONS: FilterDimension[] = [
   },
 ];
 
+const PAGE_SIZE = 50;
+
+/* ---- Convert FilterState Sets → sorted arrays for API ---- */
+function toFilterValues<T extends string>(values: Set<string> | undefined): T[] | undefined {
+  if (!values || values.size === 0) return undefined;
+  return Array.from(values).sort() as T[];
+}
+
 export function PlantsPage() {
   const { areas, isLoading: areasLoading, error: areasError, addArea, updateArea, deleteArea } = useAreas();
-  const { plants, isLoading: plantsLoading, error: plantsError, addPlant, updatePlant, deletePlant } = usePlants();
-
-  const isLoading = areasLoading || plantsLoading;
-  const error = areasError || plantsError;
 
   // Collapse state: all expanded by default
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -97,6 +101,9 @@ export function PlantsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
 
+  // Pagination
+  const [page, setPage] = useState(1);
+
   // Debounce search (300ms)
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -105,35 +112,64 @@ export function PlantsPage() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  /* ---- Filtered plants ---- */
-  const filtered = useMemo(() => {
-    let result = plants;
-    result = result.filter((p) => matchesFilter(filters.status, p.status));
-    if (debouncedSearchQuery) {
-      const q = debouncedSearchQuery.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          (p.externalId && p.externalId.toLowerCase().includes(q)) ||
-          (p.areaName && p.areaName.toLowerCase().includes(q)) ||
-          (p.addressLabel && p.addressLabel.toLowerCase().includes(q)) ||
-          (p.phone && p.phone.toLowerCase().includes(q)),
-      );
+  // Reset page on filter/search change
+  useEffect(() => {
+    setPage(1);
+  }, [filters, debouncedSearchQuery]);
+
+  /* ---- Build server catalog input ---- */
+  const statuses = useMemo(() => toFilterValues<"online" | "offline" | "maintenance">(filters.status), [filters.status]);
+
+  const catalogInput = useMemo<PlantCatalogQueryInput>(
+    () => ({
+      page,
+      pageSize: PAGE_SIZE,
+      search: debouncedSearchQuery || undefined,
+      statuses,
+    }),
+    [page, debouncedSearchQuery, statuses],
+  );
+
+  const {
+    plants,
+    allPlants,
+    totalItems,
+    totalPages,
+    hasPrevious,
+    hasNext,
+    isFetching,
+    isLoading: plantsLoading,
+    error: plantsError,
+    addPlant,
+    updatePlant,
+    deletePlant,
+  } = usePlants(catalogInput);
+
+  const isLoading = areasLoading || plantsLoading;
+  const error = areasError || plantsError;
+
+  // Clamp page when totalPages changes
+  const currentPage = useMemo(() => Math.min(page, Math.max(totalPages, 1)), [page, totalPages]);
+  useEffect(() => {
+    if (page > Math.max(totalPages, 1)) {
+      setPage(Math.max(totalPages, 1));
     }
-    return result;
-  }, [plants, filters, debouncedSearchQuery]);
+  }, [page, totalPages]);
+
+  const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
 
   function toggleArea(areaId: string) {
     setCollapsed((prev) => ({ ...prev, [areaId]: !prev[areaId] }));
   }
 
   /* ---- Summary metrics ---- */
-  const totalPlants = plants.length;
-  const onlinePlants = plants.filter((p) => p.status === "online").length;
-  const offlinePlants = plants.filter((p) => p.status === "offline").length;
-  const maintenancePlants = plants.filter((p) => p.status === "maintenance").length;
-  const totalCapacity = plants.reduce((sum, p) => sum + (p.maxDailyCapacityYd ?? 0), 0);
-  const totalLanes = plants.reduce((sum, p) => sum + (p.batchLaneCount ?? 0), 0);
+  const totalPlants = allPlants.length;
+  const onlinePlants = allPlants.filter((p) => p.status === "online").length;
+  const offlinePlants = allPlants.filter((p) => p.status === "offline").length;
+  const maintenancePlants = allPlants.filter((p) => p.status === "maintenance").length;
+  const totalCapacity = allPlants.reduce((sum, p) => sum + (p.maxDailyCapacityYd ?? 0), 0);
+  const totalLanes = allPlants.reduce((sum, p) => sum + (p.batchLaneCount ?? 0), 0);
 
   /* ---- Area handlers ---- */
   async function handleAddArea(values: AreaCreateInput) {
@@ -165,7 +201,7 @@ export function PlantsPage() {
 
   async function handleConfirmDeleteArea() {
     if (!deletingArea) return;
-    const areaPlants = plants.filter((p) => p.areaId === deletingArea.id);
+    const areaPlants = allPlants.filter((p) => p.areaId === deletingArea.id);
     if (areaPlants.length > 0) {
       toast.error("Cannot delete an area that still has plants. Remove or reassign all plants first.");
       return;
@@ -323,7 +359,7 @@ export function PlantsPage() {
         {viewMode === "map" && areas.length > 0 && (
           <Suspense fallback={<div className="flex h-[560px] items-center justify-center rounded-lg border"><p className="text-sm text-muted-foreground">Loading map...</p></div>}>
             <PlantMapView
-              plants={filtered}
+              plants={plants}
               onEditPlant={(plant) => setEditingPlant(plant)}
             />
           </Suspense>
@@ -331,8 +367,8 @@ export function PlantsPage() {
 
         {/* List view — Area groups */}
         {viewMode === "list" && areas.map((area) => {
-          const areaPlants = filtered.filter((p) => p.areaId === area.id);
-          const allAreaPlants = plants.filter((p) => p.areaId === area.id);
+          const areaPlants = plants.filter((p) => p.areaId === area.id);
+          const allAreaPlants = allPlants.filter((p) => p.areaId === area.id);
           const isOpen = !collapsed[area.id];
           const showArea = !isFiltered || areaPlants.length > 0;
 
@@ -427,6 +463,49 @@ export function PlantsPage() {
             </Collapsible>
           );
         })}
+
+        {/* Pagination footer */}
+        {plants.length > 0 && (
+          <div className="flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-sm text-muted-foreground">
+              Showing {pageStart}–{pageEnd} of {totalItems} plants
+              {isFetching ? " · Updating..." : ""}
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+              <span className="text-sm text-muted-foreground">
+                Page {currentPage} of {totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPage(Math.max(currentPage - 1, 1))}
+                  disabled={!hasPrevious || isFetching}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPage(currentPage + 1)}
+                  disabled={!hasNext || isFetching}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Filtered empty state */}
+        {totalPlants > 0 && plants.length === 0 && (
+          <Card className="flex flex-col items-center justify-center py-12 text-center">
+            <p className="text-sm font-medium">No matching plants</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try adjusting your filters or search query.
+            </p>
+          </Card>
+        )}
       </div>
 
       {/* Add Area sheet */}

@@ -2,32 +2,32 @@ import { customerCreateSchema, customerUpdateSchema, customerCatalogQuerySchema 
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId, generateCustomerCode } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
 export const customerRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("customers", "read").query(({ ctx }) =>
     ctx.repositories.customer.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("customers", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.customer.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("customers", "read")
     .input(customerCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.customer.listCatalogPage(ctx.tenantId, input)),
 
-  listByStatus: authedProcedure
+  listByStatus: permissionProcedure("customers", "read")
     .input(z.object({ status: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.customer.listByStatus(ctx.tenantId, input.status)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("customers", "read")
     .input(z.object({ customerId: z.string() }))
     .query(async ({ ctx, input }) => {
       const customer = await ctx.repositories.customer.getById(input.customerId, ctx.tenantId);
@@ -35,7 +35,7 @@ export const customerRouter = router({
       return customer;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("customers", "write")
     .input(customerCreateSchema)
     .mutation(async ({ ctx, input }) => {
       // Validate parentCustomerId FK
@@ -71,7 +71,7 @@ export const customerRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("customers", "write")
     .input(z.object({ customerId: z.string() }).merge(customerUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { customerId, ...data } = input;
@@ -96,7 +96,7 @@ export const customerRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("customers", "write")
     .input(z.object({ customerId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.customer.softDelete(input.customerId, ctx.tenantId);
