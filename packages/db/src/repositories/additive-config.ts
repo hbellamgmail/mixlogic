@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
-import type { Additive, AdditiveCreateInput, AdditiveUpdateInput } from "@dcop/types";
+import type { Additive, AdditiveCatalogPage, AdditiveCatalogQueryInput, AdditiveCreateInput, AdditiveUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { additives } from "../schema";
@@ -32,9 +32,14 @@ function mapAdditive(row: typeof additives.$inferSelect): Additive {
 export interface AdditiveConfigRepository {
   getById(additiveId: string, tenantId: string): Promise<Additive | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Additive[]>;
+  listCatalogPage(tenantId: string, input: AdditiveCatalogQueryInput): Promise<AdditiveCatalogPage>;
   create(id: string, tenantId: string, data: AdditiveCreateInput): Promise<Additive>;
   update(additiveId: string, tenantId: string, data: AdditiveUpdateInput): Promise<Additive | null>;
   softDelete(additiveId: string, tenantId: string): Promise<boolean>;
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 export function createAdditiveConfigRepository(clients: DatabaseClients): AdditiveConfigRepository {
@@ -61,6 +66,54 @@ export function createAdditiveConfigRepository(clients: DatabaseClients): Additi
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapAdditive);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      const conditions = [eq(additives.tenantId, tenantId), isNull(additives.deletedAt)];
+      if (input.statuses?.length) {
+        conditions.push(inArray(additives.status, input.statuses));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${additives.code}) like ${pattern} escape '\\'`,
+            sql`lower(${additives.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${additives.externalId}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(additives)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      const rows = await db
+        .select()
+        .from(additives)
+        .where(and(...conditions))
+        .orderBy(asc(additives.sortOrder), asc(additives.name), asc(additives.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      return {
+        items: rows.map(mapAdditive),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
     },
 
     async create(id, tenantId, data) {

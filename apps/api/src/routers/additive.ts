@@ -1,4 +1,4 @@
-import { additiveCreateSchema, additiveUpdateSchema } from "@dcop/types";
+import { additiveCreateSchema, additiveUpdateSchema, additiveCatalogQuerySchema } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -17,6 +17,10 @@ export const additiveRouter = router({
       const rows = await ctx.repositories.additive.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(additiveCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.additive.listCatalogPage(ctx.tenantId, input)),
 
   getById: authedProcedure
     .input(z.object({ additiveId: z.string() }))

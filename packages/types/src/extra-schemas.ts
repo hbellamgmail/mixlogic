@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const extraTypeSchema = z.enum(["surcharge", "fee", "service"]);
 
@@ -41,3 +42,19 @@ export const extraUpdateSchema = extraCreateSchema.partial();
 
 export type ExtraCreateInput = z.infer<typeof extraCreateSchema>;
 export type ExtraUpdateInput = z.infer<typeof extraUpdateSchema>;
+
+/* ------------------------------------------------------------------ */
+/*  Extra catalog query schema (server-side pagination)                */
+/* ------------------------------------------------------------------ */
+
+const extraStatusSchema = z.enum(["active", "inactive"]);
+
+export const extraCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  extraTypes: optionalCatalogFilterArray(extraTypeSchema),
+  statuses: optionalCatalogFilterArray(extraStatusSchema),
+});
+
+export type ExtraCatalogQueryInput = z.infer<typeof extraCatalogQuerySchema>;

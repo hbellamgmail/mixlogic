@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const additiveCreateSchema = z.object({
   externalId: z.string().min(1).max(100).optional(),
@@ -19,3 +20,18 @@ export const additiveUpdateSchema = additiveCreateSchema.partial();
 
 export type AdditiveCreateInput = z.infer<typeof additiveCreateSchema>;
 export type AdditiveUpdateInput = z.infer<typeof additiveUpdateSchema>;
+
+/* ------------------------------------------------------------------ */
+/*  Additive catalog query schema (server-side pagination)             */
+/* ------------------------------------------------------------------ */
+
+const additiveStatusSchema = z.enum(["active", "inactive"]);
+
+export const additiveCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  statuses: optionalCatalogFilterArray(additiveStatusSchema),
+});
+
+export type AdditiveCatalogQueryInput = z.infer<typeof additiveCatalogQuerySchema>;

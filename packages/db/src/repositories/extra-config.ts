@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
-import type { Extra, ExtraCreateInput, ExtraUpdateInput } from "@dcop/types";
+import type { Extra, ExtraCatalogPage, ExtraCatalogQueryInput, ExtraCreateInput, ExtraUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { extras } from "../schema";
@@ -34,9 +34,14 @@ function mapExtra(row: typeof extras.$inferSelect): Extra {
 export interface ExtraConfigRepository {
   getById(extraId: string, tenantId: string): Promise<Extra | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Extra[]>;
+  listCatalogPage(tenantId: string, input: ExtraCatalogQueryInput): Promise<ExtraCatalogPage>;
   create(id: string, tenantId: string, data: ExtraCreateInput): Promise<Extra>;
   update(extraId: string, tenantId: string, data: ExtraUpdateInput): Promise<Extra | null>;
   softDelete(extraId: string, tenantId: string): Promise<boolean>;
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 export function createExtraConfigRepository(clients: DatabaseClients): ExtraConfigRepository {
@@ -63,6 +68,57 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapExtra);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      const conditions = [eq(extras.tenantId, tenantId), isNull(extras.deletedAt)];
+      if (input.extraTypes?.length) {
+        conditions.push(inArray(extras.extraType, input.extraTypes));
+      }
+      if (input.statuses?.length) {
+        conditions.push(inArray(extras.status, input.statuses));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${extras.code}) like ${pattern} escape '\\'`,
+            sql`lower(${extras.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${extras.externalId}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(extras)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      const rows = await db
+        .select()
+        .from(extras)
+        .where(and(...conditions))
+        .orderBy(asc(extras.sortOrder), asc(extras.name), asc(extras.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      return {
+        items: rows.map(mapExtra),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
     },
 
     async create(id, tenantId, data) {

@@ -1,10 +1,10 @@
 import type { CopilotSuggestion } from "./copilot";
 import type {
-  Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
-  ExtraCalcMethod, ExtraTrigger, ExtraType,
+  Additive, Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
+  Extra, ExtraCalcMethod, ExtraTrigger, ExtraType,
   FeatureFlags, FuelType, JobStatus, Material, MaterialStatus, MaterialType, MaxTruckSize, Mix, MixSpecs, MixStatus,
   OperationalDefaults, OrderPriority, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
-  PriorityTier, Segment, SpecType, Ticket,
+  PriorityTier, Segment, SpecType, Ticket, Truck,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
 
@@ -309,6 +309,33 @@ export interface FleetConfigViewModel {
 
   // Meta
   lastUpdateLabel: string;
+}
+
+/* ---- Fleet catalog (server-side pagination) ---- */
+
+export interface TruckCatalogRow extends Truck {
+  homePlantName: string;
+  driverName: string | null;
+}
+
+export interface TruckCatalogPage {
+  items: TruckCatalogRow[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface TruckCatalogSummary {
+  total: number;
+  active: number;
+  down: number;
+  dotWarnings: number;
+  regWarnings: number;
+  insWarnings: number;
+  pmWarnings: number;
 }
 
 export interface FleetSummaryViewModel {
@@ -887,6 +914,26 @@ export interface MixCatalogPage {
 
 export interface MaterialCatalogPage {
   items: Material[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface ExtraCatalogPage {
+  items: Extra[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface AdditiveCatalogPage {
+  items: Additive[];
   page: number;
   pageSize: number;
   totalItems: number;

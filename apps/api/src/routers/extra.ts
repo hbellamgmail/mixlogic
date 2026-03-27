@@ -1,4 +1,4 @@
-import { extraCreateSchema, extraUpdateSchema } from "@dcop/types";
+import { extraCreateSchema, extraUpdateSchema, extraCatalogQuerySchema } from "@dcop/types";
 import { z } from "zod";
 
 import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
@@ -16,6 +16,10 @@ export const extraRouter = router({
       const rows = await ctx.repositories.extra.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(extraCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.extra.listCatalogPage(ctx.tenantId, input)),
 
   getById: authedProcedure
     .input(z.object({ extraId: z.string() }))

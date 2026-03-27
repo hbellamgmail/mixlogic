@@ -1,4 +1,4 @@
-import type { Additive, AdditiveCreateInput, AdditiveConfigViewModel, AdditiveUpdateInput, Material, Mix, UiTone } from "@dcop/types";
+import type { Additive, AdditiveCatalogQueryInput, AdditiveCreateInput, AdditiveConfigViewModel, AdditiveUpdateInput, Material, Mix, UiTone } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate } from "@/lib/format";
@@ -40,21 +40,44 @@ function mapAdditiveToViewModel(
   };
 }
 
-export function useAdditives() {
+export function useAdditives(catalogInput?: AdditiveCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const additivesQuery = trpc.additive.list.useQuery();
+  // Server-side paginated catalog query
+  const catalogQuery = trpc.additive.listCatalog.useQuery(
+    catalogInput ?? { page: 1, pageSize: 50 },
+    {
+      placeholderData: (previousData) => previousData,
+      enabled: !!catalogInput,
+    },
+  );
+
+  // Full list for summary metrics
+  const allAdditivesQuery = trpc.additive.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Reference data for form dropdowns and view model mapping
   const materialsQuery = trpc.material.list.useQuery();
   const mixesQuery = trpc.mix.list.useQuery();
 
   const createAdditive = trpc.additive.create.useMutation({
-    onSuccess: () => utils.additive.list.invalidate(),
+    onSuccess: () => {
+      utils.additive.list.invalidate();
+      utils.additive.listCatalog.invalidate();
+    },
   });
   const updateAdditiveMut = trpc.additive.update.useMutation({
-    onSuccess: () => utils.additive.list.invalidate(),
+    onSuccess: () => {
+      utils.additive.list.invalidate();
+      utils.additive.listCatalog.invalidate();
+    },
   });
   const deleteAdditiveMut = trpc.additive.delete.useMutation({
-    onSuccess: () => utils.additive.list.invalidate(),
+    onSuccess: () => {
+      utils.additive.list.invalidate();
+      utils.additive.listCatalog.invalidate();
+    },
   });
 
   const materials: Material[] = materialsQuery.data ?? [];
@@ -65,16 +88,30 @@ export function useAdditives() {
     materialMap[m.id] = m.name;
   }
 
-  const additives: AdditiveConfigViewModel[] = (additivesQuery.data ?? []).map((a) =>
+  const catalogItems: AdditiveConfigViewModel[] = (catalogQuery.data?.items ?? []).map((a) =>
+    mapAdditiveToViewModel(a, materialMap),
+  );
+  const allAdditives: AdditiveConfigViewModel[] = (allAdditivesQuery.data ?? []).map((a) =>
     mapAdditiveToViewModel(a, materialMap),
   );
 
   return {
-    additives,
+    additives: catalogInput ? catalogItems : allAdditives,
+    allAdditives,
     materials,
     mixes,
-    isLoading: additivesQuery.isLoading,
-    error: additivesQuery.error,
+    // Pagination metadata from server
+    page: catalogQuery.data?.page ?? 1,
+    pageSize: catalogQuery.data?.pageSize ?? 50,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Loading / error
+    isLoading: catalogInput ? catalogQuery.isLoading : allAdditivesQuery.isLoading,
+    error: catalogQuery.error ?? allAdditivesQuery.error,
+    // Mutations
     addAdditive: (input: AdditiveCreateInput) => createAdditive.mutateAsync(input),
     updateAdditive: (additiveId: string, input: AdditiveUpdateInput) =>
       updateAdditiveMut.mutateAsync({ additiveId, ...input }),

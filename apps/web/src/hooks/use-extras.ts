@@ -1,4 +1,4 @@
-import type { Extra, ExtraCreateInput, ExtraConfigViewModel, ExtraUpdateInput, UiTone } from "@dcop/types";
+import type { Extra, ExtraCatalogQueryInput, ExtraCreateInput, ExtraConfigViewModel, ExtraUpdateInput, UiTone } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate } from "@/lib/format";
@@ -101,27 +101,60 @@ function mapExtraToViewModel(extra: Extra): ExtraConfigViewModel {
   };
 }
 
-export function useExtras() {
+export function useExtras(catalogInput?: ExtraCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const extrasQuery = trpc.extra.list.useQuery();
+  // Server-side paginated catalog query
+  const catalogQuery = trpc.extra.listCatalog.useQuery(
+    catalogInput ?? { page: 1, pageSize: 50 },
+    {
+      placeholderData: (previousData) => previousData,
+      enabled: !!catalogInput,
+    },
+  );
+
+  // Full list for summary metrics
+  const allExtrasQuery = trpc.extra.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
 
   const createExtra = trpc.extra.create.useMutation({
-    onSuccess: () => utils.extra.list.invalidate(),
+    onSuccess: () => {
+      utils.extra.list.invalidate();
+      utils.extra.listCatalog.invalidate();
+    },
   });
   const updateExtraMut = trpc.extra.update.useMutation({
-    onSuccess: () => utils.extra.list.invalidate(),
+    onSuccess: () => {
+      utils.extra.list.invalidate();
+      utils.extra.listCatalog.invalidate();
+    },
   });
   const deleteExtraMut = trpc.extra.delete.useMutation({
-    onSuccess: () => utils.extra.list.invalidate(),
+    onSuccess: () => {
+      utils.extra.list.invalidate();
+      utils.extra.listCatalog.invalidate();
+    },
   });
 
-  const extras: ExtraConfigViewModel[] = (extrasQuery.data ?? []).map(mapExtraToViewModel);
+  const catalogItems: ExtraConfigViewModel[] = (catalogQuery.data?.items ?? []).map(mapExtraToViewModel);
+  const allExtras: ExtraConfigViewModel[] = (allExtrasQuery.data ?? []).map(mapExtraToViewModel);
 
   return {
-    extras,
-    isLoading: extrasQuery.isLoading,
-    error: extrasQuery.error,
+    extras: catalogInput ? catalogItems : allExtras,
+    allExtras,
+    // Pagination metadata from server
+    page: catalogQuery.data?.page ?? 1,
+    pageSize: catalogQuery.data?.pageSize ?? 50,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Loading / error
+    isLoading: catalogInput ? catalogQuery.isLoading : allExtrasQuery.isLoading,
+    error: catalogQuery.error ?? allExtrasQuery.error,
+    // Mutations
     addExtra: (input: ExtraCreateInput) => createExtra.mutateAsync(input),
     updateExtra: (extraId: string, input: ExtraUpdateInput) =>
       updateExtraMut.mutateAsync({ extraId, ...input }),
