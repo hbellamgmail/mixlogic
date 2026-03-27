@@ -1,4 +1,5 @@
 declare function $config<T>(config: T): T;
+declare function $interpolate(strings: TemplateStringsArray, ...values: any[]): any;
 
 declare const sst: {
   Secret: new (name: string, props?: Record<string, unknown>) => any;
