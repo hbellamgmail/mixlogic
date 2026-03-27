@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DialogFooter } from "@/components/ui/dialog";
+import { SheetFooter } from "@/components/ui/sheet";
 
 const workerTypeOptions = [
   { value: "driver", label: "Driver" },
@@ -119,8 +119,8 @@ export function WorkerForm({ worker, plants, onSubmit, onCancel }: WorkerFormPro
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
-      <div className="space-y-5 px-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
       {/* Identity */}
       <div className="space-y-3">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>
@@ -335,14 +335,14 @@ export function WorkerForm({ worker, plants, onSubmit, onCancel }: WorkerFormPro
       </div>
       </div>
 
-      <DialogFooter>
+      <SheetFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>Cancel</Button>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting
             ? (worker ? "Saving..." : "Adding...")
             : (worker ? "Save Changes" : "Add Worker")}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }
