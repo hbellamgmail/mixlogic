@@ -103,7 +103,7 @@ app.get("/auth/callback", async (c) => {
   }
   try {
     const { user: workosUser, sealedSession } = await exchangeCodeForSession(env, code);
-    const result = await provisionWorkOSUser(clients, workosUser, state.defaultTenantId);
+    const result = await provisionWorkOSUser(clients, workosUser);
 
     if (!result) {
       // User not invited — redirect to landing page with error

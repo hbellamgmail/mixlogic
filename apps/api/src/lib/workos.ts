@@ -104,7 +104,6 @@ interface WorkOSUserProfile {
 export async function provisionWorkOSUser(
   clients: DatabaseClients,
   workosUser: WorkOSUserProfile,
-  defaultTenantId: string,
 ): Promise<{ user: User; membership: TenantMembership } | null> {
   const userRepo = createUserRepository(clients);
   const membershipRepo = createMembershipRepository(clients);
@@ -121,7 +120,7 @@ export async function provisionWorkOSUser(
       avatarUrl: workosUser.profilePictureUrl ?? null,
     }))!;
   } else {
-    // 2. Look up by email (invited user's first login)
+    // 2. Look up by email
     user = await userRepo.getByEmail(workosUser.email);
 
     if (user) {
@@ -131,16 +130,27 @@ export async function provisionWorkOSUser(
         avatarUrl: workosUser.profilePictureUrl ?? null,
       }))!;
     } else {
-      // Not invited — reject. No self-registration.
-      return null;
+      // Auto-provision: create user for dev access
+      const id = `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+      user = await userRepo.create(id, {
+        email: workosUser.email,
+        name: displayName,
+        workosUserId: workosUser.id,
+        avatarUrl: workosUser.profilePictureUrl ?? null,
+      });
     }
   }
 
-  // Verify the user has a membership in this tenant
-  const membership = await membershipRepo.getByTenantAndUser(defaultTenantId, user.id);
+  // Find the user's first active membership, or create one in the default tenant
+  const memberships = await membershipRepo.listByUser(user.id);
+  let membership = memberships.find((m) => m.status === "active") ?? memberships[0];
   if (!membership) {
-    // User exists but has no membership in this tenant — reject
-    return null;
+    const DEFAULT_TENANT_ID = "tnt_prod_001";
+    const mbrId = `mbr_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    membership = await membershipRepo.create(mbrId, DEFAULT_TENANT_ID, {
+      userId: user.id,
+      role: "admin",
+    }, null);
   }
 
   return { user, membership };
