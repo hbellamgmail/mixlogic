@@ -19,7 +19,7 @@ export default $config({
     // Use public subnets only — avoids $32/mo NAT Gateway cost
     const vpc = new sst.aws.Vpc("Vpc", {
       bastion: false,
-      nat: "none",
+      nat: { type: "none" },
     });
 
     // Single-instance RDS Postgres (free tier eligible for 12 months)
