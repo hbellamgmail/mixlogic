@@ -16,10 +16,10 @@ export default $config({
   },
 
   async run() {
-    // Use public subnets only — avoids $32/mo NAT Gateway cost
+    // VPC — managed NAT Gateway (~$32/mo; switch to "ec2" later to save ~$29/mo)
     const vpc = new sst.aws.Vpc("Vpc", {
       bastion: false,
-      nat: { type: "none" },
+      nat: "managed",
     });
 
     // Single-instance RDS Postgres (free tier eligible for 12 months)
@@ -36,27 +36,25 @@ export default $config({
 
     const cluster = new sst.aws.Cluster("AppCluster", { vpc });
 
-    // Single API service — handles both API and worker duties for demo
+    // API service — public block creates an ALB (~$16/mo)
     const api = cluster.addService("ApiServer", {
       image: {
         dockerfile: "apps/api/Dockerfile",
         context: ".",
       },
       public: {
-        ports: [{ listen: "443/https", forward: "3000/http" }],
+        ports: [{ listen: "80/http", forward: "3000/http" }],
         ...(dcopDomains.api ? { domain: dcopDomains.api } : {}),
       },
       cpu: "0.25 vCPU",
       memory: "0.5 GB",
-      scaling: {
-        min: 1,
-        max: 1,
-      },
+      scaling: { min: 1, max: 1 },
       health: {
         path: "/health",
         interval: "30 seconds",
       },
       environment: {
+        API_HOST: "0.0.0.0",
         API_PORT: "3000",
         DATABASE_URL: $interpolate`postgresql://${database.username}:${database.password}@${database.host}:${database.port}/${database.database}`,
         EVENT_QUEUE_URL: eventQueue.url,
@@ -75,7 +73,7 @@ export default $config({
       ...(dcopDomains.web ? { domain: dcopDomains.web } : {}),
       environment: {
         VITE_API_URL: api.url,
-        VITE_WS_URL: api.url.apply((url: string) => url.replace("https://", "wss://")),
+        VITE_WS_URL: api.url.apply((url: string) => url.replace("http://", "ws://")),
       },
     });
 
