@@ -20,6 +20,8 @@ interface AuthContextValue {
   switchDevUser: (email: string) => void;
   /** Current dev user email (dev mode only). */
   devEmail: string;
+  /** Sign out — redirects to WorkOS logout flow. */
+  logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -62,6 +64,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [utils],
   );
 
+  const logout = useCallback(() => {
+    window.location.href = "/auth/logout";
+  }, []);
+
   // Show loading spinner while resolving initial auth
   if (meQuery.isLoading) {
     return (
@@ -76,8 +82,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   }
 
+  // In production, redirect to WorkOS login if unauthenticated
+  if (meQuery.error && !import.meta.env.DEV) {
+    window.location.href = "/auth/login";
+    return null;
+  }
+
   return (
-    <AuthContext.Provider value={{ user, membership, session, isLoading: meQuery.isLoading, can, plantScope, switchDevUser, devEmail }}>
+    <AuthContext.Provider value={{ user, membership, session, isLoading: meQuery.isLoading, can, plantScope, switchDevUser, devEmail, logout }}>
       {children}
     </AuthContext.Provider>
   );

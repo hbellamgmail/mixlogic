@@ -10,6 +10,11 @@ const apiEnvSchema = {
   REDIS_URL: z.string().optional(),
   EVENT_QUEUE_URL: z.string().optional(),
   EVENT_ARCHIVE_BUCKET: z.string().optional(),
+  WORKOS_CLIENT_ID: z.string().optional(),
+  WORKOS_API_KEY: z.string().optional(),
+  WORKOS_REDIRECT_URI: z.string().optional(),
+  WORKOS_LOGOUT_REDIRECT_URI: z.string().optional(),
+  WORKOS_COOKIE_PASSWORD: z.string().min(32).optional(),
 };
 
 export interface ApiEnv {
@@ -21,13 +26,18 @@ export interface ApiEnv {
   REDIS_URL?: string;
   EVENT_QUEUE_URL?: string;
   EVENT_ARCHIVE_BUCKET?: string;
+  WORKOS_CLIENT_ID?: string;
+  WORKOS_API_KEY?: string;
+  WORKOS_REDIRECT_URI?: string;
+  WORKOS_LOGOUT_REDIRECT_URI?: string;
+  WORKOS_COOKIE_PASSWORD?: string;
 }
 
 export function readApiEnv(source: Record<string, string | undefined> = process.env): ApiEnv {
   const env = readEnv(apiEnvSchema, source);
 
   if (env.NODE_ENV === "production") {
-    const missing = (["DATABASE_URL"] as const).filter((k) => !env[k]);
+    const missing = (["DATABASE_URL", "WORKOS_CLIENT_ID", "WORKOS_API_KEY", "WORKOS_REDIRECT_URI", "WORKOS_COOKIE_PASSWORD"] as const).filter((k) => !env[k]);
     if (missing.length > 0) {
       throw new Error(`[api] Missing required env vars in production: ${missing.join(", ")}`);
     }

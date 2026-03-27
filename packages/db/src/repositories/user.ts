@@ -23,8 +23,11 @@ function mapUser(row: typeof users.$inferSelect): User {
 export interface UserRepository {
   getById(userId: string): Promise<User | null>;
   getByEmail(email: string): Promise<User | null>;
+  getByWorkosId(workosUserId: string): Promise<User | null>;
   create(id: string, data: UserCreateInput): Promise<User>;
   update(userId: string, data: UserUpdateInput): Promise<User | null>;
+  /** Link a WorkOS user ID and update login metadata. Used during WorkOS auth provisioning. */
+  linkWorkosUser(userId: string, workosUserId: string, data?: { name?: string; avatarUrl?: string | null }): Promise<User | null>;
   listByTenant(tenantId: string): Promise<User[]>;
 }
 
@@ -50,6 +53,16 @@ export function createUserRepository(clients: DatabaseClients): UserRepository {
       return row ? mapUser(row) : null;
     },
 
+    async getByWorkosId(workosUserId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .select()
+        .from(users)
+        .where(and(eq(users.workosUserId, workosUserId), isNull(users.deletedAt)))
+        .limit(1);
+      return row ? mapUser(row) : null;
+    },
+
     async create(id, data) {
       const db = requireDatabase(clients);
       const [row] = await db
@@ -59,10 +72,27 @@ export function createUserRepository(clients: DatabaseClients): UserRepository {
           email: data.email,
           name: data.name,
           avatarUrl: data.avatarUrl ?? null,
+          workosUserId: data.workosUserId ?? null,
           status: "active",
         })
         .returning();
       return mapUser(row);
+    },
+
+    async linkWorkosUser(userId, workosUserId, data) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .update(users)
+        .set({
+          workosUserId,
+          lastLoginAt: new Date(),
+          updatedAt: new Date(),
+          ...(data?.name ? { name: data.name } : {}),
+          ...(data?.avatarUrl !== undefined ? { avatarUrl: data.avatarUrl } : {}),
+        })
+        .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+        .returning();
+      return row ? mapUser(row) : null;
     },
 
     async update(userId, data) {

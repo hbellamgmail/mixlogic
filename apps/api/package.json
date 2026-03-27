@@ -13,6 +13,7 @@
     "@dcop/types": "workspace:*",
     "@hono/node-server": "^1.0.0",
     "@trpc/server": "^11.0.0",
+    "@workos-inc/node": "^8.10.0",
     "dotenv": "^16.0.0",
     "hono": "^4.0.0",
     "superjson": "^2.0.0",

@@ -23,8 +23,11 @@ import { Hono } from "hono";
 import { checkDatabaseConnection, closeDatabaseClients, createDatabaseClients } from "@dcop/db";
 import { createLogger } from "@dcop/shared";
 
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+
 import { readApiEnv } from "./config";
 import { createContext } from "./context";
+import { getAuthorizationUrl, exchangeCodeForSession, loadSession, provisionWorkOSUser } from "./lib/workos";
 import { requestLogger } from "./middleware/request-logger";
 import { appRouter } from "./routers";
 import { setupRealtimeServer } from "./realtime";
@@ -80,6 +83,62 @@ app.get("/health", async (c) => {
     healthy ? 200 : 503,
   );
 });
+
+/* ------------------------------------------------------------------ */
+/*  Auth routes (WorkOS AuthKit)                                       */
+/* ------------------------------------------------------------------ */
+
+app.get("/auth/login", (c) => {
+  if (!env.WORKOS_CLIENT_ID) {
+    return c.json({ error: "WorkOS not configured" }, 500);
+  }
+  const url = getAuthorizationUrl(env);
+  return c.redirect(url);
+});
+
+app.get("/auth/callback", async (c) => {
+  const code = c.req.query("code");
+  if (!code) {
+    return c.json({ error: "Missing authorization code" }, 400);
+  }
+  try {
+    const { user: workosUser, sealedSession } = await exchangeCodeForSession(env, code);
+    await provisionWorkOSUser(clients, workosUser, state.defaultTenantId);
+    setCookie(c, "wos-session", sealedSession, {
+      path: "/",
+      httpOnly: true,
+      secure: env.NODE_ENV === "production",
+      sameSite: "Lax",
+      maxAge: 60 * 60 * 24 * 14, // 14 days
+    });
+    return c.redirect("/");
+  } catch (err) {
+    logger.error("Auth callback failed", err);
+    return c.json({ error: "Authentication failed" }, 500);
+  }
+});
+
+app.get("/auth/logout", async (c) => {
+  const cookieValue = getCookie(c, "wos-session");
+  deleteCookie(c, "wos-session", { path: "/" });
+
+  if (cookieValue && env.WORKOS_COOKIE_PASSWORD) {
+    try {
+      const session = loadSession(env, cookieValue);
+      const logoutUrl = await session.getLogoutUrl();
+      return c.redirect(logoutUrl);
+    } catch {
+      // Session expired or invalid — just clear cookie and redirect
+    }
+  }
+
+  const redirectTo = env.WORKOS_LOGOUT_REDIRECT_URI ?? "/";
+  return c.redirect(redirectTo);
+});
+
+/* ------------------------------------------------------------------ */
+/*  tRPC                                                               */
+/* ------------------------------------------------------------------ */
 
 app.all("/trpc/*", (c) =>
   fetchRequestHandler({

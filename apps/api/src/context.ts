@@ -62,7 +62,18 @@ import { mergePermissions, PRESET_ROLES } from "@dcop/shared";
 import type { TenantMembership, TenantRole, User, UserSession, PresetRoleSlug, RoleDefinition } from "@dcop/types";
 import type { ApiEnv } from "./config";
 import { type InvalidateResource, nudgeBus } from "./lib/event-bus";
+import { loadSession } from "./lib/workos";
 import type { ApiRuntimeState } from "./state";
+
+/* ------------------------------------------------------------------ */
+/*  Cookie parser (raw Request — no Hono context available)            */
+/* ------------------------------------------------------------------ */
+
+function getCookieFromRequest(request: Request, name: string): string | undefined {
+  const header = request.headers.get("cookie") ?? "";
+  const match = header.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+  return match?.[1];
+}
 
 /* ------------------------------------------------------------------ */
 /*  Legacy role → preset role mapping (backward compat)                */
@@ -159,19 +170,38 @@ export async function createContext(args: {
     auditLog: createAuditLogRepository(args.clients),
   };
 
-  // Dev-mode mock auth: resolve user from x-dev-user-email header
-  // SECURITY: Only process dev-mode header in non-production environments
   let user: User | null = null;
   let membership: TenantMembership | null = null;
   let session: UserSession | null = null;
 
-  const devEmail = args.env.NODE_ENV !== "production"
-    ? args.request.headers.get("x-dev-user-email")
-    : null;
-  if (devEmail && args.clients.database.configured) {
-    user = await repositories.user.getByEmail(devEmail);
-    if (user) {
-      membership = await repositories.membership.getByTenantAndUser(tenantId, user.id);
+  // Production auth: WorkOS sealed session from cookie
+  const sessionCookie = getCookieFromRequest(args.request, "wos-session");
+  if (sessionCookie && args.env.WORKOS_CLIENT_ID && args.clients.database.configured) {
+    try {
+      const sealed = loadSession(args.env, sessionCookie);
+      const authResult = await sealed.authenticate();
+      if (authResult.authenticated) {
+        user = await repositories.user.getByWorkosId(authResult.user.id);
+        if (user) {
+          membership = await repositories.membership.getByTenantAndUser(tenantId, user.id);
+        }
+      }
+    } catch {
+      // Invalid or expired session — fall through to dev-mode or unauthenticated
+    }
+  }
+
+  // Dev-mode mock auth: resolve user from x-dev-user-email header
+  // SECURITY: Only process dev-mode header in non-production environments
+  if (!user) {
+    const devEmail = args.env.NODE_ENV !== "production"
+      ? args.request.headers.get("x-dev-user-email")
+      : null;
+    if (devEmail && args.clients.database.configured) {
+      user = await repositories.user.getByEmail(devEmail);
+      if (user) {
+        membership = await repositories.membership.getByTenantAndUser(tenantId, user.id);
+      }
     }
   }
 

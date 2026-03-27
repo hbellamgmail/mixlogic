@@ -47,6 +47,9 @@ importers:
       '@trpc/server':
         specifier: ^11.0.0
         version: 11.12.0(typescript@5.9.3)
+      '@workos-inc/node':
+        specifier: ^8.10.0
+        version: 8.10.0
       dotenv:
         specifier: ^16.0.0
         version: 16.6.1
@@ -2386,6 +2389,10 @@ packages:
     engines: {node: ^14.18.0 || >=16.0.0}
     peerDependencies:
       vite: ^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0
+
+  '@workos-inc/node@8.10.0':
+    resolution: {integrity: sha512-3UqtU+QqITkQy77UZJumrZxb+4FcUjxgHfC4c186Q0rzSNDZ7YF7iNLWN7QB/q/26KbtgHlEpFS9GX75wUxSEQ==}
+    engines: {node: '>=20.15.0'}
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -6438,6 +6445,8 @@ snapshots:
       vite: 5.4.21(@types/node@22.19.15)(terser@5.46.1)
     transitivePeerDependencies:
       - supports-color
+
+  '@workos-inc/node@8.10.0': {}
 
   accepts@2.0.0:
     dependencies:

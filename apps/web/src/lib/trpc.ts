@@ -33,10 +33,13 @@ export function createTrpcClient() {
         url: "/trpc",
         transformer: superjson,
         headers() {
-          return {
+          const h: Record<string, string> = {
             "x-tenant-id": "demo-tenant",
-            "x-dev-user-email": currentDevEmail,
           };
+          if (import.meta.env.DEV) {
+            h["x-dev-user-email"] = currentDevEmail;
+          }
+          return h;
         },
       }),
     ],

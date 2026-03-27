@@ -27,6 +27,7 @@ import {
   Settings,
   Sun,
   Truck,
+  LogOut,
   UserCog,
 } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
@@ -208,17 +209,22 @@ function MobileSidebarLink({ item, onClose }: { item: NavDef; onClose: () => voi
 /* ------------------------------------------------------------------ */
 
 function UserDisplay({ collapsed }: { collapsed: boolean }) {
-  const { user, session } = useAuth();
+  const { user, session, logout } = useAuth();
   const name = user?.name ?? "User";
   const initials = name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const roleName = session?.roles[0]?.name ?? "Member";
 
   if (collapsed) {
     return (
-      <div className="flex justify-center py-2" title={`${name} (${roleName})`}>
-        <Avatar className="h-7 w-7">
-          <AvatarFallback className="text-xs">{initials}</AvatarFallback>
-        </Avatar>
+      <div className="flex flex-col items-center gap-1 py-2">
+        <div title={`${name} (${roleName})`}>
+          <Avatar className="h-7 w-7">
+            <AvatarFallback className="text-xs">{initials}</AvatarFallback>
+          </Avatar>
+        </div>
+        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={logout} title="Sign out">
+          <LogOut className="h-3.5 w-3.5" />
+        </Button>
       </div>
     );
   }
@@ -232,6 +238,9 @@ function UserDisplay({ collapsed }: { collapsed: boolean }) {
         <p className="truncate text-sm font-medium">{name}</p>
         <p className="truncate text-[11px] text-muted-foreground">{roleName}</p>
       </div>
+      <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={logout} title="Sign out">
+        <LogOut className="h-3.5 w-3.5" />
+      </Button>
     </div>
   );
 }
