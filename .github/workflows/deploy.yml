@@ -1,6 +1,13 @@
 name: Deploy
 
 on:
+  # Auto-deploy to prod when CI passes on main
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+  # Keep manual dispatch for deploying to staging or re-deploying prod
   workflow_dispatch:
     inputs:
       stage:
@@ -17,10 +24,15 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy to ${{ inputs.stage }}
+    name: Deploy to ${{ inputs.stage || 'prod' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ inputs.stage }}
+    environment: ${{ inputs.stage || 'prod' }}
+
+    # Only auto-deploy if CI succeeded (skip if CI failed)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
 
     steps:
       - uses: actions/checkout@v4
@@ -45,4 +57,4 @@ jobs:
           aws-region: us-east-1
 
       - name: Deploy with SST
-        run: npx sst deploy --stage ${{ inputs.stage }}
+        run: npx sst deploy --stage ${{ inputs.stage || 'prod' }}

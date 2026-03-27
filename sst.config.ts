@@ -81,6 +81,11 @@ export default $config({
         max: 2,
         cpuUtilization: 70,
       },
+      health: {
+        path: "/health",
+        port: 8080,
+        interval: "30 seconds",
+      },
       environment: {
         DATABASE_URL: database.host,
         REDIS_URL: redis.host,
