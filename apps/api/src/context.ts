@@ -184,6 +184,11 @@ export async function createContext(args: {
         user = await repositories.user.getByWorkosId(authResult.user.id);
         if (user) {
           membership = await repositories.membership.getByTenantAndUser(tenantId, user.id);
+          // Fallback: if no membership for requested tenant, use the user's first active membership
+          if (!membership) {
+            const all = await repositories.membership.listByUser(user.id);
+            membership = all.find((m) => m.status === "active") ?? all[0] ?? null;
+          }
         }
       }
     } catch {
@@ -201,6 +206,10 @@ export async function createContext(args: {
       user = await repositories.user.getByEmail(devEmail);
       if (user) {
         membership = await repositories.membership.getByTenantAndUser(tenantId, user.id);
+        if (!membership) {
+          const all = await repositories.membership.listByUser(user.id);
+          membership = all.find((m) => m.status === "active") ?? all[0] ?? null;
+        }
       }
     }
   }
