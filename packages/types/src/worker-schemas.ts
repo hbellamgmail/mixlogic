@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const workerTypeSchema = z.enum(["driver", "maintenance", "support", "yard"]);
 
@@ -54,3 +55,12 @@ export const workerUpdateSchema = workerCreateSchema.partial();
 
 export type WorkerCreateInput = z.infer<typeof workerCreateSchema>;
 export type WorkerUpdateInput = z.infer<typeof workerUpdateSchema>;
+
+export const workerCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  workerTypes: optionalCatalogFilterArray(workerTypeSchema),
+  statuses: optionalCatalogFilterArray(workerStatusSchema),
+});
+export type WorkerCatalogQueryInput = z.infer<typeof workerCatalogQuerySchema>;

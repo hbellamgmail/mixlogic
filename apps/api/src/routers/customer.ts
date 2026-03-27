@@ -1,4 +1,4 @@
-import { customerCreateSchema, customerUpdateSchema } from "@dcop/types";
+import { customerCreateSchema, customerUpdateSchema, customerCatalogQuerySchema } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -17,6 +17,10 @@ export const customerRouter = router({
       const rows = await ctx.repositories.customer.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(customerCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.customer.listCatalogPage(ctx.tenantId, input)),
 
   listByStatus: authedProcedure
     .input(z.object({ status: z.string() }))

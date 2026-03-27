@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
-import type { Plant, PlantCreateInput, PlantUpdateInput } from "@dcop/types";
+import type { Plant, PlantCatalogPage, PlantCatalogQueryInput, PlantCreateInput, PlantUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { plants } from "../schema";
@@ -10,10 +10,15 @@ import { retireUnifiedPricesByScope } from "./price-sync";
 export interface PlantConfigRepository {
   getById(plantId: string, tenantId: string): Promise<Plant | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Plant[]>;
+  listCatalogPage(tenantId: string, input: PlantCatalogQueryInput): Promise<PlantCatalogPage>;
   listByArea(areaId: string): Promise<Plant[]>;
   create(id: string, tenantId: string, data: PlantCreateInput): Promise<Plant>;
   update(plantId: string, tenantId: string, data: PlantUpdateInput): Promise<Plant | null>;
   softDelete(plantId: string, tenantId: string): Promise<boolean>;
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 export function createPlantConfigRepository(clients: DatabaseClients): PlantConfigRepository {
@@ -40,6 +45,53 @@ export function createPlantConfigRepository(clients: DatabaseClients): PlantConf
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapPlant);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      const conditions = [eq(plants.tenantId, tenantId), isNull(plants.deletedAt)];
+      if (input.statuses?.length) {
+        conditions.push(inArray(plants.status, input.statuses));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${plants.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${plants.externalId}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(plants)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      const rows = await db
+        .select()
+        .from(plants)
+        .where(and(...conditions))
+        .orderBy(asc(plants.name), asc(plants.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      return {
+        items: rows.map(mapPlant),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
     },
 
     async listByArea(areaId) {

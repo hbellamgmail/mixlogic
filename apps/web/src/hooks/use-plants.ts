@@ -1,4 +1,4 @@
-import type { Area, Plant, PlantConfigViewModel, PlantCreateInput, PlantUpdateInput } from "@dcop/types";
+import type { Area, Plant, PlantCatalogQueryInput, PlantConfigViewModel, PlantCreateInput, PlantUpdateInput } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate } from "@/lib/format";
@@ -69,41 +69,79 @@ function mapPlantToViewModel(plant: Plant, areaLookup: Map<string, Area>): Plant
   };
 }
 
-export function usePlants() {
+export function usePlants(catalogInput?: PlantCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const plantsQuery = trpc.plant.list.useQuery();
+  // Server-side paginated catalog query (used when catalogInput is provided)
+  const catalogQuery = trpc.plant.listCatalog.useQuery(
+    catalogInput ?? { page: 1, pageSize: 50 },
+    {
+      placeholderData: (previousData) => previousData,
+      enabled: !!catalogInput,
+    },
+  );
+
+  // Full list for summary metrics (lightweight — no filters)
+  const allPlantsQuery = trpc.plant.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+
   const areasQuery = trpc.area.list.useQuery();
 
   const createPlant = trpc.plant.create.useMutation({
     onSuccess: () => {
       utils.plant.list.invalidate();
+      utils.plant.listCatalog.invalidate();
       utils.area.list.invalidate();
     },
   });
   const updatePlantMut = trpc.plant.update.useMutation({
-    onSuccess: () => utils.plant.list.invalidate(),
+    onSuccess: () => {
+      utils.plant.list.invalidate();
+      utils.plant.listCatalog.invalidate();
+    },
   });
   const deletePlantMut = trpc.plant.delete.useMutation({
     onSuccess: () => {
       utils.plant.list.invalidate();
+      utils.plant.listCatalog.invalidate();
       utils.area.list.invalidate();
     },
   });
+
   // Build area lookup
   const areaLookup = new Map<string, Area>();
   for (const area of areasQuery.data ?? []) {
     areaLookup.set(area.id, area);
   }
 
-  const plants: PlantConfigViewModel[] = (plantsQuery.data ?? []).map((plant) =>
+  // Paginated items from server
+  const catalogItems: PlantConfigViewModel[] = (catalogQuery.data?.items ?? []).map((plant) =>
+    mapPlantToViewModel(plant, areaLookup),
+  );
+
+  // All items for summary metrics
+  const allPlants: PlantConfigViewModel[] = (allPlantsQuery.data ?? []).map((plant) =>
     mapPlantToViewModel(plant, areaLookup),
   );
 
   return {
-    plants,
-    isLoading: plantsQuery.isLoading,
-    error: plantsQuery.error,
+    // Catalog (paginated, filtered by server)
+    plants: catalogInput ? catalogItems : allPlants,
+    // Unfiltered list for summary metrics
+    allPlants,
+    // Pagination metadata from server
+    page: catalogQuery.data?.page ?? 1,
+    pageSize: catalogQuery.data?.pageSize ?? 50,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Loading / error
+    isLoading: catalogInput ? catalogQuery.isLoading : allPlantsQuery.isLoading,
+    error: catalogQuery.error ?? allPlantsQuery.error,
+    // Mutations
     addPlant: (input: PlantCreateInput) => createPlant.mutateAsync(input),
     updatePlant: (plantId: string, input: PlantUpdateInput) =>
       updatePlantMut.mutateAsync({ plantId, ...input }),

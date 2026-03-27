@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, isNull, like } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, like, or, sql } from "drizzle-orm";
 
-import type { Customer, CustomerCreateInput, CustomerUpdateInput } from "@dcop/types";
+import type { Customer, CustomerCatalogPage, CustomerCatalogQueryInput, CustomerCreateInput, CustomerUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { customers } from "../schema";
@@ -50,11 +50,16 @@ function mapCustomer(row: typeof customers.$inferSelect): Customer {
 export interface CustomerConfigRepository {
   getById(customerId: string, tenantId: string): Promise<Customer | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Customer[]>;
+  listCatalogPage(tenantId: string, input: CustomerCatalogQueryInput): Promise<CustomerCatalogPage>;
   listByStatus(tenantId: string, status: string): Promise<Customer[]>;
   create(id: string, tenantId: string, code: string, data: CustomerCreateInput): Promise<Customer>;
   update(customerId: string, tenantId: string, data: CustomerUpdateInput): Promise<Customer | null>;
   softDelete(customerId: string, tenantId: string): Promise<boolean>;
   listByCodePrefix(tenantId: string, prefix: string): Promise<{ code: string }[]>;
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 export function createCustomerConfigRepository(clients: DatabaseClients): CustomerConfigRepository {
@@ -81,6 +86,58 @@ export function createCustomerConfigRepository(clients: DatabaseClients): Custom
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapCustomer);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      const conditions = [eq(customers.tenantId, tenantId), isNull(customers.deletedAt)];
+      if (input.statuses?.length) {
+        conditions.push(inArray(customers.status, input.statuses));
+      }
+      if (input.creditStatuses?.length) {
+        conditions.push(inArray(customers.creditStatus, input.creditStatuses));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${customers.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${customers.code}, '')) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${customers.externalId}, '')) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${customers.email}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(customers)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      const rows = await db
+        .select()
+        .from(customers)
+        .where(and(...conditions))
+        .orderBy(asc(customers.name), asc(customers.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      return {
+        items: rows.map(mapCustomer),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
     },
 
     async listByStatus(tenantId, status) {

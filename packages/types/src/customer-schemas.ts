@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const customerStatusSchema = z.enum(["active", "inactive", "hold", "prospect"]);
 
@@ -73,3 +74,12 @@ export const customerUpdateSchema = customerCreateSchema.partial();
 
 export type CustomerCreateInput = z.infer<typeof customerCreateSchema>;
 export type CustomerUpdateInput = z.infer<typeof customerUpdateSchema>;
+
+export const customerCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  statuses: optionalCatalogFilterArray(customerStatusSchema),
+  creditStatuses: optionalCatalogFilterArray(creditStatusSchema),
+});
+export type CustomerCatalogQueryInput = z.infer<typeof customerCatalogQuerySchema>;

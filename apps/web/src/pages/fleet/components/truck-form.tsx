@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DialogFooter } from "@/components/ui/dialog";
+import { SheetFooter } from "@/components/ui/sheet";
 import { emptyToNull, nanToNull } from "@/lib/form-utils";
 
 const statusOptions = [
@@ -157,11 +157,11 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
-      <div className="space-y-5 px-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
       {/* Identity */}
       <div className="space-y-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Identity</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="truck-number">Truck Number *</Label>
@@ -204,7 +204,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
 
       {/* Vehicle Specs */}
       <div className="space-y-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Vehicle Specs</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Vehicle Specs</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="truck-type">Type *</Label>
@@ -303,7 +303,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
 
       {/* Assignment */}
       <div className="space-y-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Assignment</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assignment</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="truck-home-plant">Home Plant *</Label>
@@ -391,7 +391,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
 
       {/* Registration */}
       <div className="space-y-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Registration</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Registration</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="truck-vin">VIN</Label>
@@ -414,7 +414,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
 
       {/* Telematics */}
       <div className="space-y-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Telematics</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Telematics</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="truck-gps">GPS Device ID</Label>
@@ -433,7 +433,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
 
       {/* Compliance */}
       <div className="space-y-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Compliance</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Compliance</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="truck-dot">DOT Inspection Expiry</Label>
@@ -452,7 +452,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
 
       {/* Maintenance & Cost */}
       <div className="space-y-3">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Maintenance & Cost</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Maintenance & Cost</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="truck-odometer">Odometer</Label>
@@ -480,14 +480,14 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
       </div>
       </div>
 
-      <DialogFooter>
+      <SheetFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>Cancel</Button>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting
             ? (truck ? "Saving..." : "Adding...")
             : (truck ? "Save Changes" : "Add Truck")}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const jobStatusSchema = z.enum(["active", "completed", "on_hold", "cancelled"]);
 
@@ -79,3 +80,12 @@ export const jobUpdateSchema = jobCreateSchema.partial();
 
 export type JobCreateInput = z.infer<typeof jobCreateSchema>;
 export type JobUpdateInput = z.infer<typeof jobUpdateSchema>;
+
+export const jobCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  statuses: optionalCatalogFilterArray(jobStatusSchema),
+  segments: optionalCatalogFilterArray(segmentSchema),
+});
+export type JobCatalogQueryInput = z.infer<typeof jobCatalogQuerySchema>;

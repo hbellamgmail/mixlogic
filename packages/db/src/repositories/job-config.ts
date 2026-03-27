@@ -1,6 +1,6 @@
-import { and, asc, count, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
-import type { Job, JobCreateInput, JobUpdateInput } from "@dcop/types";
+import type { Job, JobCatalogPage, JobCatalogQueryInput, JobCreateInput, JobUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { jobs } from "../schema";
@@ -52,11 +52,16 @@ function mapJob(row: typeof jobs.$inferSelect): Job {
 export interface JobConfigRepository {
   getById(jobId: string, tenantId: string): Promise<Job | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Job[]>;
+  listCatalogPage(tenantId: string, input: JobCatalogQueryInput): Promise<JobCatalogPage>;
   listByCustomer(customerId: string, tenantId: string): Promise<Job[]>;
   create(id: string, tenantId: string, code: string, data: JobCreateInput): Promise<Job>;
   update(jobId: string, tenantId: string, data: JobUpdateInput): Promise<Job | null>;
   softDelete(jobId: string, tenantId: string): Promise<boolean>;
   countByTenant(tenantId: string): Promise<number>;
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 export function createJobConfigRepository(clients: DatabaseClients): JobConfigRepository {
@@ -83,6 +88,57 @@ export function createJobConfigRepository(clients: DatabaseClients): JobConfigRe
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapJob);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      const conditions = [eq(jobs.tenantId, tenantId), isNull(jobs.deletedAt)];
+      if (input.statuses?.length) {
+        conditions.push(inArray(jobs.status, input.statuses));
+      }
+      if (input.segments?.length) {
+        conditions.push(inArray(jobs.segment, input.segments));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${jobs.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${jobs.code}, '')) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${jobs.externalId}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(jobs)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      const rows = await db
+        .select()
+        .from(jobs)
+        .where(and(...conditions))
+        .orderBy(asc(jobs.code), asc(jobs.name), asc(jobs.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      return {
+        items: rows.map(mapJob),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
     },
 
     async listByCustomer(customerId, tenantId) {

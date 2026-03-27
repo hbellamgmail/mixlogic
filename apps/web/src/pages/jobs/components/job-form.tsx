@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { DialogFooter } from "@/components/ui/dialog";
+import { SheetFooter } from "@/components/ui/sheet";
 import { emptyToNull, nanToNull } from "@/lib/form-utils";
 
 const statusOptions = [
@@ -176,8 +176,8 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
-      <div className="space-y-5 px-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
         {/* Identity */}
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>
@@ -472,14 +472,14 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
         </div>
       </div>
 
-      <DialogFooter>
+      <SheetFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>Cancel</Button>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting
             ? (job ? "Saving..." : "Adding...")
             : (job ? "Save Changes" : "Add Job")}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }

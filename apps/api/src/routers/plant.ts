@@ -1,4 +1,4 @@
-import { plantCreateSchema, plantUpdateSchema } from "@dcop/types";
+import { plantCreateSchema, plantUpdateSchema, plantCatalogQuerySchema } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -17,6 +17,10 @@ export const plantRouter = router({
       const rows = await ctx.repositories.plant.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(plantCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.plant.listCatalogPage(ctx.tenantId, input)),
 
   listStatus: authedProcedure.query(({ ctx }) =>
     ctx.repositories.dispatcher.listPlantStatus(ctx.tenantId)),

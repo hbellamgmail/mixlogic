@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { addressSchema } from "./tenant-schemas";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const plantStatusSchema = z.enum(["online", "offline", "maintenance"]);
 
@@ -33,3 +34,11 @@ export const plantUpdateSchema = plantCreateSchema.partial();
 
 export type PlantCreateInput = z.infer<typeof plantCreateSchema>;
 export type PlantUpdateInput = z.infer<typeof plantUpdateSchema>;
+
+export const plantCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  statuses: optionalCatalogFilterArray(plantStatusSchema),
+});
+export type PlantCatalogQueryInput = z.infer<typeof plantCatalogQuerySchema>;

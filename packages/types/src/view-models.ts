@@ -942,6 +942,46 @@ export interface AdditiveCatalogPage {
   hasNext: boolean;
 }
 
+export interface PlantCatalogPage {
+  items: Plant[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface CustomerCatalogPage {
+  items: import("./entities").Customer[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface JobCatalogPage {
+  items: import("./entities").Job[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface WorkerCatalogPage {
+  items: import("./entities").Worker[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
 export interface PriceCatalogSummary {
   totalRules: number;
   activeRules: number;

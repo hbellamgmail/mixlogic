@@ -1,4 +1,4 @@
-import { jobCreateSchema, jobUpdateSchema } from "@dcop/types";
+import { jobCreateSchema, jobUpdateSchema, jobCatalogQuerySchema } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -17,6 +17,10 @@ export const jobRouter = router({
       const rows = await ctx.repositories.job.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(jobCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.job.listCatalogPage(ctx.tenantId, input)),
 
   listByCustomer: authedProcedure
     .input(z.object({ customerId: z.string() }))

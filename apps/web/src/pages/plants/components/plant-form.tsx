@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { DialogFooter } from "@/components/ui/dialog";
+import { SheetFooter } from "@/components/ui/sheet";
 import { emptyToNull, nanToNull } from "@/lib/form-utils";
 
 const statusOptions = [
@@ -105,8 +105,8 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5">
-      <div className="space-y-5 px-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
       {/* Identity */}
       <div className="space-y-3">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>
@@ -323,12 +323,12 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
       <input type="hidden" {...register("areaId")} />
       </div>
 
-      <DialogFooter>
+      <SheetFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>Cancel</Button>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : plant ? "Save Changes" : "Add Plant"}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }

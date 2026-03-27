@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { DialogFooter } from "@/components/ui/dialog";
+import { SheetFooter } from "@/components/ui/sheet";
 
 const statusOptions = [
   { value: "active", label: "Active" },
@@ -36,7 +36,8 @@ export function AreaForm({ area, onSubmit, onCancel, isSubmitting }: AreaFormPro
   });
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
       <div className="space-y-2">
         <Label htmlFor="area-name">Area Name</Label>
         <Input id="area-name" placeholder="e.g. Chicago Metro" {...register("name", { required: "Name is required" })} />
@@ -79,13 +80,14 @@ export function AreaForm({ area, onSubmit, onCancel, isSubmitting }: AreaFormPro
           {...register("description")}
         />
       </div>
+      </div>
 
-      <DialogFooter>
+      <SheetFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>Cancel</Button>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : area ? "Save Changes" : "Add Area"}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }

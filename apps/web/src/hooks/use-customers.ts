@@ -1,4 +1,4 @@
-import type { Customer, CustomerConfigViewModel, CustomerCreateInput, CustomerUpdateInput, Plant } from "@dcop/types";
+import type { Customer, CustomerCatalogQueryInput, CustomerConfigViewModel, CustomerCreateInput, CustomerUpdateInput, Plant } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatAddress } from "@/lib/format";
@@ -93,21 +93,43 @@ function mapCustomerToViewModel(
   };
 }
 
-export function useCustomers() {
+export function useCustomers(catalogInput?: CustomerCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const customersQuery = trpc.customer.list.useQuery();
+  // Server-side paginated catalog query (used when catalogInput is provided)
+  const catalogQuery = trpc.customer.listCatalog.useQuery(
+    catalogInput ?? { page: 1, pageSize: 50 },
+    {
+      placeholderData: (previousData) => previousData,
+      enabled: !!catalogInput,
+    },
+  );
+
+  // Full list for summary metrics (lightweight — no filters)
+  const allCustomersQuery = trpc.customer.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+
   const plantsQuery = trpc.plant.list.useQuery();
   const jobsQuery = trpc.job.list.useQuery();
 
   const createCustomerMut = trpc.customer.create.useMutation({
-    onSuccess: () => utils.customer.list.invalidate(),
+    onSuccess: () => {
+      utils.customer.list.invalidate();
+      utils.customer.listCatalog.invalidate();
+    },
   });
   const updateCustomerMut = trpc.customer.update.useMutation({
-    onSuccess: () => utils.customer.list.invalidate(),
+    onSuccess: () => {
+      utils.customer.list.invalidate();
+      utils.customer.listCatalog.invalidate();
+    },
   });
   const deleteCustomerMut = trpc.customer.delete.useMutation({
-    onSuccess: () => utils.customer.list.invalidate(),
+    onSuccess: () => {
+      utils.customer.list.invalidate();
+      utils.customer.listCatalog.invalidate();
+    },
   });
 
   // Plant lookup
@@ -122,15 +144,36 @@ export function useCustomers() {
     jobCountMap.set(job.customerId, (jobCountMap.get(job.customerId) ?? 0) + 1);
   }
 
-  const customers: CustomerConfigViewModel[] = (customersQuery.data ?? []).map((c) =>
+  // Paginated items from server
+  const catalogItems: CustomerConfigViewModel[] = (catalogQuery.data?.items ?? []).map((c) =>
+    mapCustomerToViewModel(c, plantLookup, jobCountMap),
+  );
+
+  // All items for summary metrics
+  const allCustomers: CustomerConfigViewModel[] = (allCustomersQuery.data ?? []).map((c) =>
     mapCustomerToViewModel(c, plantLookup, jobCountMap),
   );
 
   return {
-    customers,
+    // Catalog (paginated, filtered by server)
+    customers: catalogInput ? catalogItems : allCustomers,
+    // Unfiltered list for summary metrics
+    allCustomers,
     plants: plantsQuery.data ?? [],
-    isLoading: customersQuery.isLoading || plantsQuery.isLoading || jobsQuery.isLoading,
-    error: customersQuery.error || plantsQuery.error || jobsQuery.error,
+    // Pagination metadata from server
+    page: catalogQuery.data?.page ?? 1,
+    pageSize: catalogQuery.data?.pageSize ?? 50,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Loading / error
+    isLoading: catalogInput
+      ? catalogQuery.isLoading
+      : allCustomersQuery.isLoading || plantsQuery.isLoading || jobsQuery.isLoading,
+    error: catalogQuery.error ?? allCustomersQuery.error ?? plantsQuery.error ?? jobsQuery.error,
+    // Mutations
     addCustomer: (input: CustomerCreateInput) => createCustomerMut.mutateAsync(input),
     updateCustomer: (customerId: string, input: CustomerUpdateInput) =>
       updateCustomerMut.mutateAsync({ customerId, ...input }),

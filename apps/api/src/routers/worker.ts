@@ -1,4 +1,4 @@
-import { workerCreateSchema, workerUpdateSchema } from "@dcop/types";
+import { workerCreateSchema, workerUpdateSchema, workerCatalogQuerySchema } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -17,6 +17,10 @@ export const workerRouter = router({
       const rows = await ctx.repositories.worker.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(workerCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.worker.listCatalogPage(ctx.tenantId, input)),
 
   getById: authedProcedure
     .input(z.object({ workerId: z.string() }))

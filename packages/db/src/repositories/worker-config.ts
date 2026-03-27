@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
-import type { Worker, WorkerCreateInput, WorkerUpdateInput } from "@dcop/types";
+import type { Worker, WorkerCatalogPage, WorkerCatalogQueryInput, WorkerCreateInput, WorkerUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { workers } from "../schema";
@@ -50,11 +50,16 @@ function mapWorker(row: typeof workers.$inferSelect): Worker {
 export interface WorkerConfigRepository {
   getById(workerId: string, tenantId: string): Promise<Worker | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Worker[]>;
+  listCatalogPage(tenantId: string, input: WorkerCatalogQueryInput): Promise<WorkerCatalogPage>;
   listByPlant(plantId: string): Promise<Worker[]>;
   listByType(tenantId: string, workerType: string): Promise<Worker[]>;
   create(id: string, tenantId: string, data: WorkerCreateInput): Promise<Worker>;
   update(workerId: string, tenantId: string, data: WorkerUpdateInput): Promise<Worker | null>;
   softDelete(workerId: string, tenantId: string): Promise<boolean>;
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 export function createWorkerConfigRepository(clients: DatabaseClients): WorkerConfigRepository {
@@ -81,6 +86,57 @@ export function createWorkerConfigRepository(clients: DatabaseClients): WorkerCo
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapWorker);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      const conditions = [eq(workers.tenantId, tenantId), isNull(workers.deletedAt)];
+      if (input.workerTypes?.length) {
+        conditions.push(inArray(workers.workerType, input.workerTypes));
+      }
+      if (input.statuses?.length) {
+        conditions.push(inArray(workers.status, input.statuses));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${workers.firstName}) like ${pattern} escape '\\'`,
+            sql`lower(${workers.lastName}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${workers.externalId}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(workers)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      const rows = await db
+        .select()
+        .from(workers)
+        .where(and(...conditions))
+        .orderBy(asc(workers.lastName), asc(workers.firstName), asc(workers.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      return {
+        items: rows.map(mapWorker),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
     },
 
     async listByPlant(plantId) {
