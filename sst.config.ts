@@ -33,6 +33,9 @@ export default $config({
     const eventArchive = new sst.aws.Bucket("EventArchive", {});
 
     const internalApiSecret = new sst.Secret("InternalApiSecret");
+    const workosClientId = new sst.Secret("WorkosClientId");
+    const workosApiKey = new sst.Secret("WorkosApiKey");
+    const workosCookiePassword = new sst.Secret("WorkosCookiePassword");
 
     const cluster = new sst.aws.Cluster("AppCluster", { vpc });
 
@@ -56,8 +59,13 @@ export default $config({
         EVENT_QUEUE_URL: eventQueue.url,
         DEAD_LETTER_QUEUE_URL: deadLetterQueue.url,
         EVENT_ARCHIVE_BUCKET: eventArchive.name,
+        WORKOS_CLIENT_ID: workosClientId.value,
+        WORKOS_API_KEY: workosApiKey.value,
+        WORKOS_COOKIE_PASSWORD: workosCookiePassword.value,
+        WORKOS_REDIRECT_URI: $interpolate`${api.url}/auth/callback`,
+        WORKOS_LOGOUT_REDIRECT_URI: $interpolate`${api.url}`,
       },
-      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret],
+      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword],
     });
 
     const web = new sst.aws.StaticSite("Web", {

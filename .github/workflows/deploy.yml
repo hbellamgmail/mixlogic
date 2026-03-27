@@ -51,7 +51,11 @@ jobs:
         run: docker logout
 
       - name: Set SST secrets
-        run: npx sst secret set InternalApiSecret "${{ secrets.INTERNAL_API_SECRET }}" --stage ${{ inputs.stage || 'prod' }}
+        run: |
+          npx sst secret set InternalApiSecret "${{ secrets.INTERNAL_API_SECRET }}" --stage ${{ inputs.stage || 'prod' }}
+          npx sst secret set WorkosClientId "${{ secrets.WORKOS_CLIENT_ID }}" --stage ${{ inputs.stage || 'prod' }}
+          npx sst secret set WorkosApiKey "${{ secrets.WORKOS_API_KEY }}" --stage ${{ inputs.stage || 'prod' }}
+          npx sst secret set WorkosCookiePassword "${{ secrets.WORKOS_COOKIE_PASSWORD }}" --stage ${{ inputs.stage || 'prod' }}
 
       - name: Deploy with SST
         run: npx sst deploy --stage ${{ inputs.stage || 'prod' }}
