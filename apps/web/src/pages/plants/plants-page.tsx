@@ -1,9 +1,11 @@
 import type { AreaConfigViewModel, AreaCreateInput, PlantCatalogQueryInput, PlantConfigViewModel, PlantCreateInput } from "@dcop/types";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Factory, List, Map as MapIcon, MapPin, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { useAuth } from "@/hooks/use-auth";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
 import { FilterBar } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
@@ -74,6 +76,9 @@ function toFilterValues<T extends string>(values: Set<string> | undefined): T[] 
 }
 
 export function PlantsPage() {
+  const { can } = useAuth();
+  const canWrite = can("plant_ops", "write");
+
   const { areas, isLoading: areasLoading, error: areasError, addArea, updateArea, deleteArea } = useAreas();
 
   // Collapse state: all expanded by default
@@ -291,57 +296,12 @@ export function PlantsPage() {
               Manage your areas and batch plants.
             </p>
           </div>
-          <Button onClick={() => setAddAreaOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Area
-          </Button>
-        </div>
-
-        {/* Summary metrics */}
-        <MetricCardGrid
-          items={[
-            { label: "Total Plants", value: totalPlants },
-            { label: "Online", value: onlinePlants },
-            { label: "Maintenance", value: maintenancePlants },
-            { label: "Offline", value: offlinePlants },
-            { label: "Capacity", value: totalCapacity, detail: "yd/day" },
-            { label: "Lanes", value: totalLanes },
-          ]}
-        />
-
-        {/* Filters + View toggle */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-1 items-center gap-2">
-            <FilterBar
-              dimensions={FILTER_DIMENSIONS}
-              filters={filters}
-              onFiltersChange={setFilters}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              searchPlaceholder="Search plants..."
-            />
-          </div>
-          {/* View toggle */}
-          <div className="inline-flex shrink-0 rounded-md border">
-            <Button
-              variant={viewMode === "list" ? "default" : "ghost"}
-              size="sm"
-              className="rounded-r-none border-0"
-              onClick={() => setViewMode("list")}
-            >
-              <List className="mr-1.5 h-3.5 w-3.5" />
-              List
+          {canWrite && (
+            <Button onClick={() => setAddAreaOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Area
             </Button>
-            <Button
-              variant={viewMode === "map" ? "default" : "ghost"}
-              size="sm"
-              className="rounded-l-none border-0"
-              onClick={() => setViewMode("map")}
-            >
-              <MapIcon className="mr-1.5 h-3.5 w-3.5" />
-              Map
-            </Button>
-          </div>
+          )}
         </div>
 
         {/* Empty state */}
@@ -355,18 +315,45 @@ export function PlantsPage() {
           </Card>
         )}
 
-        {/* Map view */}
-        {viewMode === "map" && areas.length > 0 && (
-          <Suspense fallback={<div className="flex h-[560px] items-center justify-center rounded-lg border"><p className="text-sm text-muted-foreground">Loading map...</p></div>}>
-            <PlantMapView
-              plants={plants}
-              onEditPlant={(plant) => setEditingPlant(plant)}
-            />
-          </Suspense>
-        )}
+        {areas.length > 0 && (
+        <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+          <TabsList>
+            <TabsTrigger value="list">
+              <List className="mr-1.5 h-3.5 w-3.5" />
+              List
+            </TabsTrigger>
+            <TabsTrigger value="map">
+              <MapIcon className="mr-1.5 h-3.5 w-3.5" />
+              Map
+            </TabsTrigger>
+          </TabsList>
 
-        {/* List view — Area groups */}
-        {viewMode === "list" && areas.map((area) => {
+          <TabsContent value="list">
+            <div className="space-y-4">
+              {/* Summary metrics */}
+              <MetricCardGrid
+                items={[
+                  { label: "Total Plants", value: totalPlants },
+                  { label: "Online", value: onlinePlants },
+                  { label: "Maintenance", value: maintenancePlants },
+                  { label: "Offline", value: offlinePlants },
+                  { label: "Capacity", value: totalCapacity, detail: "yd/day" },
+                  { label: "Lanes", value: totalLanes },
+                ]}
+              />
+
+              {/* Filters */}
+              <FilterBar
+                dimensions={FILTER_DIMENSIONS}
+                filters={filters}
+                onFiltersChange={setFilters}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search plants..."
+              />
+
+              {/* Area groups */}
+              {areas.map((area) => {
           const areaPlants = plants.filter((p) => p.areaId === area.id);
           const allAreaPlants = allPlants.filter((p) => p.areaId === area.id);
           const isOpen = !collapsed[area.id];
@@ -379,6 +366,7 @@ export function PlantsPage() {
               <AreaGroupHeader
                 area={{ ...area, plantCount: allAreaPlants.length }}
                 isOpen={isOpen}
+                canWrite={canWrite}
                 onEdit={() => setEditingArea(area)}
                 onDelete={() => setDeletingArea(area)}
                 onAddPlant={() => setAddPlantAreaId(area.id)}
@@ -434,25 +422,27 @@ export function PlantsPage() {
                                 title={plant.batchPanelLabel ?? "Not configured"}
                               />
                             </TableCell>
-                            <TableCell>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => setEditingPlant(plant)}>
-                                    <Pencil className="mr-2 h-4 w-4" />
-                                    Edit
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingPlant(plant)}>
-                                    <Trash2 className="mr-2 h-4 w-4" />
-                                    Delete
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </TableCell>
+                            {canWrite && (
+                              <TableCell>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onClick={() => setEditingPlant(plant)}>
+                                      <Pencil className="mr-2 h-4 w-4" />
+                                      Edit
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingPlant(plant)}>
+                                      <Trash2 className="mr-2 h-4 w-4" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </TableCell>
+                            )}
                           </TableRow>
                         ))}
                       </TableBody>
@@ -497,14 +487,27 @@ export function PlantsPage() {
           </div>
         )}
 
-        {/* Filtered empty state */}
-        {totalPlants > 0 && plants.length === 0 && (
-          <Card className="flex flex-col items-center justify-center py-12 text-center">
-            <p className="text-sm font-medium">No matching plants</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Try adjusting your filters or search query.
-            </p>
-          </Card>
+              {/* Filtered empty state */}
+              {totalPlants > 0 && plants.length === 0 && (
+                <Card className="flex flex-col items-center justify-center py-12 text-center">
+                  <p className="text-sm font-medium">No matching plants</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Try adjusting your filters or search query.
+                  </p>
+                </Card>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="map">
+            <Suspense fallback={<div className="flex h-[560px] items-center justify-center rounded-lg border"><p className="text-sm text-muted-foreground">Loading map...</p></div>}>
+              <PlantMapView
+                plants={plants}
+                onEditPlant={(plant) => setEditingPlant(plant)}
+              />
+            </Suspense>
+          </TabsContent>
+        </Tabs>
         )}
       </div>
 
