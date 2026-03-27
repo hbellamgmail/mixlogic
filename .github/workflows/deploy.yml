@@ -44,5 +44,8 @@ jobs:
           role-to-assume: ${{ secrets.DCOP_AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
 
+      - name: Set SST secrets
+        run: npx sst secret set InternalApiSecret "${{ secrets.INTERNAL_API_SECRET }}" --stage ${{ inputs.stage || 'prod' }}
+
       - name: Deploy with SST
         run: npx sst deploy --stage ${{ inputs.stage || 'prod' }}
