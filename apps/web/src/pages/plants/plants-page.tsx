@@ -1,9 +1,11 @@
 import type { AreaConfigViewModel, AreaCreateInput, PlantConfigViewModel, PlantCreateInput } from "@dcop/types";
-import { lazy, Suspense, useMemo, useState } from "react";
-import { Factory, List, Map as MapIcon, MapPin, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Factory, List, Map as MapIcon, MapPin, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import type { FilterDimension, FilterState } from "@/components/faceted-filter";
+import { FilterBar, matchesFilter } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +25,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -45,7 +53,17 @@ const PlantMapView = lazy(() =>
 
 type ViewMode = "list" | "map";
 
-type StatusFilter = "all" | "online" | "offline" | "maintenance";
+const FILTER_DIMENSIONS: FilterDimension[] = [
+  {
+    key: "status",
+    label: "Status",
+    options: [
+      { value: "online", label: "Online" },
+      { value: "offline", label: "Offline" },
+      { value: "maintenance", label: "Maintenance" },
+    ],
+  },
+];
 
 export function PlantsPage() {
   const { areas, isLoading: areasLoading, error: areasError, addArea, updateArea, deleteArea } = useAreas();
@@ -57,17 +75,17 @@ export function PlantsPage() {
   // Collapse state: all expanded by default
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
-  // Area dialogs
+  // Area sheets / dialogs
   const [addAreaOpen, setAddAreaOpen] = useState(false);
   const [editingArea, setEditingArea] = useState<AreaConfigViewModel | null>(null);
   const [deletingArea, setDeletingArea] = useState<AreaConfigViewModel | null>(null);
 
-  // Plant dialogs
+  // Plant sheets / dialogs
   const [addPlantAreaId, setAddPlantAreaId] = useState<string | null>(null);
   const [editingPlant, setEditingPlant] = useState<PlantConfigViewModel | null>(null);
   const [deletingPlant, setDeletingPlant] = useState<PlantConfigViewModel | null>(null);
 
-  // Submission guard
+  // Submission guards
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -75,14 +93,24 @@ export function PlantsPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
 
   // Filters
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [filters, setFilters] = useState<FilterState>({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+
+  // Debounce search (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   /* ---- Filtered plants ---- */
   const filtered = useMemo(() => {
-    let result = statusFilter === "all" ? plants : plants.filter((p) => p.status === statusFilter);
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    let result = plants;
+    result = result.filter((p) => matchesFilter(filters.status, p.status));
+    if (debouncedSearchQuery) {
+      const q = debouncedSearchQuery.toLowerCase();
       result = result.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
@@ -93,7 +121,7 @@ export function PlantsPage() {
       );
     }
     return result;
-  }, [plants, statusFilter, searchQuery]);
+  }, [plants, filters, debouncedSearchQuery]);
 
   function toggleArea(areaId: string) {
     setCollapsed((prev) => ({ ...prev, [areaId]: !prev[areaId] }));
@@ -214,6 +242,8 @@ export function PlantsPage() {
     );
   }
 
+  const isFiltered = Object.values(filters).some((s) => s && s.size > 0) || debouncedSearchQuery !== "";
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -243,52 +273,38 @@ export function PlantsPage() {
           ]}
         />
 
-        {/* Search + Status filter + View toggle */}
+        {/* Filters + View toggle */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            {(["all", "online", "maintenance", "offline"] as const).map((s) => (
-              <Button
-                key={s}
-                variant={statusFilter === s ? "default" : "outline"}
-                size="sm"
-                onClick={() => setStatusFilter(s)}
-              >
-                {s === "all" ? "All" : capitalize(s)}
-              </Button>
-            ))}
-
-            <div className="ml-2 h-5 w-px bg-border" />
-
-            {/* View toggle */}
-            <div className="inline-flex rounded-md border">
-              <Button
-                variant={viewMode === "list" ? "default" : "ghost"}
-                size="sm"
-                className="rounded-r-none border-0"
-                onClick={() => setViewMode("list")}
-              >
-                <List className="mr-1.5 h-3.5 w-3.5" />
-                List
-              </Button>
-              <Button
-                variant={viewMode === "map" ? "default" : "ghost"}
-                size="sm"
-                className="rounded-l-none border-0"
-                onClick={() => setViewMode("map")}
-              >
-                <MapIcon className="mr-1.5 h-3.5 w-3.5" />
-                Map
-              </Button>
-            </div>
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search plants..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
+          <div className="flex flex-1 items-center gap-2">
+            <FilterBar
+              dimensions={FILTER_DIMENSIONS}
+              filters={filters}
+              onFiltersChange={setFilters}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              searchPlaceholder="Search plants..."
             />
+          </div>
+          {/* View toggle */}
+          <div className="inline-flex shrink-0 rounded-md border">
+            <Button
+              variant={viewMode === "list" ? "default" : "ghost"}
+              size="sm"
+              className="rounded-r-none border-0"
+              onClick={() => setViewMode("list")}
+            >
+              <List className="mr-1.5 h-3.5 w-3.5" />
+              List
+            </Button>
+            <Button
+              variant={viewMode === "map" ? "default" : "ghost"}
+              size="sm"
+              className="rounded-l-none border-0"
+              onClick={() => setViewMode("map")}
+            >
+              <MapIcon className="mr-1.5 h-3.5 w-3.5" />
+              Map
+            </Button>
           </div>
         </div>
 
@@ -318,7 +334,6 @@ export function PlantsPage() {
           const areaPlants = filtered.filter((p) => p.areaId === area.id);
           const allAreaPlants = plants.filter((p) => p.areaId === area.id);
           const isOpen = !collapsed[area.id];
-          const isFiltered = statusFilter !== "all" || searchQuery.trim() !== "";
           const showArea = !isFiltered || areaPlants.length > 0;
 
           if (!showArea) return null;
@@ -414,24 +429,24 @@ export function PlantsPage() {
         })}
       </div>
 
-      {/* Add Area dialog */}
-      <Dialog open={addAreaOpen} onOpenChange={setAddAreaOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add Area</DialogTitle>
-            <DialogDescription>Create a new dispatch area to group plants.</DialogDescription>
-          </DialogHeader>
+      {/* Add Area sheet */}
+      <Sheet open={addAreaOpen} onOpenChange={setAddAreaOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Add Area</SheetTitle>
+            <SheetDescription>Create a new dispatch area to group plants.</SheetDescription>
+          </SheetHeader>
           <AreaForm onSubmit={handleAddArea} onCancel={() => setAddAreaOpen(false)} isSubmitting={isSaving} />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Area dialog */}
-      <Dialog open={!!editingArea} onOpenChange={(open) => { if (!open) setEditingArea(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Area</DialogTitle>
-            <DialogDescription>Update area details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Area sheet */}
+      <Sheet open={!!editingArea} onOpenChange={(open) => { if (!open) setEditingArea(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Area</SheetTitle>
+            <SheetDescription>Update area details.</SheetDescription>
+          </SheetHeader>
           {editingArea && (
             <AreaForm
               key={editingArea.id}
@@ -441,8 +456,8 @@ export function PlantsPage() {
               isSubmitting={isSaving}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete Area confirmation */}
       <Dialog open={!!deletingArea} onOpenChange={(open) => { if (!open) setDeletingArea(null); }}>
@@ -462,13 +477,13 @@ export function PlantsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Add Plant dialog */}
-      <Dialog open={!!addPlantAreaId} onOpenChange={(open) => { if (!open) setAddPlantAreaId(null); }}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Add Plant</DialogTitle>
-            <DialogDescription>Register a new batch plant in {areas.find((a) => a.id === addPlantAreaId)?.name ?? "this area"}.</DialogDescription>
-          </DialogHeader>
+      {/* Add Plant sheet */}
+      <Sheet open={!!addPlantAreaId} onOpenChange={(open) => { if (!open) setAddPlantAreaId(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Add Plant</SheetTitle>
+            <SheetDescription>Register a new batch plant in {areas.find((a) => a.id === addPlantAreaId)?.name ?? "this area"}.</SheetDescription>
+          </SheetHeader>
           {addPlantAreaId && (
             <PlantForm
               key={addPlantAreaId}
@@ -478,16 +493,16 @@ export function PlantsPage() {
               isSubmitting={isSaving}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Plant dialog */}
-      <Dialog open={!!editingPlant} onOpenChange={(open) => { if (!open) setEditingPlant(null); }}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit Plant</DialogTitle>
-            <DialogDescription>Update plant details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Plant sheet */}
+      <Sheet open={!!editingPlant} onOpenChange={(open) => { if (!open) setEditingPlant(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Plant</SheetTitle>
+            <SheetDescription>Update plant details.</SheetDescription>
+          </SheetHeader>
           {editingPlant && (
             <PlantForm
               key={editingPlant.id}
@@ -498,8 +513,8 @@ export function PlantsPage() {
               isSubmitting={isSaving}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete Plant confirmation */}
       <Dialog open={!!deletingPlant} onOpenChange={(open) => { if (!open) setDeletingPlant(null); }}>

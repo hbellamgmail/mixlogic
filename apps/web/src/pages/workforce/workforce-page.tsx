@@ -1,19 +1,15 @@
 import type { WorkerConfigViewModel, WorkerCreateInput } from "@dcop/types";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import type { FilterDimension, FilterState } from "@/components/faceted-filter";
+import { FilterBar, matchesFilter } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +18,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -33,7 +42,29 @@ import {
 import { useWorkers } from "@/hooks/use-workers";
 import { WorkerForm } from "./components/worker-form";
 
-type WorkerTypeFilter = "all" | "driver" | "maintenance" | "support" | "yard";
+const PAGE_SIZE = 50;
+
+const FILTER_DIMENSIONS: FilterDimension[] = [
+  {
+    key: "workerType",
+    label: "Type",
+    options: [
+      { value: "driver", label: "Driver" },
+      { value: "maintenance", label: "Maintenance" },
+      { value: "support", label: "Support" },
+      { value: "yard", label: "Yard" },
+    ],
+  },
+  {
+    key: "status",
+    label: "Status",
+    options: [
+      { value: "active", label: "Active" },
+      { value: "inactive", label: "Inactive" },
+      { value: "on_leave", label: "On Leave" },
+    ],
+  },
+];
 
 const statusBadgeVariant = {
   active: "success",
@@ -69,14 +100,61 @@ function capitalize(s: string) {
 export function WorkforcePage() {
   const { workers, plants, isLoading, error, addWorker, updateWorker, deleteWorker } = useWorkers();
 
+  // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
   const [editingWorker, setEditingWorker] = useState<WorkerConfigViewModel | null>(null);
   const [deletingWorker, setDeletingWorker] = useState<WorkerConfigViewModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [typeFilter, setTypeFilter] = useState<WorkerTypeFilter>("all");
+
+  // Filters
+  const [filters, setFilters] = useState<FilterState>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+
+  // Pagination
+  const [page, setPage] = useState(1);
+
+  // Debounce search (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset page on filter/search change
+  useEffect(() => {
+    setPage(1);
+  }, [filters, debouncedSearchQuery]);
 
   /* ---- Filtered list ---- */
-  const filtered = typeFilter === "all" ? workers : workers.filter((w) => w.workerType === typeFilter);
+  const filtered = useMemo(() => {
+    let result = workers;
+    result = result.filter((w) => matchesFilter(filters.workerType, w.workerType));
+    result = result.filter((w) => matchesFilter(filters.status, w.status));
+    if (debouncedSearchQuery) {
+      const q = debouncedSearchQuery.toLowerCase();
+      result = result.filter(
+        (w) =>
+          w.name.toLowerCase().includes(q) ||
+          w.firstName.toLowerCase().includes(q) ||
+          w.lastName.toLowerCase().includes(q) ||
+          (w.externalId ?? "").toLowerCase().includes(q) ||
+          w.homePlantName.toLowerCase().includes(q),
+      );
+    }
+    return result;
+  }, [workers, filters, debouncedSearchQuery]);
+
+  /* ---- Pagination ---- */
+  const totalItems = filtered.length;
+  const totalPages = Math.max(Math.ceil(totalItems / PAGE_SIZE), 1);
+  const currentPage = Math.min(page, totalPages);
+  const hasPrevious = currentPage > 1;
+  const hasNext = currentPage < totalPages;
+  const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
+  const paginatedItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   /* ---- Summary metrics ---- */
   const totalWorkers = workers.length;
@@ -165,135 +243,172 @@ export function WorkforcePage() {
           ]}
         />
 
-        {/* Type filter */}
-        <div className="flex flex-wrap gap-2">
-          {(["all", "driver", "maintenance", "support", "yard"] as const).map((t) => (
-            <Button
-              key={t}
-              variant={typeFilter === t ? "default" : "outline"}
-              size="sm"
-              onClick={() => setTypeFilter(t)}
-            >
-              {t === "all" ? "All" : capitalize(t)}
-            </Button>
-          ))}
-        </div>
+        {/* Filters */}
+        <FilterBar
+          dimensions={FILTER_DIMENSIONS}
+          filters={filters}
+          onFiltersChange={setFilters}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search workers..."
+        />
 
         {/* Empty state */}
-        {filtered.length === 0 && (
+        {workers.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <Users className="mb-3 h-10 w-10 text-muted-foreground/50" />
-            <p className="text-sm font-medium">
-              {workers.length === 0 ? "No workers yet" : "No matching workers"}
-            </p>
+            <p className="text-sm font-medium">No workers yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {workers.length === 0
-                ? "Add your first worker to start managing your workforce."
-                : "Try a different filter."}
+              Add your first worker to start managing your workforce.
             </p>
           </Card>
         )}
 
         {/* Workforce table */}
-        {filtered.length > 0 && (
-          <Card>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Home Plant</TableHead>
-                  <TableHead>CDL</TableHead>
-                  <TableHead>HOS</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-20" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((w) => (
-                  <TableRow key={w.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                          {w.initials}
-                        </span>
-                        <span className="font-medium">{w.name}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={typeBadgeVariant[w.workerType]}>{w.workerTypeLabel}</Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{w.homePlantName}</TableCell>
-                    <TableCell>
-                      {w.workerType === "driver" ? (
-                        <Badge variant={cdlBadgeVariant[w.cdlExpiryStatus]}>{cdlLabel[w.cdlExpiryStatus]}</Badge>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {w.workerType === "driver" && w.hoursUsedToday != null && w.hoursDailyLimit != null ? (
-                        <span className={w.hosWarning ? "font-medium text-destructive" : "text-muted-foreground"}>
-                          {w.hoursUsedToday.toFixed(1)} / {w.hoursDailyLimit}
-                        </span>
-                      ) : w.workerType === "driver" && w.hoursDailyLimit != null ? (
-                        <span className="text-muted-foreground">— / {w.hoursDailyLimit}</span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={statusBadgeVariant[w.status]}>{capitalize(w.status)}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setEditingWorker(w)}>
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingWorker(w)}>
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
+        {paginatedItems.length > 0 && (
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead className="hidden sm:table-cell">Home Plant</TableHead>
+                    <TableHead className="hidden md:table-cell">CDL</TableHead>
+                    <TableHead className="hidden md:table-cell">HOS</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="w-12" />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {paginatedItems.map((w) => (
+                    <TableRow key={w.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
+                            {w.initials}
+                          </span>
+                          <div>
+                            <span className="font-medium">{w.name}</span>
+                            <div className="text-xs text-muted-foreground sm:hidden">{w.homePlantName}</div>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={typeBadgeVariant[w.workerType]}>{w.workerTypeLabel}</Badge>
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell text-muted-foreground">{w.homePlantName}</TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        {w.workerType === "driver" ? (
+                          <Badge variant={cdlBadgeVariant[w.cdlExpiryStatus]}>{cdlLabel[w.cdlExpiryStatus]}</Badge>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        {w.workerType === "driver" && w.hoursUsedToday != null && w.hoursDailyLimit != null ? (
+                          <span className={w.hosWarning ? "font-medium text-destructive" : "text-muted-foreground"}>
+                            {w.hoursUsedToday.toFixed(1)} / {w.hoursDailyLimit}
+                          </span>
+                        ) : w.workerType === "driver" && w.hoursDailyLimit != null ? (
+                          <span className="text-muted-foreground">— / {w.hoursDailyLimit}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusBadgeVariant[w.status]}>{capitalize(w.status)}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setEditingWorker(w)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingWorker(w)}>
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Pagination footer */}
+            <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm text-muted-foreground">
+                Showing {pageStart}–{pageEnd} of {totalItems} workers
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <span className="text-sm text-muted-foreground">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(Math.max(currentPage - 1, 1))}
+                    disabled={!hasPrevious}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(currentPage + 1)}
+                    disabled={!hasNext}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Filtered empty state */}
+        {workers.length > 0 && filtered.length === 0 && (
+          <Card className="flex flex-col items-center justify-center py-12 text-center">
+            <p className="text-sm font-medium">No matching workers</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try adjusting your filters or search query.
+            </p>
           </Card>
         )}
       </div>
 
-      {/* Add Worker dialog */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Worker</DialogTitle>
-            <DialogDescription>Add a new driver, maintenance, support, or yard worker.</DialogDescription>
-          </DialogHeader>
+      {/* Add Worker sheet */}
+      <Sheet open={addOpen} onOpenChange={setAddOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>Add Worker</SheetTitle>
+            <SheetDescription>Add a new driver, maintenance, support, or yard worker.</SheetDescription>
+          </SheetHeader>
           <WorkerForm
             plants={plants}
             onSubmit={handleAdd}
             onCancel={() => setAddOpen(false)}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Worker dialog */}
-      <Dialog open={!!editingWorker} onOpenChange={(open) => { if (!open) setEditingWorker(null); }}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Worker</DialogTitle>
-            <DialogDescription>Update worker details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Worker sheet */}
+      <Sheet open={!!editingWorker} onOpenChange={(open) => { if (!open) setEditingWorker(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>Edit Worker</SheetTitle>
+            <SheetDescription>Update worker details.</SheetDescription>
+          </SheetHeader>
           {editingWorker && (
             <WorkerForm
               key={editingWorker.id}
@@ -303,8 +418,8 @@ export function WorkforcePage() {
               onCancel={() => setEditingWorker(null)}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete confirmation dialog */}
       <Dialog open={!!deletingWorker} onOpenChange={(open) => { if (!open) setDeletingWorker(null); }}>

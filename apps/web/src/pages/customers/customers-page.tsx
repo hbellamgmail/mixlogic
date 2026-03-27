@@ -1,10 +1,12 @@
 import type { CustomerConfigViewModel, CustomerCreateInput } from "@dcop/types";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { MoreHorizontal, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import type { FilterDimension, FilterState } from "@/components/faceted-filter";
+import { FilterBar, matchesFilter } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +25,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -35,7 +43,30 @@ import {
 import { useCustomers } from "@/hooks/use-customers";
 import { CustomerForm } from "./components/customer-form";
 
-type StatusFilter = "all" | "active" | "inactive" | "hold" | "prospect";
+const PAGE_SIZE = 50;
+
+const FILTER_DIMENSIONS: FilterDimension[] = [
+  {
+    key: "status",
+    label: "Status",
+    options: [
+      { value: "active", label: "Active" },
+      { value: "inactive", label: "Inactive" },
+      { value: "hold", label: "Hold" },
+      { value: "prospect", label: "Prospect" },
+    ],
+  },
+  {
+    key: "creditStatus",
+    label: "Credit",
+    options: [
+      { value: "approved", label: "Approved" },
+      { value: "cod_only", label: "COD" },
+      { value: "hold", label: "Hold" },
+      { value: "pending", label: "Pending" },
+    ],
+  },
+];
 
 const statusBadgeVariant = {
   active: "success",
@@ -58,17 +89,40 @@ function capitalize(s: string) {
 export function CustomersPage() {
   const { customers, plants, isLoading, error, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
 
+  // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<CustomerConfigViewModel | null>(null);
   const [deletingCustomer, setDeletingCustomer] = useState<CustomerConfigViewModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
 
+  // Filters
+  const [filters, setFilters] = useState<FilterState>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+
+  // Pagination
+  const [page, setPage] = useState(1);
+
+  // Debounce search (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset page on filter/search change
+  useEffect(() => {
+    setPage(1);
+  }, [filters, debouncedSearchQuery]);
+
+  /* ---- Filtered customers ---- */
   const filtered = useMemo(() => {
-    let result = statusFilter === "all" ? customers : customers.filter((c) => c.status === statusFilter);
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    let result = customers;
+    result = result.filter((c) => matchesFilter(filters.status, c.status));
+    result = result.filter((c) => matchesFilter(filters.creditStatus, c.creditStatus));
+    if (debouncedSearchQuery) {
+      const q = debouncedSearchQuery.toLowerCase();
       result = result.filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
@@ -78,13 +132,25 @@ export function CustomersPage() {
       );
     }
     return result;
-  }, [customers, statusFilter, searchQuery]);
+  }, [customers, filters, debouncedSearchQuery]);
 
+  /* ---- Pagination ---- */
+  const totalItems = filtered.length;
+  const totalPages = Math.max(Math.ceil(totalItems / PAGE_SIZE), 1);
+  const currentPage = Math.min(page, totalPages);
+  const hasPrevious = currentPage > 1;
+  const hasNext = currentPage < totalPages;
+  const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
+  const paginatedItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  /* ---- Summary metrics ---- */
   const totalCustomers = customers.length;
   const activeCustomers = customers.filter((c) => c.status === "active").length;
   const creditHoldCount = customers.filter((c) => c.creditStatus === "hold").length;
   const codCount = customers.filter((c) => c.creditStatus === "cod_only").length;
 
+  /* ---- Handlers ---- */
   async function handleAdd(values: CustomerCreateInput) {
     try {
       await addCustomer(values);
@@ -165,144 +231,167 @@ export function CustomersPage() {
           ]}
         />
 
-        {/* Search + Status filter */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-2">
-            {(["all", "active", "inactive", "hold", "prospect"] as const).map((s) => (
-              <Button
-                key={s}
-                variant={statusFilter === s ? "default" : "outline"}
-                size="sm"
-                onClick={() => setStatusFilter(s)}
-              >
-                {s === "all" ? "All" : capitalize(s)}
-              </Button>
-            ))}
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search customers..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-        </div>
+        {/* Filters */}
+        <FilterBar
+          dimensions={FILTER_DIMENSIONS}
+          filters={filters}
+          onFiltersChange={setFilters}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search customers..."
+        />
 
         {/* Empty state */}
-        {filtered.length === 0 && (
+        {customers.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <Users className="mb-3 h-10 w-10 text-muted-foreground/50" />
-            <p className="text-sm font-medium">
-              {customers.length === 0 ? "No customers yet" : "No matching customers"}
-            </p>
+            <p className="text-sm font-medium">No customers yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {customers.length === 0
-                ? "Add your first customer to start managing accounts."
-                : "Try a different filter or search term."}
+              Add your first customer to start managing accounts.
             </p>
           </Card>
         )}
 
         {/* Table */}
-        {filtered.length > 0 && (
-          <Card>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="hidden sm:table-cell">Type</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Credit</TableHead>
-                  <TableHead className="hidden md:table-cell">Terms</TableHead>
-                  <TableHead className="hidden lg:table-cell">Priority</TableHead>
-                  <TableHead className="hidden lg:table-cell text-right">YTD Vol</TableHead>
-                  <TableHead className="hidden xl:table-cell">Plant</TableHead>
-                  <TableHead className="w-12" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell>
-                      <Link to={`/customers/${c.id}`} className="font-medium hover:underline">
-                        {c.code}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <Link to={`/customers/${c.id}`} className="hover:underline">
-                        {c.name}
-                      </Link>
-                      {c.dba && <span className="ml-1 text-xs text-muted-foreground">({c.dba})</span>}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell text-muted-foreground">{c.customerTypeLabel}</TableCell>
-                    <TableCell>
-                      <Badge variant={statusBadgeVariant[c.status]}>{capitalize(c.status)}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={creditBadgeVariant[c.creditStatus]}>
-                        {c.creditStatus === "cod_only" ? "COD" : capitalize(c.creditStatus)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell text-muted-foreground">{c.paymentTermsLabel}</TableCell>
-                    <TableCell className="hidden lg:table-cell text-muted-foreground">{c.priorityTierLabel}</TableCell>
-                    <TableCell className="hidden lg:table-cell text-right text-muted-foreground">
-                      {c.ytdVolumeYd > 0 ? `${c.ytdVolumeYd.toLocaleString()}` : "\u2014"}
-                    </TableCell>
-                    <TableCell className="hidden xl:table-cell text-muted-foreground">
-                      {c.defaultPlantName ?? "\u2014"}
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setEditingCustomer(c)}>
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingCustomer(c)}>
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
+        {paginatedItems.length > 0 && (
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Code</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead className="hidden sm:table-cell">Type</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Credit</TableHead>
+                    <TableHead className="hidden md:table-cell">Terms</TableHead>
+                    <TableHead className="hidden lg:table-cell">Priority</TableHead>
+                    <TableHead className="hidden lg:table-cell text-right">YTD Vol</TableHead>
+                    <TableHead className="hidden xl:table-cell">Plant</TableHead>
+                    <TableHead className="w-12" />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {paginatedItems.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell>
+                        <Link to={`/customers/${c.id}`} className="font-medium hover:underline">
+                          {c.code}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        <Link to={`/customers/${c.id}`} className="hover:underline">
+                          {c.name}
+                        </Link>
+                        {c.dba && <span className="ml-1 text-xs text-muted-foreground">({c.dba})</span>}
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell text-muted-foreground">{c.customerTypeLabel}</TableCell>
+                      <TableCell>
+                        <Badge variant={statusBadgeVariant[c.status]}>{capitalize(c.status)}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={creditBadgeVariant[c.creditStatus]}>
+                          {c.creditStatus === "cod_only" ? "COD" : capitalize(c.creditStatus)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell text-muted-foreground">{c.paymentTermsLabel}</TableCell>
+                      <TableCell className="hidden lg:table-cell text-muted-foreground">{c.priorityTierLabel}</TableCell>
+                      <TableCell className="hidden lg:table-cell text-right text-muted-foreground">
+                        {c.ytdVolumeYd > 0 ? `${c.ytdVolumeYd.toLocaleString()}` : "\u2014"}
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-muted-foreground">
+                        {c.defaultPlantName ?? "\u2014"}
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setEditingCustomer(c)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingCustomer(c)}>
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Pagination footer */}
+            <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm text-muted-foreground">
+                Showing {pageStart}–{pageEnd} of {totalItems} customers
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <span className="text-sm text-muted-foreground">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(Math.max(currentPage - 1, 1))}
+                    disabled={!hasPrevious}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(currentPage + 1)}
+                    disabled={!hasNext}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Filtered empty state */}
+        {customers.length > 0 && filtered.length === 0 && (
+          <Card className="flex flex-col items-center justify-center py-12 text-center">
+            <p className="text-sm font-medium">No matching customers</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try adjusting your filters or search query.
+            </p>
           </Card>
         )}
       </div>
 
-      {/* Add Customer dialog */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Customer</DialogTitle>
-            <DialogDescription>Register a new customer account.</DialogDescription>
-          </DialogHeader>
+      {/* Add Customer sheet */}
+      <Sheet open={addOpen} onOpenChange={setAddOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>Add Customer</SheetTitle>
+            <SheetDescription>Register a new customer account.</SheetDescription>
+          </SheetHeader>
           <CustomerForm
             plants={plants}
             onSubmit={handleAdd}
             onCancel={() => setAddOpen(false)}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Customer dialog */}
-      <Dialog open={!!editingCustomer} onOpenChange={(open) => { if (!open) setEditingCustomer(null); }}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Customer</DialogTitle>
-            <DialogDescription>Update customer details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Customer sheet */}
+      <Sheet open={!!editingCustomer} onOpenChange={(open) => { if (!open) setEditingCustomer(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>Edit Customer</SheetTitle>
+            <SheetDescription>Update customer details.</SheetDescription>
+          </SheetHeader>
           {editingCustomer && (
             <CustomerForm
               key={editingCustomer.id}
@@ -312,8 +401,8 @@ export function CustomersPage() {
               onCancel={() => setEditingCustomer(null)}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete confirmation dialog */}
       <Dialog open={!!deletingCustomer} onOpenChange={(open) => { if (!open) setDeletingCustomer(null); }}>

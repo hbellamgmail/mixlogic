@@ -1,10 +1,12 @@
 import type { JobConfigViewModel, JobCreateInput } from "@dcop/types";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Briefcase, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Briefcase, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import type { FilterDimension, FilterState } from "@/components/faceted-filter";
+import { FilterBar, matchesFilter } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +25,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -35,7 +43,30 @@ import {
 import { useJobs } from "@/hooks/use-jobs";
 import { JobForm } from "./components/job-form";
 
-type StatusFilter = "all" | "active" | "completed" | "on_hold" | "cancelled";
+const PAGE_SIZE = 50;
+
+const FILTER_DIMENSIONS: FilterDimension[] = [
+  {
+    key: "status",
+    label: "Status",
+    options: [
+      { value: "active", label: "Active" },
+      { value: "completed", label: "Completed" },
+      { value: "on_hold", label: "On Hold" },
+      { value: "cancelled", label: "Cancelled" },
+    ],
+  },
+  {
+    key: "segment",
+    label: "Segment",
+    options: [
+      { value: "commercial", label: "Commercial" },
+      { value: "residential", label: "Residential" },
+      { value: "government", label: "Government" },
+      { value: "dot", label: "DOT" },
+    ],
+  },
+];
 
 const statusBadgeVariant = {
   active: "success",
@@ -51,17 +82,40 @@ function capitalize(s: string) {
 export function JobsPage() {
   const { jobs, customers, plants, mixes, isLoading, error, addJob, updateJob, deleteJob } = useJobs();
 
+  // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
   const [editingJob, setEditingJob] = useState<JobConfigViewModel | null>(null);
   const [deletingJob, setDeletingJob] = useState<JobConfigViewModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
 
+  // Filters
+  const [filters, setFilters] = useState<FilterState>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+
+  // Pagination
+  const [page, setPage] = useState(1);
+
+  // Debounce search (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset page on filter/search change
+  useEffect(() => {
+    setPage(1);
+  }, [filters, debouncedSearchQuery]);
+
+  /* ---- Filtered jobs ---- */
   const filtered = useMemo(() => {
-    let result = statusFilter === "all" ? jobs : jobs.filter((j) => j.status === statusFilter);
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    let result = jobs;
+    result = result.filter((j) => matchesFilter(filters.status, j.status));
+    result = result.filter((j) => matchesFilter(filters.segment, j.segment ?? ""));
+    if (debouncedSearchQuery) {
+      const q = debouncedSearchQuery.toLowerCase();
       result = result.filter(
         (j) =>
           j.name.toLowerCase().includes(q) ||
@@ -71,13 +125,25 @@ export function JobsPage() {
       );
     }
     return result;
-  }, [jobs, statusFilter, searchQuery]);
+  }, [jobs, filters, debouncedSearchQuery]);
 
+  /* ---- Pagination ---- */
+  const totalItems = filtered.length;
+  const totalPages = Math.max(Math.ceil(totalItems / PAGE_SIZE), 1);
+  const currentPage = Math.min(page, totalPages);
+  const hasPrevious = currentPage > 1;
+  const hasNext = currentPage < totalPages;
+  const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
+  const paginatedItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  /* ---- Summary metrics ---- */
   const totalJobs = jobs.length;
   const activeJobs = jobs.filter((j) => j.status === "active").length;
   const dotJobs = jobs.filter((j) => j.isDotJob).length;
   const onHoldJobs = jobs.filter((j) => j.status === "on_hold").length;
 
+  /* ---- Handlers ---- */
   async function handleAdd(values: JobCreateInput) {
     try {
       await addJob(values);
@@ -158,134 +224,157 @@ export function JobsPage() {
           ]}
         />
 
-        {/* Search + Status filter */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-2">
-            {(["all", "active", "completed", "on_hold", "cancelled"] as const).map((s) => (
-              <Button
-                key={s}
-                variant={statusFilter === s ? "default" : "outline"}
-                size="sm"
-                onClick={() => setStatusFilter(s)}
-              >
-                {s === "all" ? "All" : capitalize(s)}
-              </Button>
-            ))}
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search jobs..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-        </div>
+        {/* Filters */}
+        <FilterBar
+          dimensions={FILTER_DIMENSIONS}
+          filters={filters}
+          onFiltersChange={setFilters}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search jobs..."
+        />
 
         {/* Empty state */}
-        {filtered.length === 0 && (
+        {jobs.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <Briefcase className="mb-3 h-10 w-10 text-muted-foreground/50" />
-            <p className="text-sm font-medium">
-              {jobs.length === 0 ? "No jobs yet" : "No matching jobs"}
-            </p>
+            <p className="text-sm font-medium">No jobs yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {jobs.length === 0
-                ? "Add your first job to start managing projects."
-                : "Try a different filter or search term."}
+              Add your first job to start managing projects.
             </p>
           </Card>
         )}
 
         {/* Table */}
-        {filtered.length > 0 && (
-          <Card>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="hidden md:table-cell">Segment</TableHead>
-                  <TableHead className="hidden md:table-cell">Pour Type</TableHead>
-                  <TableHead className="hidden lg:table-cell">Volume</TableHead>
-                  <TableHead className="hidden lg:table-cell">DOT</TableHead>
-                  <TableHead className="hidden xl:table-cell">Plant</TableHead>
-                  <TableHead className="w-12" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((j) => (
-                  <TableRow key={j.id}>
-                    <TableCell>
-                      <Link to={`/jobs/${j.id}`} className="font-medium hover:underline">
-                        {j.code}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <Link to={`/jobs/${j.id}`} className="hover:underline">
-                        {j.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <Link to={`/customers/${j.customerId}`} className="text-muted-foreground hover:underline">
-                        {j.customerName}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={statusBadgeVariant[j.status]}>{capitalize(j.status)}</Badge>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell text-muted-foreground">
-                      {j.segmentLabel ?? "\u2014"}
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell text-muted-foreground">
-                      {j.pourTypeLabel ?? "\u2014"}
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell text-muted-foreground">
-                      {j.volumeProgressLabel}
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      {j.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">—</span>}
-                    </TableCell>
-                    <TableCell className="hidden xl:table-cell text-muted-foreground">
-                      {j.defaultPlantName ?? "\u2014"}
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setEditingJob(j)}>
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingJob(j)}>
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
+        {paginatedItems.length > 0 && (
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Code</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="hidden md:table-cell">Segment</TableHead>
+                    <TableHead className="hidden md:table-cell">Pour Type</TableHead>
+                    <TableHead className="hidden lg:table-cell">Volume</TableHead>
+                    <TableHead className="hidden lg:table-cell">DOT</TableHead>
+                    <TableHead className="hidden xl:table-cell">Plant</TableHead>
+                    <TableHead className="w-12" />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {paginatedItems.map((j) => (
+                    <TableRow key={j.id}>
+                      <TableCell>
+                        <Link to={`/jobs/${j.id}`} className="font-medium hover:underline">
+                          {j.code}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        <Link to={`/jobs/${j.id}`} className="hover:underline">
+                          {j.name}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        <Link to={`/customers/${j.customerId}`} className="text-muted-foreground hover:underline">
+                          {j.customerName}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusBadgeVariant[j.status]}>{capitalize(j.status)}</Badge>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell text-muted-foreground">
+                        {j.segmentLabel ?? "\u2014"}
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell text-muted-foreground">
+                        {j.pourTypeLabel ?? "\u2014"}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-muted-foreground">
+                        {j.volumeProgressLabel}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        {j.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-muted-foreground">
+                        {j.defaultPlantName ?? "\u2014"}
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setEditingJob(j)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingJob(j)}>
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Pagination footer */}
+            <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm text-muted-foreground">
+                Showing {pageStart}–{pageEnd} of {totalItems} jobs
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <span className="text-sm text-muted-foreground">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(Math.max(currentPage - 1, 1))}
+                    disabled={!hasPrevious}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(currentPage + 1)}
+                    disabled={!hasNext}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Filtered empty state */}
+        {jobs.length > 0 && filtered.length === 0 && (
+          <Card className="flex flex-col items-center justify-center py-12 text-center">
+            <p className="text-sm font-medium">No matching jobs</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try adjusting your filters or search query.
+            </p>
           </Card>
         )}
       </div>
 
-      {/* Add Job dialog */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Job</DialogTitle>
-            <DialogDescription>Create a new construction project or job site.</DialogDescription>
-          </DialogHeader>
+      {/* Add Job sheet */}
+      <Sheet open={addOpen} onOpenChange={setAddOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>Add Job</SheetTitle>
+            <SheetDescription>Create a new construction project or job site.</SheetDescription>
+          </SheetHeader>
           <JobForm
             customers={customers}
             plants={plants}
@@ -293,16 +382,16 @@ export function JobsPage() {
             onSubmit={handleAdd}
             onCancel={() => setAddOpen(false)}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Job dialog */}
-      <Dialog open={!!editingJob} onOpenChange={(open) => { if (!open) setEditingJob(null); }}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Job</DialogTitle>
-            <DialogDescription>Update job details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Job sheet */}
+      <Sheet open={!!editingJob} onOpenChange={(open) => { if (!open) setEditingJob(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>Edit Job</SheetTitle>
+            <SheetDescription>Update job details.</SheetDescription>
+          </SheetHeader>
           {editingJob && (
             <JobForm
               key={editingJob.id}
@@ -314,8 +403,8 @@ export function JobsPage() {
               onCancel={() => setEditingJob(null)}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete confirmation dialog */}
       <Dialog open={!!deletingJob} onOpenChange={(open) => { if (!open) setDeletingJob(null); }}>
