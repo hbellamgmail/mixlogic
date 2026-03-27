@@ -79,34 +79,10 @@ export default $config({
       },
     });
 
-    // Cron jobs — link to database only (no Redis)
-    new sst.aws.Cron("DailyScheduleOptimizer", {
-      schedule: "cron(0 8 * * ? *)",
-      job: {
-        handler: "packages/copilot/src/jobs/daily-schedule.handler",
-        timeout: "5 minutes",
-        link: [database],
-      },
-    });
-
-    new sst.aws.Cron("HourlyInventoryCheck", {
-      schedule: "rate(1 hour)",
-      job: {
-        handler: "packages/copilot/src/jobs/inventory-check.handler",
-        timeout: "2 minutes",
-        link: [database],
-      },
-    });
-
-    new sst.aws.Cron("NightlyArchiveCompact", {
-      schedule: "cron(0 10 * * ? *)",
-      job: {
-        handler: "packages/shared/src/jobs/compact-archive.handler",
-        timeout: "10 minutes",
-        memory: "1 GB",
-        link: [eventArchive],
-      },
-    });
+    // TODO: Enable cron jobs when real data is flowing
+    // - DailyScheduleOptimizer: cron(0 8 * * ? *) → daily-schedule.handler
+    // - HourlyInventoryCheck: rate(1 hour) → inventory-check.handler
+    // - NightlyArchiveCompact: cron(0 10 * * ? *) → compact-archive.handler
 
     return {
       api: api.url,
