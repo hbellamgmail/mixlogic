@@ -1,9 +1,9 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
-import type { Truck, TruckCreateInput, TruckUpdateInput } from "@dcop/types";
+import type { Truck, TruckCatalogQueryInput, TruckCatalogPage, TruckCatalogSummary, TruckCreateInput, TruckUpdateInput } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
-import { trucks } from "../schema";
+import { plants, trucks, workers } from "../schema";
 import { mapTruck, type ListOptions } from "./mappers";
 
 export interface TruckLiveStatusUpdate {
@@ -24,6 +24,8 @@ export interface FleetConfigRepository {
   update(truckId: string, tenantId: string, data: TruckUpdateInput): Promise<Truck | null>;
   updateLiveStatus(truckId: string, tenantId: string, data: TruckLiveStatusUpdate): Promise<Truck | null>;
   softDelete(truckId: string, tenantId: string): Promise<boolean>;
+  listCatalogPage(tenantId: string, input: TruckCatalogQueryInput): Promise<TruckCatalogPage>;
+  getCatalogSummary(tenantId: string): Promise<TruckCatalogSummary>;
 }
 
 export function createFleetConfigRepository(clients: DatabaseClients): FleetConfigRepository {
@@ -164,5 +166,109 @@ export function createFleetConfigRepository(clients: DatabaseClients): FleetConf
         .returning();
       return !!row;
     },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      // Build conditions
+      const conditions = [eq(trucks.tenantId, tenantId), isNull(trucks.deletedAt)];
+      if (input.statuses?.length) {
+        conditions.push(inArray(trucks.status, input.statuses));
+      }
+      if (input.truckTypes?.length) {
+        conditions.push(inArray(trucks.truckType, input.truckTypes));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${trucks.truckNumber}) like ${pattern} escape '\\'`,
+            sql`lower(${trucks.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${trucks.vin}, '')) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${trucks.externalId}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      // Count total
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(trucks)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      // Fetch page with plant name and driver name joins
+      const rows = await db
+        .select({
+          truck: trucks,
+          homePlantName: plants.name,
+          driverFirstName: workers.firstName,
+          driverLastName: workers.lastName,
+        })
+        .from(trucks)
+        .leftJoin(plants, eq(trucks.homePlantId, plants.id))
+        .leftJoin(workers, eq(trucks.driverId, workers.id))
+        .where(and(...conditions))
+        .orderBy(asc(trucks.truckNumber), asc(trucks.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      const items = rows.map((row) => ({
+        ...mapTruck(row.truck),
+        homePlantName: row.homePlantName ?? "Unknown",
+        driverName: row.driverFirstName && row.driverLastName
+          ? `${row.driverFirstName} ${row.driverLastName}`
+          : null,
+      }));
+
+      return {
+        items,
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
+    },
+
+    async getCatalogSummary(tenantId) {
+      const db = requireDatabase(clients);
+      const now = new Date();
+      const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const pmThreshold = 500;
+
+      const [row] = await db
+        .select({
+          total: count(),
+          active: sql<number>`count(*) filter (where ${trucks.status} in ('en_route', 'loading', 'at_site', 'at_plant', 'returning'))`,
+          down: sql<number>`count(*) filter (where ${trucks.status} = 'down')`,
+          dotWarnings: sql<number>`count(*) filter (where ${trucks.dotInspectionExpiry} is not null and ${trucks.dotInspectionExpiry} < ${thirtyDaysFromNow})`,
+          regWarnings: sql<number>`count(*) filter (where ${trucks.registrationExpiry} is not null and ${trucks.registrationExpiry} < ${thirtyDaysFromNow})`,
+          insWarnings: sql<number>`count(*) filter (where ${trucks.insuranceExpiry} is not null and ${trucks.insuranceExpiry} < ${thirtyDaysFromNow})`,
+          pmWarnings: sql<number>`count(*) filter (where ${trucks.nextPreventiveMaintenanceMiles} is not null and ${trucks.odometer} is not null and ${trucks.nextPreventiveMaintenanceMiles} - ${trucks.odometer} <= ${pmThreshold})`,
+        })
+        .from(trucks)
+        .where(and(eq(trucks.tenantId, tenantId), isNull(trucks.deletedAt)));
+
+      return {
+        total: Number(row?.total ?? 0),
+        active: Number(row?.active ?? 0),
+        down: Number(row?.down ?? 0),
+        dotWarnings: Number(row?.dotWarnings ?? 0),
+        regWarnings: Number(row?.regWarnings ?? 0),
+        insWarnings: Number(row?.insWarnings ?? 0),
+        pmWarnings: Number(row?.pmWarnings ?? 0),
+      };
+    },
   };
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }

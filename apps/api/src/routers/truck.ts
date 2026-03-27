@@ -1,4 +1,4 @@
-import { truckCreateSchema, truckUpdateSchema } from "@dcop/types";
+import { truckCatalogQuerySchema, truckCreateSchema, truckUpdateSchema } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -20,6 +20,13 @@ export const truckRouter = router({
       const rows = await ctx.repositories.truck.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(truckCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.truck.listCatalogPage(ctx.tenantId, input)),
+
+  summary: authedProcedure.query(({ ctx }) =>
+    ctx.repositories.truck.getCatalogSummary(ctx.tenantId)),
 
   listLive: authedProcedure.query(({ ctx }) =>
     ctx.repositories.dispatcher.listLiveTrucks(ctx.tenantId)),

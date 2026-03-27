@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const truckStatusSchema = z.enum([
   "at_plant", "loading", "en_route", "at_site",
@@ -74,3 +75,17 @@ export const truckUpdateSchema = truckCreateSchema.partial();
 
 export type TruckCreateInput = z.infer<typeof truckCreateSchema>;
 export type TruckUpdateInput = z.infer<typeof truckUpdateSchema>;
+
+/* ------------------------------------------------------------------ */
+/*  Truck catalog query schema (server-side pagination)                */
+/* ------------------------------------------------------------------ */
+
+export const truckCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  statuses: optionalCatalogFilterArray(truckStatusSchema),
+  truckTypes: optionalCatalogFilterArray(truckTypeSchema),
+});
+
+export type TruckCatalogQueryInput = z.infer<typeof truckCatalogQuerySchema>;

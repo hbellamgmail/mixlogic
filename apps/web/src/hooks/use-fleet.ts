@@ -1,4 +1,8 @@
-import type { DotComplianceStatus, FleetConfigViewModel, Plant, Truck, TruckCreateInput, TruckUpdateInput, UiTone, Worker } from "@dcop/types";
+import type {
+  DotComplianceStatus, FleetConfigViewModel, TruckCatalogQueryInput,
+  TruckCatalogRow, TruckCatalogSummary, TruckCreateInput, TruckUpdateInput, UiTone,
+} from "@dcop/types";
+import { useMemo } from "react";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate } from "@/lib/format";
@@ -48,111 +52,139 @@ function computePmStatus(odometer: number | null, nextPmMiles: number | null): {
   return { status: "ok", remaining };
 }
 
-function mapTruckToViewModel(
-  truck: Truck,
-  plantLookup: Map<string, Plant>,
-  workerLookup: Map<string, Worker>,
-): FleetConfigViewModel {
-  const homePlant = plantLookup.get(truck.homePlantId);
-  const currentPlant = truck.currentPlantId ? plantLookup.get(truck.currentPlantId) : null;
-  const driver = truck.driverId ? workerLookup.get(truck.driverId) : null;
-  const pm = computePmStatus(truck.odometer, truck.nextPreventiveMaintenanceMiles);
+function mapCatalogRowToViewModel(row: TruckCatalogRow): FleetConfigViewModel {
+  const currentPlantName = null; // Not joined in catalog query — config-only field
+  const pm = computePmStatus(row.odometer, row.nextPreventiveMaintenanceMiles);
 
   return {
-    id: truck.id,
-    truckNumber: truck.truckNumber,
-    name: truck.name,
-    externalId: truck.externalId,
-    truckType: truck.truckType,
-    truckTypeLabel: truckTypeLabels[truck.truckType] ?? truck.truckType,
-    drumCapacityYd: truck.drumCapacityYd,
-    chassisLabel: computeChassisLabel(truck.chassisMake, truck.chassisModel, truck.chassisYear),
-    axleCount: truck.axleCount,
-    gvwrLbs: truck.gvwrLbs,
-    tareLbs: truck.tareLbs,
-    transmissionType: truck.transmissionType,
-    fuelType: truck.fuelType,
-    status: truck.status,
-    statusTone: statusToneMap[truck.status] ?? "neutral",
-    homePlantId: truck.homePlantId,
-    homePlantName: homePlant?.name ?? "Unknown",
-    currentPlantId: truck.currentPlantId,
-    currentPlantName: currentPlant?.name ?? null,
-    assignmentType: truck.assignmentType,
-    ownershipType: truck.ownershipType,
-    driverId: truck.driverId,
-    driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
-    vin: truck.vin,
-    licensePlate: truck.licensePlate,
-    licensePlateState: truck.licensePlateState,
-    registrationExpiry: truck.registrationExpiry,
-    dotInspectionExpiry: truck.dotInspectionExpiry,
-    dotComplianceStatus: computeComplianceStatus(truck.dotInspectionExpiry),
-    registrationComplianceStatus: computeComplianceStatus(truck.registrationExpiry),
-    insuranceExpiry: truck.insuranceExpiry,
-    insuranceComplianceStatus: computeComplianceStatus(truck.insuranceExpiry),
-    insuranceCarrier: truck.insuranceCarrier,
-    gpsDeviceId: truck.gpsDeviceId,
-    gpsProvider: truck.gpsProvider,
-    eldDeviceId: truck.eldDeviceId,
-    odometer: truck.odometer,
-    engineHours: truck.engineHours,
-    lastPreventiveMaintenanceDate: truck.lastPreventiveMaintenanceDate,
-    nextPreventiveMaintenanceMiles: truck.nextPreventiveMaintenanceMiles,
+    id: row.id,
+    truckNumber: row.truckNumber,
+    name: row.name,
+    externalId: row.externalId,
+    truckType: row.truckType,
+    truckTypeLabel: truckTypeLabels[row.truckType] ?? row.truckType,
+    drumCapacityYd: row.drumCapacityYd,
+    chassisLabel: computeChassisLabel(row.chassisMake, row.chassisModel, row.chassisYear),
+    axleCount: row.axleCount,
+    gvwrLbs: row.gvwrLbs,
+    tareLbs: row.tareLbs,
+    transmissionType: row.transmissionType,
+    fuelType: row.fuelType,
+    status: row.status,
+    statusTone: statusToneMap[row.status] ?? "neutral",
+    homePlantId: row.homePlantId,
+    homePlantName: row.homePlantName,
+    currentPlantId: row.currentPlantId,
+    currentPlantName,
+    assignmentType: row.assignmentType,
+    ownershipType: row.ownershipType,
+    driverId: row.driverId,
+    driverName: row.driverName,
+    vin: row.vin,
+    licensePlate: row.licensePlate,
+    licensePlateState: row.licensePlateState,
+    registrationExpiry: row.registrationExpiry,
+    dotInspectionExpiry: row.dotInspectionExpiry,
+    dotComplianceStatus: computeComplianceStatus(row.dotInspectionExpiry),
+    registrationComplianceStatus: computeComplianceStatus(row.registrationExpiry),
+    insuranceExpiry: row.insuranceExpiry,
+    insuranceComplianceStatus: computeComplianceStatus(row.insuranceExpiry),
+    insuranceCarrier: row.insuranceCarrier,
+    gpsDeviceId: row.gpsDeviceId,
+    gpsProvider: row.gpsProvider,
+    eldDeviceId: row.eldDeviceId,
+    odometer: row.odometer,
+    engineHours: row.engineHours,
+    lastPreventiveMaintenanceDate: row.lastPreventiveMaintenanceDate,
+    nextPreventiveMaintenanceMiles: row.nextPreventiveMaintenanceMiles,
     pmStatus: pm.status,
     pmRemainingMiles: pm.remaining,
-    hourlyOperatingCost: truck.hourlyOperatingCost,
-    chassisMake: truck.chassisMake,
-    chassisModel: truck.chassisModel,
-    chassisYear: truck.chassisYear,
-    lastUpdateLabel: formatLastUpdate(truck.updatedAt),
+    hourlyOperatingCost: row.hourlyOperatingCost,
+    chassisMake: row.chassisMake,
+    chassisModel: row.chassisModel,
+    chassisYear: row.chassisYear,
+    lastUpdateLabel: formatLastUpdate(row.updatedAt),
   };
 }
 
-export function useFleet() {
+const REF_STALE_TIME = 5 * 60 * 1000; // 5 min for reference data
+
+const EMPTY_SUMMARY: TruckCatalogSummary = {
+  total: 0, active: 0, down: 0,
+  dotWarnings: 0, regWarnings: 0, insWarnings: 0, pmWarnings: 0,
+};
+
+export function useFleet(catalogInput: TruckCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const trucksQuery = trpc.truck.list.useQuery();
-  const plantsQuery = trpc.plant.list.useQuery();
-  const workersQuery = trpc.worker.list.useQuery();
+  // Server-side paginated catalog query
+  const catalogQuery = trpc.truck.listCatalog.useQuery(catalogInput, {
+    placeholderData: (previousData) => previousData,
+  });
+
+  // Server-side summary for metric cards
+  const summaryQuery = trpc.truck.summary.useQuery();
+
+  // Reference data for form dropdowns
+  const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const workersQuery = trpc.worker.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
 
   const createTruck = trpc.truck.create.useMutation({
-    onSuccess: () => utils.truck.list.invalidate(),
+    onSuccess: () => {
+      utils.truck.list.invalidate();
+      utils.truck.listCatalog.invalidate();
+      utils.truck.summary.invalidate();
+    },
   });
   const updateTruckMut = trpc.truck.update.useMutation({
-    onSuccess: () => utils.truck.list.invalidate(),
+    onSuccess: () => {
+      utils.truck.list.invalidate();
+      utils.truck.listCatalog.invalidate();
+      utils.truck.summary.invalidate();
+    },
   });
   const deleteTruckMut = trpc.truck.delete.useMutation({
-    onSuccess: () => utils.truck.list.invalidate(),
+    onSuccess: () => {
+      utils.truck.list.invalidate();
+      utils.truck.listCatalog.invalidate();
+      utils.truck.summary.invalidate();
+    },
   });
 
-  // Build plant lookup for homePlantName / currentPlantName
-  const plantLookup = new Map<string, Plant>();
-  for (const plant of plantsQuery.data ?? []) {
-    plantLookup.set(plant.id, plant);
-  }
-
-  // Build worker lookup for driverName resolution
-  const workerLookup = new Map<string, Worker>();
-  for (const worker of workersQuery.data ?? []) {
-    workerLookup.set(worker.id, worker);
-  }
+  // Paginated items from server
+  const trucks: FleetConfigViewModel[] = useMemo(
+    () => (catalogQuery.data?.items ?? []).map(mapCatalogRowToViewModel),
+    [catalogQuery.data?.items],
+  );
 
   // Active drivers for assignment dropdown
-  const drivers = (workersQuery.data ?? [])
-    .filter((w) => w.workerType === "driver" && w.status === "active")
-    .map((w) => ({ id: w.id, name: `${w.firstName} ${w.lastName}` }));
-
-  const trucks: FleetConfigViewModel[] = (trucksQuery.data ?? []).map((truck) =>
-    mapTruckToViewModel(truck, plantLookup, workerLookup),
+  const drivers = useMemo(
+    () => (workersQuery.data ?? [])
+      .filter((w) => w.workerType === "driver" && w.status === "active")
+      .map((w) => ({ id: w.id, name: `${w.firstName} ${w.lastName}` })),
+    [workersQuery.data],
   );
 
   return {
+    // Paginated trucks
     trucks,
+    // Summary for metric cards
+    summary: summaryQuery.data ?? EMPTY_SUMMARY,
+    // Pagination metadata
+    page: catalogQuery.data?.page ?? catalogInput.page,
+    pageSize: catalogQuery.data?.pageSize ?? catalogInput.pageSize,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Reference data for forms
     plants: plantsQuery.data ?? [],
     drivers,
-    isLoading: trucksQuery.isLoading || plantsQuery.isLoading || workersQuery.isLoading,
-    error: trucksQuery.error || plantsQuery.error || workersQuery.error,
+    // Loading / error
+    isLoading: catalogQuery.isLoading || summaryQuery.isLoading,
+    error: catalogQuery.error ?? summaryQuery.error,
+    // Mutations
     addTruck: (input: TruckCreateInput) => createTruck.mutateAsync(input),
     updateTruck: (truckId: string, input: TruckUpdateInput) =>
       updateTruckMut.mutateAsync({ truckId, ...input }),
