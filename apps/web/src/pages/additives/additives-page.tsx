@@ -70,6 +70,7 @@ function toFilterValues<T extends string>(values: Set<string> | undefined): T[] 
 export function AdditivesPage() {
   const { can } = useAuth();
   const canWrite = can("materials", "write");
+  const canDelete = can("materials", "delete");
 
   // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
@@ -328,13 +329,13 @@ export function AdditivesPage() {
                                   <Pencil className="mr-2 h-4 w-4" />
                                   Edit
                                 </DropdownMenuItem>
-                                <DropdownMenuItem
+                                {canDelete && <DropdownMenuItem
                                   className="text-destructive focus:text-destructive"
                                   onClick={() => setDeletingAdditive(additive)}
                                 >
                                   <Trash2 className="mr-2 h-4 w-4" />
                                   Delete
-                                </DropdownMenuItem>
+                                </DropdownMenuItem>}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </TableCell>

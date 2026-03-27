@@ -56,6 +56,7 @@ const DATE_PRESETS: { value: DateRangePreset; label: string }[] = [
 export function OrdersPage() {
   const { can } = useAuth();
   const canWrite = can("orders", "write");
+  const canDelete = can("orders", "delete");
 
   // Tenant timezone drives "today" for all date presets
   const { tenantSettings } = useTenantSettings();

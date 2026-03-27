@@ -97,6 +97,7 @@ function toFilterValues<T extends string>(values: Set<string> | undefined): T[] 
 export function MaterialsPage() {
   const { can } = useAuth();
   const canWrite = can("materials", "write");
+  const canDelete = can("materials", "delete");
   const navigate = useNavigate();
 
   // Sheets / dialogs
@@ -331,13 +332,13 @@ export function MaterialsPage() {
                                 <Pencil className="mr-2 h-4 w-4" />
                                 Edit
                               </DropdownMenuItem>
-                              <DropdownMenuItem
+                              {canDelete && <DropdownMenuItem
                                 className="text-destructive focus:text-destructive"
                                 onClick={() => setDeletingMaterial(material)}
                               >
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 Delete
-                              </DropdownMenuItem>
+                              </DropdownMenuItem>}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>

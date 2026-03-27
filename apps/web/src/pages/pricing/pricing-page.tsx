@@ -81,6 +81,7 @@ function toSortedFilterValues<T extends string>(values: Set<string> | undefined)
 export function PricingPage() {
   const { can } = useAuth();
   const canWrite = can("pricing", "write");
+  const canDelete = can("pricing", "delete");
 
   const [addOpen, setAddOpen] = useState(false);
   const [editingPrice, setEditingPrice] = useState<PriceConfigViewModel | null>(null);
@@ -395,6 +396,7 @@ export function PricingPage() {
                       prices={prices}
                       showScope
                       canWrite={canWrite}
+                      canDelete={canDelete}
                       onEdit={(price) => {
                         clearActivationFlow();
                         setPriceSubmitError(null);

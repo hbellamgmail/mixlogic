@@ -23,6 +23,7 @@ interface PricingTableProps {
   prices: PriceConfigViewModel[];
   showScope?: boolean;
   canWrite?: boolean;
+  canDelete?: boolean;
   onEdit: (price: PriceConfigViewModel) => void;
   onDelete: (price: PriceConfigViewModel) => void;
 }
@@ -31,6 +32,7 @@ export function PricingTable({
   prices,
   showScope = true,
   canWrite = true,
+  canDelete = true,
   onEdit,
   onDelete,
 }: PricingTableProps) {
@@ -139,10 +141,10 @@ export function PricingTable({
                       <Pencil className="mr-2 h-4 w-4" />
                       Edit
                     </DropdownMenuItem>
-                    <DropdownMenuItem className="text-destructive" onClick={() => onDelete(price)}>
+                    {canDelete && <DropdownMenuItem className="text-destructive" onClick={() => onDelete(price)}>
                       <Trash2 className="mr-2 h-4 w-4" />
                       Delete
-                    </DropdownMenuItem>
+                    </DropdownMenuItem>}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </TableCell>

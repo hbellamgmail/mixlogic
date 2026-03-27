@@ -86,6 +86,7 @@ function toFilterValues<T extends string>(values: Set<string> | undefined): T[] 
 export function MixDesignsPage() {
   const { can } = useAuth();
   const canWrite = can("mix_designs", "write");
+  const canDelete = can("mix_designs", "delete");
   const navigate = useNavigate();
 
   // Sheets / dialogs
@@ -342,13 +343,13 @@ export function MixDesignsPage() {
                                 <Pencil className="mr-2 h-4 w-4" />
                                 Edit
                               </DropdownMenuItem>
-                              <DropdownMenuItem
+                              {canDelete && <DropdownMenuItem
                                 className="text-destructive focus:text-destructive"
                                 onClick={() => setDeletingMix(mix)}
                               >
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 Delete
-                              </DropdownMenuItem>
+                              </DropdownMenuItem>}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>

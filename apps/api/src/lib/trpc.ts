@@ -55,13 +55,15 @@ export function requirePermission(resource: Resource, action: Action) {
     }
     if (!canAccess(ctx.session, resource, action)) {
       // Fire-and-forget audit log — record the denied access attempt
-      ctx.repositories.auditLog.append(generateId("aud"), {
-        tenantId: ctx.tenantId,
-        userId: ctx.session.userId,
-        resource,
-        action,
-        detail: { event: "forbidden", attempted: `${resource}:${action}` },
-      }).catch(() => {}); // Swallow errors — audit must not break the response
+      try {
+        ctx.repositories.auditLog?.append(generateId("aud"), {
+          tenantId: ctx.tenantId,
+          userId: ctx.session.userId,
+          resource,
+          action,
+          detail: { event: "forbidden", attempted: `${resource}:${action}` },
+        })?.catch(() => {});
+      } catch { /* audit must not break the response */ }
 
       throw new TRPCError({
         code: "FORBIDDEN",
