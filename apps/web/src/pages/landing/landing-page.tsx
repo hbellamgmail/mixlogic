@@ -1,8 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { Bot, ArrowRight, Truck, Factory, BarChart3, Shield } from "lucide-react";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "";
-
 export function LandingPage() {
   const [searchParams] = useSearchParams();
   const error = searchParams.get("error");
@@ -18,7 +16,7 @@ export function LandingPage() {
           <span className="text-lg font-semibold tracking-tight">ReadyMix Copilot</span>
         </div>
         <a
-          href={`${API_URL}/auth/login`}
+          href={`/auth/login`}
           className="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90"
         >
           Sign In <ArrowRight className="h-4 w-4" />
@@ -44,7 +42,7 @@ export function LandingPage() {
           </p>
           <div className="mt-8">
             <a
-              href={`${API_URL}/auth/login`}
+              href={`/auth/login`}
               className="inline-flex items-center gap-2 rounded-md bg-foreground px-6 py-3 text-base font-medium text-background transition-opacity hover:opacity-90"
             >
               Sign In to Your Account <ArrowRight className="h-5 w-5" />

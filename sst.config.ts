@@ -1,6 +1,5 @@
 const dcopDomains = {
   api: process.env.DCOP_API_DOMAIN,
-  web: process.env.DCOP_WEB_DOMAIN,
 };
 
 export default $config({
@@ -37,7 +36,6 @@ export default $config({
     const workosApiKey = new sst.Secret("WorkosApiKey");
     const workosCookiePassword = new sst.Secret("WorkosCookiePassword");
     const workosRedirectUri = new sst.Secret("WorkosRedirectUri");
-    const frontendUrl = new sst.Secret("FrontendUrl");
 
     const cluster = new sst.aws.Cluster("AppCluster", { vpc });
 
@@ -66,22 +64,8 @@ export default $config({
         WORKOS_API_KEY: workosApiKey.value,
         WORKOS_COOKIE_PASSWORD: workosCookiePassword.value,
         WORKOS_REDIRECT_URI: workosRedirectUri.value,
-        FRONTEND_URL: frontendUrl.value,
       },
-      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword, workosRedirectUri, frontendUrl],
-    });
-
-    const web = new sst.aws.StaticSite("Web", {
-      path: "apps/web",
-      build: {
-        command: "pnpm build",
-        output: "dist",
-      },
-      ...(dcopDomains.web ? { domain: dcopDomains.web } : {}),
-      environment: {
-        VITE_API_URL: api.url,
-        VITE_WS_URL: api.url.apply((url: string) => url.replace("http://", "ws://")),
-      },
+      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword, workosRedirectUri],
     });
 
     // TODO: Enable cron jobs when real data is flowing
@@ -91,7 +75,6 @@ export default $config({
 
     return {
       api: api.url,
-      web: web.url,
       database: database.host,
     };
   },
