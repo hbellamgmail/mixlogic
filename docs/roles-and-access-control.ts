@@ -610,7 +610,7 @@ export const PRESET_ROLES: Record<PresetRoleSlug, RoleDefinition> = {
 // │                             │                                         │
 // │ Sales vs. Plant Ops        │ Salespeople see customers and pricing.    │
 // │                             │ They cannot see plant operations,        │
-// │                             │ dispatch boards, or fleet data.          │
+// │                             │ dispatch, or fleet data.                 │
 // │                             │                                         │
 // │ Plant Scope                │ A plant manager at North Yard cannot     │
 // │                             │ see River Batch data unless explicitly   │
