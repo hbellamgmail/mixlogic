@@ -2,7 +2,7 @@ import { truckCatalogQuerySchema, truckCreateSchema, truckUpdateSchema } from "@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
@@ -11,27 +11,27 @@ import { getTruckSyncUpdate } from "../lib/ticket-state-machine";
 import { syncOrderStatus } from "../lib/sync-order-status";
 
 export const truckRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("fleet", "read").query(({ ctx }) =>
     ctx.repositories.truck.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("fleet", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.truck.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("fleet", "read")
     .input(truckCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.truck.listCatalogPage(ctx.tenantId, input)),
 
-  summary: authedProcedure.query(({ ctx }) =>
+  summary: permissionProcedure("fleet", "read").query(({ ctx }) =>
     ctx.repositories.truck.getCatalogSummary(ctx.tenantId)),
 
-  listLive: authedProcedure.query(({ ctx }) =>
+  listLive: permissionProcedure("fleet", "read").query(({ ctx }) =>
     ctx.repositories.dispatcher.listLiveTrucks(ctx.tenantId)),
 
-  listAvailableAtPlant: authedProcedure
+  listAvailableAtPlant: permissionProcedure("fleet", "read")
     .input(z.object({ plantId: z.string() }))
     .query(async ({ ctx, input }) => {
       const allTrucks = await ctx.repositories.truck.listByTenant(ctx.tenantId);
@@ -42,7 +42,7 @@ export const truckRouter = router({
       );
     }),
 
-  resolveDriver: authedProcedure
+  resolveDriver: permissionProcedure("fleet", "read")
     .input(z.object({
       truckId: z.string(),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -56,7 +56,7 @@ export const truckRouter = router({
       return worker ?? null;
     }),
 
-  getById: authedProcedure
+  getById: permissionProcedure("fleet", "read")
     .input(z.object({ truckId: z.string() }))
     .query(async ({ ctx, input }) => {
       const truck = await ctx.repositories.truck.getById(input.truckId, ctx.tenantId);
@@ -64,7 +64,7 @@ export const truckRouter = router({
       return truck;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("fleet", "write")
     .input(truckCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const plant = await ctx.repositories.plant.getById(input.homePlantId, ctx.tenantId);
@@ -81,7 +81,7 @@ export const truckRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("fleet", "write")
     .input(z.object({ truckId: z.string() }).merge(truckUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { truckId, ...data } = input;
@@ -136,7 +136,7 @@ export const truckRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("fleet", "write")
     .input(z.object({ truckId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.truck.softDelete(input.truckId, ctx.tenantId);

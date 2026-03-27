@@ -1,23 +1,23 @@
 import { areaCreateSchema, areaUpdateSchema } from "@dcop/types";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
 export const areaRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("plant_ops", "read").query(({ ctx }) =>
     ctx.repositories.area.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("plant_ops", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.area.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  getById: authedProcedure
+  getById: permissionProcedure("plant_ops", "read")
     .input(z.object({ areaId: z.string() }))
     .query(async ({ ctx, input }) => {
       const area = await ctx.repositories.area.getById(input.areaId, ctx.tenantId);
@@ -25,7 +25,7 @@ export const areaRouter = router({
       return area;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("plant_ops", "write")
     .input(areaCreateSchema)
     .mutation(async ({ ctx, input }) => {
       try {
@@ -36,7 +36,7 @@ export const areaRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("plant_ops", "write")
     .input(z.object({ areaId: z.string() }).merge(areaUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { areaId, ...data } = input;
@@ -45,7 +45,7 @@ export const areaRouter = router({
       return updated;
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("plant_ops", "write")
     .input(z.object({ areaId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.area.softDelete(input.areaId, ctx.tenantId);

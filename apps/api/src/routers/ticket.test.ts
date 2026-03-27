@@ -162,6 +162,33 @@ function makeContext(args?: {
     clients: {} as Context["clients"],
     repositories,
     state: {} as Context["state"],
+    session: {
+      userId: "usr_1",
+      tenantId: "tenant_1",
+      email: "test@test.dev",
+      name: "Test User",
+      roles: [],
+      plantScope: "all",
+      effectivePermissions: (args?.role ?? "dispatcher") === "admin"
+        ? {
+            dispatch: ["read", "write", "approve", "delete"],
+            billing: ["read", "write", "approve"],
+            fleet: ["read", "write"],
+            drivers: ["read", "write"],
+            orders: ["read", "write"],
+            customers: ["read", "write"],
+            plant_ops: ["read", "write"],
+            settings: ["read", "write", "delete"],
+          }
+        : {
+            dispatch: ["read", "write", "approve", "delete"],
+            fleet: ["read", "write"],
+            drivers: ["read", "write"],
+            orders: ["read", "write"],
+            customers: ["read"],
+            plant_ops: ["read"],
+          },
+    },
     publish: (resources: string[]) => {
       published.push(resources);
     },

@@ -5,16 +5,16 @@ import {
 } from "@dcop/types";
 import { z } from "zod";
 
-import { router, authedProcedure, adminProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 
 export const membershipRouter = router({
-  list: authedProcedure.query(async ({ ctx }) => {
+  list: permissionProcedure("settings", "read").query(async ({ ctx }) => {
     return ctx.repositories.membership.listByTenant(ctx.tenantId);
   }),
 
-  getById: authedProcedure
+  getById: permissionProcedure("settings", "read")
     .input(z.object({ membershipId: z.string() }))
     .query(async ({ ctx, input }) => {
       const membership = await ctx.repositories.membership.getById(input.membershipId, ctx.tenantId);
@@ -22,7 +22,7 @@ export const membershipRouter = router({
       return membership;
     }),
 
-  create: adminProcedure
+  create: permissionProcedure("settings", "write")
     .input(membershipCreateSchema)
     .mutation(async ({ ctx, input }) => {
       try {
@@ -34,7 +34,7 @@ export const membershipRouter = router({
       }
     }),
 
-  updateStatus: adminProcedure
+  updateStatus: permissionProcedure("settings", "write")
     .input(z.object({ membershipId: z.string() }).merge(membershipUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { membershipId, ...data } = input;
@@ -43,7 +43,7 @@ export const membershipRouter = router({
       return updated;
     }),
 
-  changeRole: adminProcedure
+  changeRole: permissionProcedure("settings", "write")
     .input(z.object({ membershipId: z.string() }).merge(roleChangeSchema))
     .mutation(async ({ ctx, input }) => {
       const { membershipId, ...data } = input;

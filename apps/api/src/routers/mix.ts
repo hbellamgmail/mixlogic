@@ -9,7 +9,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
@@ -17,21 +17,21 @@ import { paginationInput, paginate } from "../lib/pagination";
 export const mixRouter = router({
   /* ---- Mixes (customer-facing catalog) ---- */
 
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("mix_designs", "read").query(({ ctx }) =>
     ctx.repositories.mix.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("mix_designs", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.mix.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("mix_designs", "read")
     .input(mixCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.mix.listCatalogPage(ctx.tenantId, input)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("mix_designs", "read")
     .input(z.object({ mixId: z.string() }))
     .query(async ({ ctx, input }) => {
       const mix = await ctx.repositories.mix.getById(input.mixId, ctx.tenantId);
@@ -39,7 +39,7 @@ export const mixRouter = router({
       return mix;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("mix_designs", "write")
     .input(mixCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const id = generateId("mix");
@@ -50,7 +50,7 @@ export const mixRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("mix_designs", "write")
     .input(z.object({ mixId: z.string() }).merge(mixUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { mixId, ...data } = input;
@@ -63,7 +63,7 @@ export const mixRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("mix_designs", "write")
     .input(z.object({ mixId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.mix.softDelete(input.mixId, ctx.tenantId);
@@ -74,17 +74,17 @@ export const mixRouter = router({
   /* ---- Plant Mixes (plant-specific recipes) ---- */
 
   plantMix: router({
-    listByPlant: authedProcedure
+    listByPlant: permissionProcedure("mix_designs", "read")
       .input(z.object({ plantId: z.string() }))
       .query(({ ctx, input }) =>
         ctx.repositories.plantMix.listByPlant(input.plantId, ctx.tenantId)),
 
-    listByMix: authedProcedure
+    listByMix: permissionProcedure("mix_designs", "read")
       .input(z.object({ mixId: z.string() }))
       .query(({ ctx, input }) =>
         ctx.repositories.plantMix.listByMix(input.mixId, ctx.tenantId)),
 
-    getById: authedProcedure
+    getById: permissionProcedure("mix_designs", "read")
       .input(z.object({ plantMixId: z.string() }))
       .query(async ({ ctx, input }) => {
         const plantMix = await ctx.repositories.plantMix.getById(input.plantMixId, ctx.tenantId);
@@ -92,7 +92,7 @@ export const mixRouter = router({
         return plantMix;
       }),
 
-    create: dispatcherProcedure
+    create: permissionProcedure("mix_designs", "write")
       .input(plantMixCreateSchema)
       .mutation(async ({ ctx, input }) => {
         const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
@@ -107,7 +107,7 @@ export const mixRouter = router({
         }
       }),
 
-    update: dispatcherProcedure
+    update: permissionProcedure("mix_designs", "write")
       .input(z.object({ plantMixId: z.string() }).merge(plantMixUpdateSchema))
       .mutation(async ({ ctx, input }) => {
         const { plantMixId, ...data } = input;
@@ -116,7 +116,7 @@ export const mixRouter = router({
         return updated;
       }),
 
-    delete: dispatcherProcedure
+    delete: permissionProcedure("mix_designs", "write")
       .input(z.object({ plantMixId: z.string() }))
       .mutation(async ({ ctx, input }) => {
         const deleted = await ctx.repositories.plantMix.delete(input.plantMixId, ctx.tenantId);
@@ -127,12 +127,12 @@ export const mixRouter = router({
     /* ---- Recipe materials ---- */
 
     materials: router({
-      list: authedProcedure
+      list: permissionProcedure("mix_designs", "read")
         .input(z.object({ plantMixId: z.string() }))
         .query(({ ctx, input }) =>
           ctx.repositories.plantMixMaterial.listByPlantMix(input.plantMixId)),
 
-      replace: dispatcherProcedure
+      replace: permissionProcedure("mix_designs", "write")
         .input(z.object({
           plantMixId: z.string(),
           items: z.array(plantMixMaterialSchema),

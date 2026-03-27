@@ -2,7 +2,7 @@ import { materialCreateSchema, materialUpdateSchema, materialCatalogQuerySchema,
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
@@ -10,21 +10,21 @@ import { paginationInput, paginate } from "../lib/pagination";
 export const materialRouter = router({
   /* ---- Materials ---- */
 
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("materials", "read").query(({ ctx }) =>
     ctx.repositories.material.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("materials", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.material.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("materials", "read")
     .input(materialCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.material.listCatalogPage(ctx.tenantId, input)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("materials", "read")
     .input(z.object({ materialId: z.string() }))
     .query(async ({ ctx, input }) => {
       const material = await ctx.repositories.material.getById(input.materialId, ctx.tenantId);
@@ -32,7 +32,7 @@ export const materialRouter = router({
       return material;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("materials", "write")
     .input(materialCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const id = generateId("mat");
@@ -48,7 +48,7 @@ export const materialRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("materials", "write")
     .input(z.object({ materialId: z.string() }).merge(materialUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { materialId, ...data } = input;
@@ -70,7 +70,7 @@ export const materialRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("materials", "write")
     .input(z.object({ materialId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.material.softDelete(input.materialId, ctx.tenantId);
@@ -81,22 +81,22 @@ export const materialRouter = router({
   /* ---- Plant Materials ---- */
 
   plantMaterial: router({
-    listByPlant: authedProcedure
+    listByPlant: permissionProcedure("materials", "read")
       .input(z.object({ plantId: z.string() }))
       .query(({ ctx, input }) =>
         ctx.repositories.plantMaterial.listByPlant(input.plantId, ctx.tenantId)),
 
-    listByMaterial: authedProcedure
+    listByMaterial: permissionProcedure("materials", "read")
       .input(z.object({ materialId: z.string() }))
       .query(({ ctx, input }) =>
         ctx.repositories.plantMaterial.listByMaterial(input.materialId, ctx.tenantId)),
 
     /** Returns { materialId: count } map of plant assignments per material. */
-    plantCounts: authedProcedure
+    plantCounts: permissionProcedure("materials", "read")
       .query(({ ctx }) =>
         ctx.repositories.plantMaterial.countByTenant(ctx.tenantId)),
 
-    create: dispatcherProcedure
+    create: permissionProcedure("materials", "write")
       .input(plantMaterialCreateSchema)
       .mutation(async ({ ctx, input }) => {
         // Validate plant exists
@@ -114,7 +114,7 @@ export const materialRouter = router({
       }),
 
     /** Bulk-assign a material to multiple plants at once (default cost=0). */
-    bulkAssign: dispatcherProcedure
+    bulkAssign: permissionProcedure("materials", "write")
       .input(z.object({
         materialId: z.string(),
         plantIds: z.array(z.string()).min(1),
@@ -141,7 +141,7 @@ export const materialRouter = router({
         }
       }),
 
-    update: dispatcherProcedure
+    update: permissionProcedure("materials", "write")
       .input(z.object({ plantMaterialId: z.string() }).merge(plantMaterialUpdateSchema))
       .mutation(async ({ ctx, input }) => {
         const { plantMaterialId, ...data } = input;
@@ -150,7 +150,7 @@ export const materialRouter = router({
         return updated;
       }),
 
-    delete: dispatcherProcedure
+    delete: permissionProcedure("materials", "write")
       .input(z.object({ plantMaterialId: z.string() }))
       .mutation(async ({ ctx, input }) => {
         const deleted = await ctx.repositories.plantMaterial.delete(input.plantMaterialId, ctx.tenantId);

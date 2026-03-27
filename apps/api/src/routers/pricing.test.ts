@@ -135,6 +135,24 @@ function makeContext(overrides?: {
     clients: {} as Context["clients"],
     repositories,
     state: {} as Context["state"],
+    session: {
+      userId: "usr_1",
+      tenantId: "tenant_1",
+      email: "test@test.dev",
+      name: "Test User",
+      roles: [],
+      plantScope: "all",
+      effectivePermissions: {
+        pricing: ["read", "write", "approve", "delete"],
+        dispatch: ["read", "write"],
+        customers: ["read"],
+        orders: ["read"],
+        materials: ["read"],
+        mix_designs: ["read"],
+        plant_ops: ["read"],
+        settings: ["read", "write"],
+      },
+    },
     publish: () => undefined,
   } satisfies Context;
 }

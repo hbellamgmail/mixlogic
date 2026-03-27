@@ -8,7 +8,7 @@ import {
 } from "@dcop/types";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 
@@ -23,22 +23,22 @@ export const scheduleRouter = router({
   /*  Assignments                                                      */
   /* ---------------------------------------------------------------- */
 
-  listByDate: authedProcedure
+  listByDate: permissionProcedure("dispatch", "read")
     .input(dateInput)
     .query(({ ctx, input }) =>
       ctx.repositories.scheduleAssignment.listByDate(ctx.tenantId, input.date)),
 
-  listByDateRange: authedProcedure
+  listByDateRange: permissionProcedure("dispatch", "read")
     .input(dateRangeInput)
     .query(({ ctx, input }) =>
       ctx.repositories.scheduleAssignment.listByDateRange(ctx.tenantId, input.startDate, input.endDate)),
 
-  listByWorker: authedProcedure
+  listByWorker: permissionProcedure("dispatch", "read")
     .input(z.object({ workerId: z.string() }).merge(dateRangeInput))
     .query(({ ctx, input }) =>
       ctx.repositories.scheduleAssignment.listByWorker(ctx.tenantId, input.workerId, input.startDate, input.endDate)),
 
-  upsertAssignment: dispatcherProcedure
+  upsertAssignment: permissionProcedure("dispatch", "write")
     .input(scheduleAssignmentCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const worker = await ctx.repositories.worker.getById(input.workerId, ctx.tenantId);
@@ -51,7 +51,7 @@ export const scheduleRouter = router({
       }
     }),
 
-  bulkUpsert: dispatcherProcedure
+  bulkUpsert: permissionProcedure("dispatch", "write")
     .input(z.object({ assignments: z.array(scheduleAssignmentCreateSchema).min(1).max(200) }))
     .mutation(async ({ ctx, input }) => {
       const items = input.assignments.map((data) => ({
@@ -63,7 +63,7 @@ export const scheduleRouter = router({
       return ctx.repositories.scheduleAssignment.bulkCreate(items);
     }),
 
-  updateAssignment: dispatcherProcedure
+  updateAssignment: permissionProcedure("dispatch", "write")
     .input(z.object({ assignmentId: z.string() }).merge(scheduleAssignmentUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { assignmentId, ...data } = input;
@@ -72,7 +72,7 @@ export const scheduleRouter = router({
       return updated;
     }),
 
-  toggleOff: dispatcherProcedure
+  toggleOff: permissionProcedure("dispatch", "write")
     .input(z.object({ assignmentId: z.string(), isOff: z.boolean(), offReason: offReasonSchema.nullable().optional() }))
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.scheduleAssignment.update(input.assignmentId, ctx.tenantId, {
@@ -83,7 +83,7 @@ export const scheduleRouter = router({
       return updated;
     }),
 
-  deleteAssignment: dispatcherProcedure
+  deleteAssignment: permissionProcedure("dispatch", "write")
     .input(z.object({ assignmentId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.scheduleAssignment.softDelete(input.assignmentId, ctx.tenantId);
@@ -95,17 +95,17 @@ export const scheduleRouter = router({
   /*  Plant Staffing Demands                                           */
   /* ---------------------------------------------------------------- */
 
-  listDemands: authedProcedure
+  listDemands: permissionProcedure("dispatch", "read")
     .input(dateInput)
     .query(({ ctx, input }) =>
       ctx.repositories.plantStaffingDemand.listByDate(ctx.tenantId, input.date)),
 
-  listDemandsByRange: authedProcedure
+  listDemandsByRange: permissionProcedure("dispatch", "read")
     .input(dateRangeInput)
     .query(({ ctx, input }) =>
       ctx.repositories.plantStaffingDemand.listByDateRange(ctx.tenantId, input.startDate, input.endDate)),
 
-  upsertDemand: dispatcherProcedure
+  upsertDemand: permissionProcedure("dispatch", "write")
     .input(plantStaffingDemandUpsertSchema)
     .mutation(async ({ ctx, input }) => {
       const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
@@ -115,7 +115,7 @@ export const scheduleRouter = router({
     }),
 
   /** Computed coverage: demands vs actual assignments for a date */
-  coverage: authedProcedure
+  coverage: permissionProcedure("dispatch", "read")
     .input(dateInput)
     .query(async ({ ctx, input }) => {
       const [demands, assignments] = await Promise.all([
@@ -147,12 +147,12 @@ export const scheduleRouter = router({
   /*  Shift Templates                                                  */
   /* ---------------------------------------------------------------- */
 
-  listTemplates: authedProcedure
+  listTemplates: permissionProcedure("dispatch", "read")
     .input(z.object({ activeOnly: z.boolean().default(true) }).optional())
     .query(({ ctx, input }) =>
       ctx.repositories.shiftTemplate.listByTenant(ctx.tenantId, input?.activeOnly ?? true)),
 
-  getTemplate: authedProcedure
+  getTemplate: permissionProcedure("dispatch", "read")
     .input(z.object({ templateId: z.string() }))
     .query(async ({ ctx, input }) => {
       const template = await ctx.repositories.shiftTemplate.getById(input.templateId, ctx.tenantId);
@@ -160,7 +160,7 @@ export const scheduleRouter = router({
       return template;
     }),
 
-  createTemplate: dispatcherProcedure
+  createTemplate: permissionProcedure("dispatch", "write")
     .input(shiftTemplateCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const id = generateId("stpl");
@@ -168,7 +168,7 @@ export const scheduleRouter = router({
       return ctx.repositories.shiftTemplate.create(id, ctx.tenantId, input, dayIds, ctx.user?.id);
     }),
 
-  updateTemplate: dispatcherProcedure
+  updateTemplate: permissionProcedure("dispatch", "write")
     .input(z.object({ templateId: z.string() }).merge(shiftTemplateUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { templateId, ...data } = input;
@@ -178,7 +178,7 @@ export const scheduleRouter = router({
       return updated;
     }),
 
-  deleteTemplate: dispatcherProcedure
+  deleteTemplate: permissionProcedure("dispatch", "write")
     .input(z.object({ templateId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.shiftTemplate.softDelete(input.templateId, ctx.tenantId);
@@ -187,7 +187,7 @@ export const scheduleRouter = router({
     }),
 
   /** Generate assignments from a template for a date range */
-  generateFromTemplate: dispatcherProcedure
+  generateFromTemplate: permissionProcedure("dispatch", "write")
     .input(z.object({ templateId: z.string() }).merge(dateRangeInput))
     .mutation(async ({ ctx, input }) => {
       const template = await ctx.repositories.shiftTemplate.getById(input.templateId, ctx.tenantId);

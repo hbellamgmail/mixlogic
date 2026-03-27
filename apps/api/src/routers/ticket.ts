@@ -14,7 +14,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, billingProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import {
@@ -261,10 +261,10 @@ async function resolveDefaultPlantId(
 export const ticketRouter = router({
   // -- Existing live-state queries (dispatcher repo) --
 
-  listToday: authedProcedure.query(({ ctx }) =>
+  listToday: permissionProcedure("dispatch", "read").query(({ ctx }) =>
     ctx.repositories.dispatcher.listTodayTickets(ctx.tenantId)),
 
-  listByDateRange: authedProcedure
+  listByDateRange: permissionProcedure("dispatch", "read")
     .input(ticketDateRangeSchema)
     .query(({ ctx, input }) => {
       assertValidTicketDateRange(input.startDate, input.endDate);
@@ -275,31 +275,31 @@ export const ticketRouter = router({
       );
     }),
 
-  getById: authedProcedure
+  getById: permissionProcedure("dispatch", "read")
     .input(z.object({ ticketId: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.dispatcher.getTicketById(ctx.tenantId, input.ticketId)),
 
   // -- CRUD queries (ticket-config repo) --
 
-  listByOrder: authedProcedure
+  listByOrder: permissionProcedure("dispatch", "read")
     .input(z.object({ orderId: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.ticket.listByOrder(input.orderId, ctx.tenantId)),
 
-  listByDriver: authedProcedure
+  listByDriver: permissionProcedure("dispatch", "read")
     .input(z.object({ driverId: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.ticket.listByDriver(input.driverId, ctx.tenantId)),
 
-  listByStatus: authedProcedure
+  listByStatus: permissionProcedure("dispatch", "read")
     .input(z.object({ status: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.ticket.listByStatus(ctx.tenantId, input.status)),
 
   // -- Driver hours (computed from tickets) --
 
-  getDriverHoursToday: authedProcedure
+  getDriverHoursToday: permissionProcedure("dispatch", "read")
     .input(z.object({ driverId: z.string(), date: z.string() }))
     .query(async ({ ctx, input }) => {
       const dayStart = new Date(input.date + "T00:00:00Z");
@@ -339,7 +339,7 @@ export const ticketRouter = router({
 
   // -- Plant resolution for dispatch UI --
 
-  resolveDefaultPlant: authedProcedure
+  resolveDefaultPlant: permissionProcedure("dispatch", "read")
     .input(z.object({ orderId: z.string() }))
     .query(async ({ ctx, input }) => {
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
@@ -352,7 +352,7 @@ export const ticketRouter = router({
 
   // -- Queue All Loads (create scheduled tickets without truck/driver) --
 
-  queueAll: dispatcherProcedure
+  queueAll: permissionProcedure("dispatch", "write")
     .input(z.object({
       orderId: z.string(),
       loads: z.array(z.object({
@@ -432,7 +432,7 @@ export const ticketRouter = router({
 
   // -- Status transition (state machine) --
 
-  transition: dispatcherProcedure
+  transition: permissionProcedure("dispatch", "write")
     .input(z.object({
       ticketId: z.string(),
       toStatus: ticketStatusSchema,
@@ -545,7 +545,7 @@ export const ticketRouter = router({
       return updated;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("dispatch", "write")
     .input(ticketCreateSchema)
     .mutation(async ({ ctx, input }) => {
       // Validate orderId FK
@@ -662,7 +662,7 @@ export const ticketRouter = router({
       }
     }),
 
-  createBatch: dispatcherProcedure
+  createBatch: permissionProcedure("dispatch", "write")
     .input(z.object({ tickets: z.array(ticketCreateSchema).min(1).max(50) }))
     .mutation(async ({ ctx, input }) => {
       // Collect unique FK IDs for batch validation
@@ -730,7 +730,7 @@ export const ticketRouter = router({
       return created;
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("dispatch", "write")
     .input(z.object({ ticketId: z.string() }).merge(ticketUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { ticketId, ...data } = input;
@@ -776,7 +776,7 @@ export const ticketRouter = router({
       }
     }),
 
-  cancel: dispatcherProcedure
+  cancel: permissionProcedure("dispatch", "write")
     .input(z.object({
       ticketId: z.string(),
       reason: cancelReasonSchema,
@@ -840,7 +840,7 @@ export const ticketRouter = router({
     }),
 
   // Temporary billing boundary: admin-gated until a dedicated billing role exists.
-  void: billingProcedure
+  void: permissionProcedure("billing", "write")
     .input(z.object({
       ticketId: z.string(),
       reason: z.string().max(2000),
@@ -872,7 +872,7 @@ export const ticketRouter = router({
       return updated;
     }),
 
-  markReturned: dispatcherProcedure
+  markReturned: permissionProcedure("dispatch", "write")
     .input(z.object({
       ticketId: z.string(),
       reason: returnReasonSchema,
@@ -908,7 +908,7 @@ export const ticketRouter = router({
       return updated;
     }),
 
-  markRejected: dispatcherProcedure
+  markRejected: permissionProcedure("dispatch", "write")
     .input(z.object({
       ticketId: z.string(),
       reason: rejectReasonSchema,
@@ -942,7 +942,7 @@ export const ticketRouter = router({
       return updated;
     }),
 
-  updateBillingStatus: billingProcedure
+  updateBillingStatus: permissionProcedure("billing", "write")
     .input(z.object({
       ticketId: z.string(),
       billingStatus: billingStatusSchema,
@@ -957,7 +957,7 @@ export const ticketRouter = router({
       return updated;
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("dispatch", "write")
     .input(z.object({ ticketId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.ticket.softDelete(input.ticketId, ctx.tenantId);
@@ -967,7 +967,7 @@ export const ticketRouter = router({
 
   // -- Ticket Extras --
 
-  listExtras: authedProcedure
+  listExtras: permissionProcedure("dispatch", "read")
     .input(z.object({ ticketId: z.string() }))
     .query(async ({ ctx, input }) => {
       // Verify ticket belongs to tenant
@@ -976,7 +976,7 @@ export const ticketRouter = router({
       return ctx.repositories.ticket.listExtras(input.ticketId);
     }),
 
-  addExtra: dispatcherProcedure
+  addExtra: permissionProcedure("dispatch", "write")
     .input(ticketExtraCreateSchema)
     .mutation(async ({ ctx, input }) => {
       // Validate ticketId belongs to tenant
@@ -993,7 +993,7 @@ export const ticketRouter = router({
       return ctx.repositories.ticket.addExtra(id, input);
     }),
 
-  removeExtra: dispatcherProcedure
+  removeExtra: permissionProcedure("dispatch", "write")
     .input(z.object({ ticketExtraId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const removed = await ctx.repositories.ticket.removeExtra(input.ticketExtraId);
@@ -1003,7 +1003,7 @@ export const ticketRouter = router({
 
   // -- Ticket Additives --
 
-  listAdditives: authedProcedure
+  listAdditives: permissionProcedure("dispatch", "read")
     .input(z.object({ ticketId: z.string() }))
     .query(async ({ ctx, input }) => {
       // Verify ticket belongs to tenant
@@ -1012,7 +1012,7 @@ export const ticketRouter = router({
       return ctx.repositories.ticket.listAdditives(input.ticketId);
     }),
 
-  addAdditive: dispatcherProcedure
+  addAdditive: permissionProcedure("dispatch", "write")
     .input(ticketAdditiveCreateSchema)
     .mutation(async ({ ctx, input }) => {
       // Validate ticketId belongs to tenant
@@ -1029,7 +1029,7 @@ export const ticketRouter = router({
       return ctx.repositories.ticket.addAdditive(id, input);
     }),
 
-  removeAdditive: dispatcherProcedure
+  removeAdditive: permissionProcedure("dispatch", "write")
     .input(z.object({ ticketAdditiveId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const removed = await ctx.repositories.ticket.removeAdditive(input.ticketAdditiveId);

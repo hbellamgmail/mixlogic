@@ -12,7 +12,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
@@ -150,24 +150,24 @@ function toCreateShape(input: {
 /* ------------------------------------------------------------------ */
 
 export const pricingRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("pricing", "read").query(({ ctx }) =>
     ctx.repositories.price.listByTenant(ctx.tenantId)),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("pricing", "read")
     .input(priceCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.price.listCatalogPage(ctx.tenantId, input)),
 
-  summary: authedProcedure.query(({ ctx }) =>
+  summary: permissionProcedure("pricing", "read").query(({ ctx }) =>
     ctx.repositories.price.getCatalogSummary(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("pricing", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.price.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  getById: authedProcedure
+  getById: permissionProcedure("pricing", "read")
     .input(z.object({ priceId: z.string() }))
     .query(async ({ ctx, input }) => {
       const price = await ctx.repositories.price.getById(input.priceId, ctx.tenantId);
@@ -175,7 +175,7 @@ export const pricingRouter = router({
       return price;
     }),
 
-  listByProduct: authedProcedure
+  listByProduct: permissionProcedure("pricing", "read")
     .input(
       z.object({
         productType: priceProductTypeSchema,
@@ -186,7 +186,7 @@ export const pricingRouter = router({
       ctx.repositories.price.listByProduct(ctx.tenantId, input.productType, input.productId),
     ),
 
-  listByScope: authedProcedure
+  listByScope: permissionProcedure("pricing", "read")
     .input(
       z.object({
         scope: priceScopeSchema,
@@ -195,22 +195,22 @@ export const pricingRouter = router({
     )
     .query(({ ctx, input }) => ctx.repositories.price.listByScope(ctx.tenantId, input.scope, input.scopeId)),
 
-  listByCustomer: authedProcedure
+  listByCustomer: permissionProcedure("pricing", "read")
     .input(z.object({ customerId: z.string() }))
     .query(({ ctx, input }) => ctx.repositories.price.listByCustomer(ctx.tenantId, input.customerId)),
 
-  listByJob: authedProcedure
+  listByJob: permissionProcedure("pricing", "read")
     .input(z.object({ jobId: z.string() }))
     .query(({ ctx, input }) => ctx.repositories.price.listByJob(ctx.tenantId, input.jobId)),
 
-  previewActivation: dispatcherProcedure
+  previewActivation: permissionProcedure("pricing", "write")
     .input(priceActivationPreviewInputSchema)
     .query(async ({ ctx, input }) => {
       await validatePreviewReferences(ctx, input);
       return previewActivation(ctx, input);
     }),
 
-  resolve: authedProcedure
+  resolve: permissionProcedure("pricing", "read")
     .input(priceResolveInputSchema)
     .query(({ ctx, input }) =>
       ctx.repositories.price.resolvePrice(
@@ -222,7 +222,7 @@ export const pricingRouter = router({
       ),
     ),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("pricing", "write")
     .input(priceCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const { replaceExistingActive, ...data } = input;
@@ -248,7 +248,7 @@ export const pricingRouter = router({
       }
     }),
 
-  bulkCreate: dispatcherProcedure
+  bulkCreate: permissionProcedure("pricing", "write")
     .input(priceBulkCreateSchema)
     .mutation(async ({ ctx, input }) => {
       for (const p of input.prices) {
@@ -269,7 +269,7 @@ export const pricingRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("pricing", "write")
     .input(z.object({ priceId: z.string() }).merge(priceUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { priceId, replaceExistingActive, ...data } = input;
@@ -312,7 +312,7 @@ export const pricingRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("pricing", "write")
     .input(z.object({ priceId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.price.softDelete(input.priceId, ctx.tenantId);

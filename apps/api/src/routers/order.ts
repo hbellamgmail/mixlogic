@@ -2,42 +2,42 @@ import { orderCreateSchema, orderUpdateSchema } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 export const orderRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("orders", "read").query(({ ctx }) =>
     ctx.repositories.order.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("orders", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.order.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listByCustomer: authedProcedure
+  listByCustomer: permissionProcedure("orders", "read")
     .input(z.object({ customerId: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.order.listByCustomer(input.customerId, ctx.tenantId)),
 
-  listByJob: authedProcedure
+  listByJob: permissionProcedure("orders", "read")
     .input(z.object({ jobId: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.order.listByJob(input.jobId, ctx.tenantId)),
 
-  listByDate: authedProcedure
+  listByDate: permissionProcedure("orders", "read")
     .input(z.object({ deliveryDate: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.order.listByDate(ctx.tenantId, input.deliveryDate)),
 
-  listByDateRange: authedProcedure
+  listByDateRange: permissionProcedure("orders", "read")
     .input(z.object({ startDate: z.string(), endDate: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.order.listByDateRange(ctx.tenantId, input.startDate, input.endDate)),
 
-  listByDateRangeWithCounts: authedProcedure
+  listByDateRangeWithCounts: permissionProcedure("orders", "read")
     .input(z.object({ startDate: z.string(), endDate: z.string() }))
     .query(async ({ ctx, input }) => {
       const orders = await ctx.repositories.order.listByDateRange(
@@ -50,12 +50,12 @@ export const orderRouter = router({
       return { orders, ticketCounts };
     }),
 
-  listByStatus: authedProcedure
+  listByStatus: permissionProcedure("orders", "read")
     .input(z.object({ status: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.order.listByStatus(ctx.tenantId, input.status)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("orders", "read")
     .input(z.object({ orderId: z.string() }))
     .query(async ({ ctx, input }) => {
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
@@ -63,7 +63,7 @@ export const orderRouter = router({
       return order;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("orders", "write")
     .input(orderCreateSchema)
     .mutation(async ({ ctx, input }) => {
       // Validate customerId FK
@@ -111,7 +111,7 @@ export const orderRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("orders", "write")
     .input(z.object({ orderId: z.string() }).merge(orderUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { orderId, ...data } = input;
@@ -157,7 +157,7 @@ export const orderRouter = router({
       }
     }),
 
-  cancel: dispatcherProcedure
+  cancel: permissionProcedure("orders", "write")
     .input(z.object({ orderId: z.string(), reason: z.string().max(2000) }))
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.order.update(input.orderId, ctx.tenantId, {
@@ -169,7 +169,7 @@ export const orderRouter = router({
       return updated;
     }),
 
-  hold: dispatcherProcedure
+  hold: permissionProcedure("orders", "write")
     .input(z.object({ orderId: z.string(), reason: z.string().max(2000) }))
     .mutation(async ({ ctx, input }) => {
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
@@ -185,7 +185,7 @@ export const orderRouter = router({
       return updated;
     }),
 
-  resume: dispatcherProcedure
+  resume: permissionProcedure("orders", "write")
     .input(z.object({ orderId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
@@ -201,7 +201,7 @@ export const orderRouter = router({
       return updated;
     }),
 
-  release: dispatcherProcedure
+  release: permissionProcedure("orders", "write")
     .input(z.object({ orderId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
@@ -221,7 +221,7 @@ export const orderRouter = router({
       return { released: true };
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("orders", "write")
     .input(z.object({ orderId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.order.softDelete(input.orderId, ctx.tenantId);

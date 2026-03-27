@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { throwNotFound } from "../lib/errors";
 
 export const copilotRouter = router({
-  pendingSuggestions: authedProcedure.query(({ ctx }) =>
+  pendingSuggestions: permissionProcedure("copilot", "read").query(({ ctx }) =>
     ctx.repositories.dispatcher.listPendingSuggestions(ctx.tenantId)),
 
-  respondToSuggestion: dispatcherProcedure
+  respondToSuggestion: permissionProcedure("copilot", "write")
     .input(
       z.object({
         suggestionId: z.string(),

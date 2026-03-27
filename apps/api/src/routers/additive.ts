@@ -2,27 +2,27 @@ import { additiveCreateSchema, additiveUpdateSchema, additiveCatalogQuerySchema 
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
 export const additiveRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("materials", "read").query(({ ctx }) =>
     ctx.repositories.additive.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("materials", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.additive.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("materials", "read")
     .input(additiveCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.additive.listCatalogPage(ctx.tenantId, input)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("materials", "read")
     .input(z.object({ additiveId: z.string() }))
     .query(async ({ ctx, input }) => {
       const additive = await ctx.repositories.additive.getById(input.additiveId, ctx.tenantId);
@@ -30,7 +30,7 @@ export const additiveRouter = router({
       return additive;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("materials", "write")
     .input(additiveCreateSchema)
     .mutation(async ({ ctx, input }) => {
       // Validate material reference if provided
@@ -57,7 +57,7 @@ export const additiveRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("materials", "write")
     .input(z.object({ additiveId: z.string() }).merge(additiveUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { additiveId, ...data } = input;
@@ -85,7 +85,7 @@ export const additiveRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("materials", "write")
     .input(z.object({ additiveId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.additive.softDelete(input.additiveId, ctx.tenantId);

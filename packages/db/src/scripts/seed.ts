@@ -125,7 +125,7 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
   await db.insert(tenantMemberships).values(demoMemberships);
 
   // --- Preset Roles (RBAC) ---
-  const demoRoles = Object.values(PRESET_ROLES).map((preset, i) => ({
+  const demoRoles = Object.values(PRESET_ROLES).map((preset) => ({
     id: `role_demo_${preset.slug}`,
     tenantId: scenario.tenantId,
     slug: preset.slug,
@@ -134,6 +134,25 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     isSystem: true,
     permissions: preset.permissions,
   }));
+  // Custom "viewer" role (not a preset — demonstrates custom roles)
+  demoRoles.push({
+    id: "role_demo_viewer",
+    tenantId: scenario.tenantId,
+    slug: "viewer",
+    name: "View Only",
+    description: "Read-only access to operational data. No write permissions.",
+    isSystem: false,
+    permissions: {
+      dispatch: ["read"],
+      plant_ops: ["read"],
+      fleet: ["read"],
+      drivers: ["read"],
+      customers: ["read"],
+      orders: ["read"],
+      mix_designs: ["read"],
+      reports: ["read"],
+    },
+  });
   await db.insert(roles).values(demoRoles);
 
   // --- User ↔ Role assignments ---
@@ -142,7 +161,7 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     { id: "ur_demo_002", userId: "usr_demo_dispatch_001", roleId: "role_demo_dispatcher" },
     { id: "ur_demo_003", userId: "usr_demo_plant_001", roleId: "role_demo_plant_manager" },
     { id: "ur_demo_004", userId: "usr_demo_driver_001", roleId: "role_demo_driver" },
-    // Sarah Kim (viewer) has no RBAC role — uses legacy membership.role until Phase 2
+    { id: "ur_demo_005", userId: "usr_demo_viewer_001", roleId: "role_demo_viewer" },
   ];
   await db.insert(userRoles).values(demoUserRoles);
 

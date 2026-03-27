@@ -23,6 +23,10 @@ import {
   createPlantStaffingDemandRepository,
   createShiftTemplateRepository,
   createSequenceRepository,
+  createRoleRepository,
+  createUserRoleRepository,
+  createUserPlantScopeRepository,
+  createAuditLogRepository,
   type AreaRepository,
   type DatabaseClients,
   type DispatcherRepository,
@@ -48,18 +52,38 @@ import {
   type PlantStaffingDemandRepository,
   type ShiftTemplateRepository,
   type SequenceRepository,
+  type RoleRepository,
+  type UserRoleRepository,
+  type UserPlantScopeRepository,
+  type AuditLogRepository,
 } from "@dcop/db";
 
-import type { TenantMembership, User } from "@dcop/types";
+import { mergePermissions, PRESET_ROLES } from "@dcop/shared";
+import type { TenantMembership, TenantRole, User, UserSession, PresetRoleSlug, RoleDefinition } from "@dcop/types";
 import type { ApiEnv } from "./config";
 import { type InvalidateResource, nudgeBus } from "./lib/event-bus";
 import type { ApiRuntimeState } from "./state";
+
+/* ------------------------------------------------------------------ */
+/*  Legacy role → preset role mapping (backward compat)                */
+/* ------------------------------------------------------------------ */
+
+const LEGACY_ROLE_MAP: Record<TenantRole, PresetRoleSlug | null> = {
+  owner: "admin",
+  admin: "admin",
+  dispatcher: "dispatcher",
+  plant_manager: "plant_manager",
+  driver: "driver",
+  viewer: null,
+};
 
 export interface Context {
   env: ApiEnv;
   tenantId: string;
   user: User | null;
   membership: TenantMembership | null;
+  /** RBAC session resolved from user_roles + user_plant_scope. Null if unauthenticated. */
+  session: UserSession | null;
   clients: DatabaseClients;
   repositories: {
     area: AreaRepository;
@@ -86,6 +110,10 @@ export interface Context {
     plantStaffingDemand: PlantStaffingDemandRepository;
     shiftTemplate: ShiftTemplateRepository;
     sequence: SequenceRepository;
+    role: RoleRepository;
+    userRole: UserRoleRepository;
+    userPlantScope: UserPlantScopeRepository;
+    auditLog: AuditLogRepository;
   };
   state: ApiRuntimeState;
   /** Publish cache invalidation nudge to all connected clients for this tenant. */
@@ -125,11 +153,16 @@ export async function createContext(args: {
     plantStaffingDemand: createPlantStaffingDemandRepository(args.clients),
     shiftTemplate: createShiftTemplateRepository(args.clients),
     sequence: createSequenceRepository(args.clients),
+    role: createRoleRepository(args.clients),
+    userRole: createUserRoleRepository(args.clients),
+    userPlantScope: createUserPlantScopeRepository(args.clients),
+    auditLog: createAuditLogRepository(args.clients),
   };
 
   // Dev-mode mock auth: resolve user from x-dev-user-email header
   let user: User | null = null;
   let membership: TenantMembership | null = null;
+  let session: UserSession | null = null;
 
   const devEmail = args.request.headers.get("x-dev-user-email");
   if (devEmail && args.clients.database.configured) {
@@ -139,14 +172,77 @@ export async function createContext(args: {
     }
   }
 
+  // Resolve RBAC session if user is authenticated
+  if (user && membership) {
+    session = await resolveSession(user, membership, tenantId, repositories);
+  }
+
   return {
     env: args.env,
     tenantId,
     user,
     membership,
+    session,
     clients: args.clients,
     repositories,
     state: args.state,
     publish: (resources) => nudgeBus.publish({ tenantId, resources }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  RBAC session resolution                                            */
+/* ------------------------------------------------------------------ */
+
+async function resolveSession(
+  user: User,
+  membership: TenantMembership,
+  tenantId: string,
+  repositories: Context["repositories"],
+): Promise<UserSession> {
+  // 1. Load RBAC roles from user_roles → roles
+  const userRoleRows = await repositories.userRole.listByUser(user.id);
+  let roleDefinitions: RoleDefinition[] = [];
+
+  if (userRoleRows.length > 0) {
+    // Resolve full role objects
+    const rolePromises = userRoleRows.map((ur) => repositories.role.getById(ur.roleId, tenantId));
+    const resolvedRoles = await Promise.all(rolePromises);
+    roleDefinitions = resolvedRoles
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .map((r) => ({
+        slug: r.slug,
+        name: r.name,
+        description: r.description ?? "",
+        isSystem: r.isSystem,
+        permissions: r.permissions,
+      }));
+  }
+
+  // 2. Fallback: if no RBAC roles, map from legacy membership.role
+  if (roleDefinitions.length === 0) {
+    const legacySlug = LEGACY_ROLE_MAP[membership.role as TenantRole];
+    if (legacySlug && PRESET_ROLES[legacySlug]) {
+      roleDefinitions = [PRESET_ROLES[legacySlug]];
+    }
+  }
+
+  // 3. Load plant scope
+  const scopeRows = await repositories.userPlantScope.listByUser(user.id);
+  const plantScope: string[] | "all" = scopeRows.length > 0
+    ? scopeRows.map((s) => s.plantId)
+    : "all";
+
+  // 4. Compute effective permissions
+  const effectivePermissions = mergePermissions(roleDefinitions);
+
+  return {
+    userId: user.id,
+    tenantId,
+    email: user.email,
+    name: user.name,
+    roles: roleDefinitions,
+    plantScope,
+    effectivePermissions,
   };
 }

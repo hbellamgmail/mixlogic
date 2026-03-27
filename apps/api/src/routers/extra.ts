@@ -1,27 +1,27 @@
 import { extraCreateSchema, extraUpdateSchema, extraCatalogQuerySchema } from "@dcop/types";
 import { z } from "zod";
 
-import { router, authedProcedure, dispatcherProcedure } from "../lib/trpc";
+import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
 
 export const extraRouter = router({
-  list: authedProcedure.query(({ ctx }) =>
+  list: permissionProcedure("pricing", "read").query(({ ctx }) =>
     ctx.repositories.extra.listByTenant(ctx.tenantId)),
 
-  listPaginated: authedProcedure
+  listPaginated: permissionProcedure("pricing", "read")
     .input(paginationInput)
     .query(async ({ ctx, input }) => {
       const rows = await ctx.repositories.extra.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
 
-  listCatalog: authedProcedure
+  listCatalog: permissionProcedure("pricing", "read")
     .input(extraCatalogQuerySchema)
     .query(({ ctx, input }) => ctx.repositories.extra.listCatalogPage(ctx.tenantId, input)),
 
-  getById: authedProcedure
+  getById: permissionProcedure("pricing", "read")
     .input(z.object({ extraId: z.string() }))
     .query(async ({ ctx, input }) => {
       const extra = await ctx.repositories.extra.getById(input.extraId, ctx.tenantId);
@@ -29,7 +29,7 @@ export const extraRouter = router({
       return extra;
     }),
 
-  create: dispatcherProcedure
+  create: permissionProcedure("pricing", "write")
     .input(extraCreateSchema)
     .mutation(async ({ ctx, input }) => {
       const id = generateId("ext");
@@ -40,7 +40,7 @@ export const extraRouter = router({
       }
     }),
 
-  update: dispatcherProcedure
+  update: permissionProcedure("pricing", "write")
     .input(z.object({ extraId: z.string() }).merge(extraUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { extraId, ...data } = input;
@@ -53,7 +53,7 @@ export const extraRouter = router({
       }
     }),
 
-  delete: dispatcherProcedure
+  delete: permissionProcedure("pricing", "write")
     .input(z.object({ extraId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.extra.softDelete(input.extraId, ctx.tenantId);
