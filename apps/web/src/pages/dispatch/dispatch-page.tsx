@@ -347,7 +347,7 @@ export function DispatchPage() {
                         <div>
                           <h2 className="text-sm font-semibold text-foreground">All Jobs</h2>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Full dispatch board grouped by timing after the action queue.
+                            All jobs grouped by timing after the action queue.
                           </p>
                         </div>
                       </div>
