@@ -18,7 +18,7 @@ let workosInstance: WorkOS | null = null;
 function getWorkOS(env: ApiEnv): WorkOS {
   if (!workosInstance) {
     if (!env.WORKOS_API_KEY) throw new Error("WORKOS_API_KEY is not configured");
-    workosInstance = new WorkOS(env.WORKOS_API_KEY);
+    workosInstance = new WorkOS(env.WORKOS_API_KEY, { clientId: env.WORKOS_CLIENT_ID });
   }
   return workosInstance;
 }
