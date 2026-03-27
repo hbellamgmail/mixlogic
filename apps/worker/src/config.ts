@@ -31,7 +31,7 @@ export function readWorkerEnv(source: Record<string, string | undefined> = proce
   const env = readEnv(workerEnvSchema, source);
 
   if (env.NODE_ENV === "production") {
-    const missing = (["DATABASE_URL", "REDIS_URL", "EVENT_QUEUE_URL"] as const).filter((k) => !env[k]);
+    const missing = (["DATABASE_URL", "EVENT_QUEUE_URL"] as const).filter((k) => !env[k]);
     if (missing.length > 0) {
       throw new Error(`[worker] Missing required env vars in production: ${missing.join(", ")}`);
     }
