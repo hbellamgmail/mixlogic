@@ -1,7 +1,9 @@
-import { and, asc, count, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type {
   Material,
+  MaterialCatalogPage,
+  MaterialCatalogQueryInput,
   MaterialCreateInput,
   MaterialUpdateInput,
   PlantMaterial,
@@ -72,9 +74,14 @@ type MaterialUpdateData = MaterialUpdateInput & { batchToInventoryFactor?: numbe
 export interface MaterialConfigRepository {
   getById(materialId: string, tenantId: string): Promise<Material | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Material[]>;
+  listCatalogPage(tenantId: string, input: MaterialCatalogQueryInput): Promise<MaterialCatalogPage>;
   create(id: string, tenantId: string, data: MaterialCreateData): Promise<Material>;
   update(materialId: string, tenantId: string, data: MaterialUpdateData): Promise<Material | null>;
   softDelete(materialId: string, tenantId: string): Promise<boolean>;
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 export function createMaterialConfigRepository(clients: DatabaseClients): MaterialConfigRepository {
@@ -101,6 +108,60 @@ export function createMaterialConfigRepository(clients: DatabaseClients): Materi
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapMaterial);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      // Build conditions
+      const conditions = [eq(materials.tenantId, tenantId), isNull(materials.deletedAt)];
+      if (input.materialTypes?.length) {
+        conditions.push(inArray(materials.materialType, input.materialTypes));
+      }
+      if (input.statuses?.length) {
+        conditions.push(inArray(materials.status, input.statuses));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${materials.code}) like ${pattern} escape '\\'`,
+            sql`lower(${materials.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${materials.externalId}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      // Count total
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(materials)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      // Fetch page
+      const rows = await db
+        .select()
+        .from(materials)
+        .where(and(...conditions))
+        .orderBy(asc(materials.sortOrder), asc(materials.name), asc(materials.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      return {
+        items: rows.map(mapMaterial),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
     },
 
     async create(id, tenantId, data) {

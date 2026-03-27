@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 /* ------------------------------------------------------------------ */
 /*  Specs schemas (discriminated by business line)                     */
@@ -90,3 +91,17 @@ export const plantMixMaterialSchema = z.object({
 });
 
 export type PlantMixMaterialInput = z.infer<typeof plantMixMaterialSchema>;
+
+/* ------------------------------------------------------------------ */
+/*  Mix catalog query schema (server-side pagination)                  */
+/* ------------------------------------------------------------------ */
+
+export const mixCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  businessLines: optionalCatalogFilterArray(mixBusinessLineSchema),
+  statuses: optionalCatalogFilterArray(mixStatusSchema),
+});
+
+export type MixCatalogQueryInput = z.infer<typeof mixCatalogQuerySchema>;

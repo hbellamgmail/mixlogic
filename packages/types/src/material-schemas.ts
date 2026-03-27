@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const materialTypeSchema = z.enum([
   "cement",
@@ -90,3 +91,17 @@ export const plantMaterialUpdateSchema = plantMaterialCreateSchema.partial();
 
 export type PlantMaterialCreateInput = z.infer<typeof plantMaterialCreateSchema>;
 export type PlantMaterialUpdateInput = z.infer<typeof plantMaterialUpdateSchema>;
+
+/* ------------------------------------------------------------------ */
+/*  Material catalog query schema (server-side pagination)             */
+/* ------------------------------------------------------------------ */
+
+export const materialCatalogQuerySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(50),
+  search: optionalCatalogSearchSchema,
+  materialTypes: optionalCatalogFilterArray(materialTypeSchema),
+  statuses: optionalCatalogFilterArray(materialStatusSchema),
+});
+
+export type MaterialCatalogQueryInput = z.infer<typeof materialCatalogQuerySchema>;

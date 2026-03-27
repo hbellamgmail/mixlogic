@@ -1,7 +1,9 @@
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type {
   Mix,
+  MixCatalogPage,
+  MixCatalogQueryInput,
   MixCreateInput,
   MixUpdateInput,
   MixSpecs,
@@ -90,9 +92,14 @@ function mapPlantMixMaterial(row: typeof plantMixMaterials.$inferSelect): PlantM
 export interface MixConfigRepository {
   getById(mixId: string, tenantId: string): Promise<Mix | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Mix[]>;
+  listCatalogPage(tenantId: string, input: MixCatalogQueryInput): Promise<MixCatalogPage>;
   create(id: string, tenantId: string, data: MixCreateInput): Promise<Mix>;
   update(mixId: string, tenantId: string, data: MixUpdateInput): Promise<Mix | null>;
   softDelete(mixId: string, tenantId: string): Promise<boolean>;
+}
+
+function escapeLikeQuery(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 export function createMixConfigRepository(clients: DatabaseClients): MixConfigRepository {
@@ -119,6 +126,61 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
       return rows.map(mapMix);
+    },
+
+    async listCatalogPage(tenantId, input) {
+      const db = requireDatabase(clients);
+      const page = Math.max(input.page, 1);
+      const pageSize = input.pageSize;
+
+      // Build conditions
+      const conditions = [eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)];
+      if (input.businessLines?.length) {
+        conditions.push(inArray(mixes.businessLine, input.businessLines));
+      }
+      if (input.statuses?.length) {
+        conditions.push(inArray(mixes.status, input.statuses));
+      }
+      if (input.search) {
+        const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
+        conditions.push(
+          or(
+            sql`lower(${mixes.code}) like ${pattern} escape '\\'`,
+            sql`lower(${mixes.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${mixes.externalId}, '')) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${mixes.category}, '')) like ${pattern} escape '\\'`,
+          )!,
+        );
+      }
+
+      // Count total
+      const [countRow] = await db
+        .select({ value: count() })
+        .from(mixes)
+        .where(and(...conditions));
+      const totalItems = Number(countRow?.value ?? 0);
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      const currentPage = Math.min(page, totalPages);
+      const offset = (currentPage - 1) * pageSize;
+
+      // Fetch page
+      const rows = await db
+        .select()
+        .from(mixes)
+        .where(and(...conditions))
+        .orderBy(asc(mixes.sortOrder), asc(mixes.name), asc(mixes.id))
+        .limit(pageSize)
+        .offset(offset);
+
+      return {
+        items: rows.map(mapMix),
+        page: currentPage,
+        pageSize,
+        totalItems,
+        totalPages,
+        hasPrevious: currentPage > 1,
+        hasNext: currentPage < totalPages,
+      };
     },
 
     async create(id, tenantId, data) {

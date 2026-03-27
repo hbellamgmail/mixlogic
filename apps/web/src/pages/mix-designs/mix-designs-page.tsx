@@ -1,4 +1,4 @@
-import type { MixConfigViewModel, MixCreateInput } from "@dcop/types";
+import type { MixCatalogQueryInput, MixConfigViewModel, MixCreateInput, MixStatus } from "@dcop/types";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FlaskConical, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { FilterBar } from "@/components/filter-bar";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
-import { matchesFilter } from "@/components/filter-bar";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -77,9 +76,14 @@ const lineBadgeVariant = {
   asphalt: "warning",
 } as const;
 
+/* ---- Convert FilterState Sets → sorted arrays for API ---- */
+function toFilterValues<T extends string>(values: Set<string> | undefined): T[] | undefined {
+  if (!values || values.size === 0) return undefined;
+  return Array.from(values).sort() as T[];
+}
+
 export function MixDesignsPage() {
   const navigate = useNavigate();
-  const { mixes, isLoading, error, addMix, updateMix, deleteMix } = useMixes();
 
   // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
@@ -111,41 +115,53 @@ export function MixDesignsPage() {
     setPage(1);
   }, [filters, debouncedSearchQuery]);
 
-  /* ---- Filtered mixes ---- */
-  const filtered = useMemo(() => {
-    let result = mixes;
-    result = result.filter((m) => matchesFilter(filters.businessLine, m.businessLine));
-    result = result.filter((m) => matchesFilter(filters.status, m.status));
-    if (debouncedSearchQuery) {
-      const q = debouncedSearchQuery.toLowerCase();
-      result = result.filter(
-        (m) =>
-          m.code.toLowerCase().includes(q) ||
-          m.name.toLowerCase().includes(q) ||
-          (m.externalId ?? "").toLowerCase().includes(q) ||
-          (m.category?.toLowerCase().includes(q) ?? false) ||
-          m.specsLabel.toLowerCase().includes(q),
-      );
-    }
-    return result;
-  }, [mixes, filters, debouncedSearchQuery]);
+  /* ---- Build server catalog input ---- */
+  const businessLines = useMemo(() => toFilterValues<"ready_mix" | "asphalt">(filters.businessLine), [filters.businessLine]);
+  const statuses = useMemo(() => toFilterValues<MixStatus>(filters.status), [filters.status]);
 
-  /* ---- Pagination ---- */
-  const totalItems = filtered.length;
-  const totalPages = Math.max(Math.ceil(totalItems / PAGE_SIZE), 1);
-  const currentPage = Math.min(page, totalPages);
-  const hasPrevious = currentPage > 1;
-  const hasNext = currentPage < totalPages;
+  const catalogInput = useMemo<MixCatalogQueryInput>(
+    () => ({
+      page,
+      pageSize: PAGE_SIZE,
+      search: debouncedSearchQuery || undefined,
+      businessLines,
+      statuses,
+    }),
+    [page, debouncedSearchQuery, businessLines, statuses],
+  );
+
+  const {
+    mixes,
+    allMixes,
+    totalItems,
+    totalPages,
+    hasPrevious,
+    hasNext,
+    isFetching,
+    isLoading,
+    error,
+    addMix,
+    updateMix,
+    deleteMix,
+  } = useMixes(catalogInput);
+
+  // Clamp page when totalPages changes (e.g. after delete reduces pages)
+  const currentPage = useMemo(() => Math.min(page, Math.max(totalPages, 1)), [page, totalPages]);
+  useEffect(() => {
+    if (page > Math.max(totalPages, 1)) {
+      setPage(Math.max(totalPages, 1));
+    }
+  }, [page, totalPages]);
+
   const pageStart = totalItems === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
-  const paginatedItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  /* ---- Summary metrics ---- */
-  const totalMixes = mixes.length;
-  const readyMixCount = mixes.filter((m) => m.businessLine === "ready_mix").length;
-  const asphaltCount = mixes.filter((m) => m.businessLine === "asphalt").length;
-  const activeCount = mixes.filter((m) => m.status === "active").length;
-  const withPrice = mixes.filter((m) => m.listPricePerUnit != null).length;
+  /* ---- Summary metrics (from unfiltered list) ---- */
+  const totalMixes = allMixes.length;
+  const readyMixCount = allMixes.filter((m) => m.businessLine === "ready_mix").length;
+  const asphaltCount = allMixes.filter((m) => m.businessLine === "asphalt").length;
+  const activeCount = allMixes.filter((m) => m.status === "active").length;
+  const withPrice = allMixes.filter((m) => m.listPricePerUnit != null).length;
 
   /* ---- Handlers ---- */
   async function handleAdd(values: MixCreateInput) {
@@ -246,7 +262,7 @@ export function MixDesignsPage() {
         />
 
         {/* Empty state */}
-        {mixes.length === 0 && (
+        {totalMixes === 0 && (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <FlaskConical className="mb-3 h-10 w-10 text-muted-foreground/50" />
             <p className="text-sm font-medium">No mix designs yet</p>
@@ -257,7 +273,7 @@ export function MixDesignsPage() {
         )}
 
         {/* Table */}
-        {paginatedItems.length > 0 && (
+        {mixes.length > 0 && (
           <div className="overflow-hidden rounded-lg border bg-card">
             <div className="overflow-x-auto">
               <Table>
@@ -273,7 +289,7 @@ export function MixDesignsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {paginatedItems.map((mix) => (
+                  {mixes.map((mix) => (
                     <TableRow
                       key={mix.id}
                       className="cursor-pointer"
@@ -340,6 +356,7 @@ export function MixDesignsPage() {
             <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm text-muted-foreground">
                 Showing {pageStart}–{pageEnd} of {totalItems} mix designs
+                {isFetching ? " · Updating..." : ""}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <span className="text-sm text-muted-foreground">
@@ -350,7 +367,7 @@ export function MixDesignsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage(Math.max(currentPage - 1, 1))}
-                    disabled={!hasPrevious}
+                    disabled={!hasPrevious || isFetching}
                   >
                     Previous
                   </Button>
@@ -358,7 +375,7 @@ export function MixDesignsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage(currentPage + 1)}
-                    disabled={!hasNext}
+                    disabled={!hasNext || isFetching}
                   >
                     Next
                   </Button>
@@ -369,7 +386,7 @@ export function MixDesignsPage() {
         )}
 
         {/* Filtered empty state */}
-        {mixes.length > 0 && filtered.length === 0 && (
+        {totalMixes > 0 && mixes.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-sm font-medium">No matching mix designs</p>
             <p className="mt-1 text-sm text-muted-foreground">

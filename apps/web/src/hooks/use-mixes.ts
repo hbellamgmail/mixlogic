@@ -2,6 +2,7 @@ import type {
   AsphaltMixSpecs,
   ConcreteMixSpecs,
   Mix,
+  MixCatalogQueryInput,
   MixConfigViewModel,
   MixCreateInput,
   MixUpdateInput,
@@ -71,27 +72,65 @@ function mapMixToViewModel(mix: Mix): MixConfigViewModel {
   };
 }
 
-export function useMixes() {
+export function useMixes(catalogInput?: MixCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const mixesQuery = trpc.mix.list.useQuery();
+  // Server-side paginated catalog query (used when catalogInput is provided)
+  const catalogQuery = trpc.mix.listCatalog.useQuery(
+    catalogInput ?? { page: 1, pageSize: 50 },
+    {
+      placeholderData: (previousData) => previousData,
+      enabled: !!catalogInput,
+    },
+  );
+
+  // Full list for summary metrics (lightweight — no filters)
+  const allMixesQuery = trpc.mix.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
 
   const createMix = trpc.mix.create.useMutation({
-    onSuccess: () => utils.mix.list.invalidate(),
+    onSuccess: () => {
+      utils.mix.list.invalidate();
+      utils.mix.listCatalog.invalidate();
+    },
   });
   const updateMixMut = trpc.mix.update.useMutation({
-    onSuccess: () => utils.mix.list.invalidate(),
+    onSuccess: () => {
+      utils.mix.list.invalidate();
+      utils.mix.listCatalog.invalidate();
+    },
   });
   const deleteMixMut = trpc.mix.delete.useMutation({
-    onSuccess: () => utils.mix.list.invalidate(),
+    onSuccess: () => {
+      utils.mix.list.invalidate();
+      utils.mix.listCatalog.invalidate();
+    },
   });
 
-  const mixes: MixConfigViewModel[] = (mixesQuery.data ?? []).map(mapMixToViewModel);
+  // Paginated items from server
+  const catalogItems: MixConfigViewModel[] = (catalogQuery.data?.items ?? []).map(mapMixToViewModel);
+
+  // All items for summary metrics
+  const allMixes: MixConfigViewModel[] = (allMixesQuery.data ?? []).map(mapMixToViewModel);
 
   return {
-    mixes,
-    isLoading: mixesQuery.isLoading,
-    error: mixesQuery.error,
+    // Catalog (paginated, filtered by server)
+    mixes: catalogInput ? catalogItems : allMixes,
+    // Unfiltered list for summary metrics
+    allMixes,
+    // Pagination metadata from server
+    page: catalogQuery.data?.page ?? 1,
+    pageSize: catalogQuery.data?.pageSize ?? 50,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Loading / error
+    isLoading: catalogInput ? catalogQuery.isLoading : allMixesQuery.isLoading,
+    error: catalogQuery.error ?? allMixesQuery.error,
+    // Mutations
     addMix: (input: MixCreateInput) => createMix.mutateAsync(input),
     updateMix: (mixId: string, input: MixUpdateInput) =>
       updateMixMut.mutateAsync({ mixId, ...input }),

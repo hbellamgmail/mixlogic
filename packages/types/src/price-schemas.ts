@@ -9,14 +9,14 @@ export const priceActivationBlockedReasonSchema = z.enum([
   "backdated_replacement",
 ]);
 
-const optionalCatalogSearchSchema = z
+export const optionalCatalogSearchSchema = z
   .string()
   .trim()
   .max(200)
   .optional()
   .transform((value) => (value ? value : undefined));
 
-const optionalCatalogFilterArray = <T extends z.ZodTypeAny>(schema: T) =>
+export const optionalCatalogFilterArray = <T extends z.ZodTypeAny>(schema: T) =>
   z
     .array(schema)
     .optional()

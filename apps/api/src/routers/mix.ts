@@ -1,6 +1,7 @@
 import {
   mixCreateSchema,
   mixUpdateSchema,
+  mixCatalogQuerySchema,
   plantMixCreateSchema,
   plantMixUpdateSchema,
   plantMixMaterialSchema,
@@ -25,6 +26,10 @@ export const mixRouter = router({
       const rows = await ctx.repositories.mix.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(mixCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.mix.listCatalogPage(ctx.tenantId, input)),
 
   getById: authedProcedure
     .input(z.object({ mixId: z.string() }))

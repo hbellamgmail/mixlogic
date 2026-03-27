@@ -1,4 +1,4 @@
-import { materialCreateSchema, materialUpdateSchema, plantMaterialCreateSchema, plantMaterialUpdateSchema, getUomConversionFactor } from "@dcop/types";
+import { materialCreateSchema, materialUpdateSchema, materialCatalogQuerySchema, plantMaterialCreateSchema, plantMaterialUpdateSchema, getUomConversionFactor } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -19,6 +19,10 @@ export const materialRouter = router({
       const rows = await ctx.repositories.material.listByTenant(ctx.tenantId, input);
       return paginate(rows, input.limit);
     }),
+
+  listCatalog: authedProcedure
+    .input(materialCatalogQuerySchema)
+    .query(({ ctx, input }) => ctx.repositories.material.listCatalogPage(ctx.tenantId, input)),
 
   getById: authedProcedure
     .input(z.object({ materialId: z.string() }))

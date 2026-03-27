@@ -1,4 +1,4 @@
-import type { Material, MaterialCreateInput, MaterialConfigViewModel, MaterialUpdateInput, UiTone } from "@dcop/types";
+import type { Material, MaterialCatalogQueryInput, MaterialCreateInput, MaterialConfigViewModel, MaterialUpdateInput, UiTone } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate } from "@/lib/format";
@@ -43,39 +43,78 @@ function mapMaterialToViewModel(
   };
 }
 
-export function useMaterials() {
+export function useMaterials(catalogInput?: MaterialCatalogQueryInput) {
   const utils = trpc.useUtils();
 
-  const materialsQuery = trpc.material.list.useQuery();
+  // Server-side paginated catalog query (used when catalogInput is provided)
+  const catalogQuery = trpc.material.listCatalog.useQuery(
+    catalogInput ?? { page: 1, pageSize: 50 },
+    {
+      placeholderData: (previousData) => previousData,
+      enabled: !!catalogInput,
+    },
+  );
+
+  // Full list for summary metrics (lightweight — no filters)
+  const allMaterialsQuery = trpc.material.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+
   const plantCountsQuery = trpc.material.plantMaterial.plantCounts.useQuery();
   const plantsQuery = trpc.plant.list.useQuery();
 
   const createMaterial = trpc.material.create.useMutation({
-    onSuccess: () => utils.material.list.invalidate(),
+    onSuccess: () => {
+      utils.material.list.invalidate();
+      utils.material.listCatalog.invalidate();
+    },
   });
   const updateMaterialMut = trpc.material.update.useMutation({
-    onSuccess: () => utils.material.list.invalidate(),
+    onSuccess: () => {
+      utils.material.list.invalidate();
+      utils.material.listCatalog.invalidate();
+    },
   });
   const deleteMaterialMut = trpc.material.delete.useMutation({
     onSuccess: () => {
       utils.material.list.invalidate();
+      utils.material.listCatalog.invalidate();
       utils.material.plantMaterial.plantCounts.invalidate();
     },
   });
 
   const plantCounts = plantCountsQuery.data ?? {};
 
-  const materials: MaterialConfigViewModel[] = (materialsQuery.data ?? []).map((m) =>
+  // Paginated items from server
+  const catalogItems: MaterialConfigViewModel[] = (catalogQuery.data?.items ?? []).map((m) =>
+    mapMaterialToViewModel(m, plantCounts),
+  );
+
+  // All items for summary metrics
+  const allMaterials: MaterialConfigViewModel[] = (allMaterialsQuery.data ?? []).map((m) =>
     mapMaterialToViewModel(m, plantCounts),
   );
 
   const totalPlantCount = (plantsQuery.data ?? []).length;
 
   return {
-    materials,
+    // Catalog (paginated, filtered by server)
+    materials: catalogInput ? catalogItems : allMaterials,
+    // Unfiltered list for summary metrics
+    allMaterials,
     totalPlantCount,
-    isLoading: materialsQuery.isLoading,
-    error: materialsQuery.error,
+    // Pagination metadata from server
+    page: catalogQuery.data?.page ?? 1,
+    pageSize: catalogQuery.data?.pageSize ?? 50,
+    totalItems: catalogQuery.data?.totalItems ?? 0,
+    totalPages: catalogQuery.data?.totalPages ?? 1,
+    hasPrevious: catalogQuery.data?.hasPrevious ?? false,
+    hasNext: catalogQuery.data?.hasNext ?? false,
+    isFetching: catalogQuery.isFetching,
+    // Loading / error
+    isLoading: catalogInput ? catalogQuery.isLoading : allMaterialsQuery.isLoading,
+    error: catalogQuery.error ?? allMaterialsQuery.error,
+    // Mutations
     addMaterial: (input: MaterialCreateInput) => createMaterial.mutateAsync(input),
     updateMaterial: (materialId: string, input: MaterialUpdateInput) =>
       updateMaterialMut.mutateAsync({ materialId, ...input }),

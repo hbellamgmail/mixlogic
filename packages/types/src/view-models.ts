@@ -2,7 +2,7 @@ import type { CopilotSuggestion } from "./copilot";
 import type {
   Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
   ExtraCalcMethod, ExtraTrigger, ExtraType,
-  FeatureFlags, FuelType, JobStatus, MaterialStatus, MaterialType, MaxTruckSize, MixSpecs, MixStatus,
+  FeatureFlags, FuelType, JobStatus, Material, MaterialStatus, MaterialType, MaxTruckSize, Mix, MixSpecs, MixStatus,
   OperationalDefaults, OrderPriority, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
   PriorityTier, Segment, SpecType, Ticket,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
@@ -867,6 +867,26 @@ export interface PriceCatalogRow extends Price {
 
 export interface PriceCatalogPage {
   items: PriceCatalogRow[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface MixCatalogPage {
+  items: Mix[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+export interface MaterialCatalogPage {
+  items: Material[];
   page: number;
   pageSize: number;
   totalItems: number;
