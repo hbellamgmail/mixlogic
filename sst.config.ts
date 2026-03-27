@@ -36,6 +36,7 @@ export default $config({
     const workosClientId = new sst.Secret("WorkosClientId");
     const workosApiKey = new sst.Secret("WorkosApiKey");
     const workosCookiePassword = new sst.Secret("WorkosCookiePassword");
+    const workosRedirectUri = new sst.Secret("WorkosRedirectUri");
 
     const cluster = new sst.aws.Cluster("AppCluster", { vpc });
 
@@ -62,10 +63,9 @@ export default $config({
         WORKOS_CLIENT_ID: workosClientId.value,
         WORKOS_API_KEY: workosApiKey.value,
         WORKOS_COOKIE_PASSWORD: workosCookiePassword.value,
-        WORKOS_REDIRECT_URI: $interpolate`${api.url}/auth/callback`,
-        WORKOS_LOGOUT_REDIRECT_URI: $interpolate`${api.url}`,
+        WORKOS_REDIRECT_URI: workosRedirectUri.value,
       },
-      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword],
+      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword, workosRedirectUri],
     });
 
     const web = new sst.aws.StaticSite("Web", {
