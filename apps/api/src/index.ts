@@ -117,7 +117,7 @@ app.get("/auth/callback", async (c) => {
       sameSite: "Lax",
       maxAge: 60 * 60 * 24 * 14, // 14 days
     });
-    return c.redirect("/");
+    return c.redirect(env.FRONTEND_URL ?? "/");
   } catch (err) {
     logger.error("Auth callback failed", err);
     return c.json({ error: "Authentication failed" }, 500);

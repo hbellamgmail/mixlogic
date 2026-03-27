@@ -18,7 +18,10 @@ COPY packages/adapters/package.json ./packages/adapters/
 
 RUN pnpm install --frozen-lockfile
 
-# Copy source after install so code changes don't bust the cache
+# Cache-bust: changes every deploy so source layers are never stale
+ARG CACHE_BUST=0
+
+# Copy source
 COPY tsconfig.base.json tsconfig.json turbo.json sst.config.ts sst-env.d.ts ./
 COPY apps ./apps
 COPY packages ./packages

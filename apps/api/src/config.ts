@@ -15,6 +15,7 @@ const apiEnvSchema = {
   WORKOS_REDIRECT_URI: z.string().optional(),
   WORKOS_LOGOUT_REDIRECT_URI: z.string().optional(),
   WORKOS_COOKIE_PASSWORD: z.string().min(32).optional(),
+  FRONTEND_URL: z.string().optional(),
 };
 
 export interface ApiEnv {
@@ -31,6 +32,7 @@ export interface ApiEnv {
   WORKOS_REDIRECT_URI?: string;
   WORKOS_LOGOUT_REDIRECT_URI?: string;
   WORKOS_COOKIE_PASSWORD?: string;
+  FRONTEND_URL?: string;
 }
 
 export function readApiEnv(source: Record<string, string | undefined> = process.env): ApiEnv {

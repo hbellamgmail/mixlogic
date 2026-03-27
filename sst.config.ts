@@ -37,6 +37,7 @@ export default $config({
     const workosApiKey = new sst.Secret("WorkosApiKey");
     const workosCookiePassword = new sst.Secret("WorkosCookiePassword");
     const workosRedirectUri = new sst.Secret("WorkosRedirectUri");
+    const frontendUrl = new sst.Secret("FrontendUrl");
 
     const cluster = new sst.aws.Cluster("AppCluster", { vpc });
 
@@ -45,6 +46,7 @@ export default $config({
       image: {
         dockerfile: "apps/api/Dockerfile",
         context: ".",
+        args: { CACHE_BUST: Date.now().toString() },
       },
       public: {
         ports: [{ listen: "80/http", forward: "3000/http" }],
@@ -64,8 +66,9 @@ export default $config({
         WORKOS_API_KEY: workosApiKey.value,
         WORKOS_COOKIE_PASSWORD: workosCookiePassword.value,
         WORKOS_REDIRECT_URI: workosRedirectUri.value,
+        FRONTEND_URL: frontendUrl.value,
       },
-      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword, workosRedirectUri],
+      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword, workosRedirectUri, frontendUrl],
     });
 
     const web = new sst.aws.StaticSite("Web", {
