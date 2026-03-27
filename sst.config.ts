@@ -25,7 +25,7 @@ export default $config({
     // Single-instance RDS Postgres (free tier eligible for 12 months)
     const database = new sst.aws.Postgres("Database", {
       vpc,
-      version: "16.4",
+      version: "16.13",
     });
 
     const eventQueue = new sst.aws.Queue("EventQueue", { fifo: true });
