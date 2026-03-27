@@ -22,3 +22,4 @@ export * from "./schedule-schemas";
 export * from "./uom";
 export * from "./load-plan";
 export * from "./dispatch-date-validation";
+export * from "./rbac";

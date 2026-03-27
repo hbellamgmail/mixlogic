@@ -20,6 +20,7 @@ import type {
   FeatureFlags,
   MixSpecs,
   OperationalDefaults,
+  PermissionMap,
   StateLicense,
   TenantCertification,
 } from "@dcop/types";
@@ -843,6 +844,98 @@ export const tenantMemberships = pgTable(
     userIdx: index("memberships_user_idx").on(table.userId),
     tenantUserIdx: uniqueIndex("memberships_tenant_user_idx").on(table.tenantId, table.userId),
     statusIdx: index("memberships_status_idx").on(table.status),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Roles (RBAC)                                                       */
+/* ------------------------------------------------------------------ */
+
+export const roles = pgTable(
+  "roles",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    isSystem: boolean("is_system").notNull().default(false),
+    permissions: jsonb("permissions").$type<PermissionMap>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantSlugIdx: uniqueIndex("roles_tenant_slug_idx").on(table.tenantId, table.slug),
+    tenantIdx: index("roles_tenant_idx").on(table.tenantId),
+    isSystemIdx: index("roles_is_system_idx").on(table.tenantId, table.isSystem),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  User Roles (many-to-many)                                          */
+/* ------------------------------------------------------------------ */
+
+export const userRoles = pgTable(
+  "user_roles",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    roleId: text("role_id").notNull(),
+    assignedBy: text("assigned_by"),
+    assignedAt: timestamp("assigned_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => ({
+    userRoleIdx: uniqueIndex("user_roles_user_role_idx").on(table.userId, table.roleId),
+    userIdx: index("user_roles_user_idx").on(table.userId),
+    roleIdx: index("user_roles_role_idx").on(table.roleId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  User Plant Scope                                                   */
+/* ------------------------------------------------------------------ */
+
+export const userPlantScope = pgTable(
+  "user_plant_scope",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    plantId: text("plant_id").notNull(),
+    assignedBy: text("assigned_by"),
+    assignedAt: timestamp("assigned_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => ({
+    userPlantIdx: uniqueIndex("user_plant_scope_user_plant_idx").on(table.userId, table.plantId),
+    userIdx: index("user_plant_scope_user_idx").on(table.userId),
+    plantIdx: index("user_plant_scope_plant_idx").on(table.plantId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Audit Log (append-only, immutable)                                 */
+/* ------------------------------------------------------------------ */
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    userId: text("user_id").notNull(),
+    resource: text("resource").notNull(),
+    action: text("action").notNull(),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    detail: jsonb("detail").$type<Record<string, unknown>>(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => ({
+    tenantTimeIdx: index("audit_log_tenant_time_idx").on(table.tenantId, table.createdAt),
+    userTimeIdx: index("audit_log_user_time_idx").on(table.userId, table.createdAt),
+    resourceIdx: index("audit_log_resource_idx").on(table.tenantId, table.resource, table.createdAt),
+    entityIdx: index("audit_log_entity_idx").on(table.tenantId, table.entityType, table.entityId),
   }),
 );
 

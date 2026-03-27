@@ -2,8 +2,10 @@ import "dotenv/config";
 
 import { createDemoDispatchScenario, defaultRulesEngine } from "@dcop/copilot";
 
+import { PRESET_ROLES } from "@dcop/shared";
+
 import { closeDatabaseClients, createDatabaseClients, requireDatabase, type DatabaseClients } from "../client";
-import { areas, copilotSuggestions, plants, tenantMemberships, tenants, tickets, trucks, users } from "../schema";
+import { areas, copilotSuggestions, plants, roles, tenantMemberships, tenants, tickets, trucks, userRoles, users } from "../schema";
 
 const DEMO_TENANT_TIMEZONE = "America/Chicago";
 
@@ -17,6 +19,8 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
   await db.delete(trucks);
   await db.delete(plants);
   await db.delete(areas);
+  await db.delete(userRoles);
+  await db.delete(roles);
   await db.delete(tenantMemberships);
   await db.delete(users);
   await db.delete(tenants);
@@ -119,6 +123,28 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     { id: "mem_demo_005", tenantId: scenario.tenantId, userId: "usr_demo_viewer_001", role: "viewer", status: "active", acceptedAt: new Date("2025-03-01") },
   ];
   await db.insert(tenantMemberships).values(demoMemberships);
+
+  // --- Preset Roles (RBAC) ---
+  const demoRoles = Object.values(PRESET_ROLES).map((preset, i) => ({
+    id: `role_demo_${preset.slug}`,
+    tenantId: scenario.tenantId,
+    slug: preset.slug,
+    name: preset.name,
+    description: preset.description,
+    isSystem: true,
+    permissions: preset.permissions,
+  }));
+  await db.insert(roles).values(demoRoles);
+
+  // --- User ↔ Role assignments ---
+  const demoUserRoles = [
+    { id: "ur_demo_001", userId: "usr_demo_admin_001", roleId: "role_demo_admin" },
+    { id: "ur_demo_002", userId: "usr_demo_dispatch_001", roleId: "role_demo_dispatcher" },
+    { id: "ur_demo_003", userId: "usr_demo_plant_001", roleId: "role_demo_plant_manager" },
+    { id: "ur_demo_004", userId: "usr_demo_driver_001", roleId: "role_demo_driver" },
+    // Sarah Kim (viewer) has no RBAC role — uses legacy membership.role until Phase 2
+  ];
+  await db.insert(userRoles).values(demoUserRoles);
 
   await db.insert(areas).values({
     id: "area-demo",
@@ -248,6 +274,8 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     suggestions: suggestions.length,
     users: demoUsers.length,
     memberships: demoMemberships.length,
+    roles: demoRoles.length,
+    userRoles: demoUserRoles.length,
   };
 }
 
@@ -259,7 +287,8 @@ async function main() {
     console.log(
       `Seeded tenant ${summary.tenantId}: ${summary.tickets} ticket(s), ${summary.trucks} truck(s), ` +
       `${summary.plants} plant(s), ${summary.suggestions} suggestion(s), ` +
-      `${summary.users} user(s), ${summary.memberships} membership(s).`,
+      `${summary.users} user(s), ${summary.memberships} membership(s), ` +
+      `${summary.roles} role(s), ${summary.userRoles} user-role(s).`,
     );
   } finally {
     await closeDatabaseClients(clients);
