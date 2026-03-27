@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DialogFooter } from "@/components/ui/dialog";
+import { SheetFooter } from "@/components/ui/sheet";
 
 interface PlantMaterialFormValues {
   plantId: string;
@@ -122,8 +122,8 @@ export function PlantMaterialForm({
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
-      <div className="space-y-6 px-1">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 space-y-6 overflow-y-auto px-6 py-4">
         {/* Plant selection (create only) */}
         {!isEdit && (
           <div className="space-y-4">
@@ -238,14 +238,14 @@ export function PlantMaterialForm({
         )}
       </div>
 
-      <DialogFooter>
+      <SheetFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>
         <Button type="submit" disabled={isSubmitting || (!isEdit && availablePlants.length === 0)}>
           {isSubmitting ? "Saving..." : isEdit ? "Save Changes" : "Assign to Plant"}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }

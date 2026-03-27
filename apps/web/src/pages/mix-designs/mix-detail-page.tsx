@@ -31,7 +31,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMixDetail } from "@/hooks/use-mix-detail";
 import { MixForm } from "./components/mix-form";
@@ -419,13 +425,13 @@ export function MixDetailPage() {
         </Tabs>
       </div>
 
-      {/* Edit Mix dialog */}
-      <Dialog open={editMixOpen} onOpenChange={setEditMixOpen}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Edit Mix Design</DialogTitle>
-            <DialogDescription>Update mix design details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Mix sheet */}
+      <Sheet open={editMixOpen} onOpenChange={setEditMixOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Mix Design</SheetTitle>
+            <SheetDescription>Update mix design details.</SheetDescription>
+          </SheetHeader>
           {mix && (
             <MixForm
               key={mix.id}
@@ -457,18 +463,18 @@ export function MixDetailPage() {
               isSubmitting={isSaving}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Assign to Plant dialog */}
-      <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Assign to Plant</DialogTitle>
-            <DialogDescription>
+      {/* Assign to Plant sheet */}
+      <Sheet open={assignOpen} onOpenChange={setAssignOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Assign to Plant</SheetTitle>
+            <SheetDescription>
               Assign <strong>{mix.name}</strong> to a plant with pricing, availability, and DOT status.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
           <PlantMixForm
             mixId={mixId}
             mixCode={mix.code}
@@ -478,18 +484,18 @@ export function MixDetailPage() {
             onCancel={() => setAssignOpen(false)}
             isSubmitting={isSaving}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Plant Recipe dialog */}
-      <Dialog open={!!editingPlantMix} onOpenChange={(open) => { if (!open) setEditingPlantMix(null); }}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit Plant Recipe</DialogTitle>
-            <DialogDescription>
+      {/* Edit Plant Recipe sheet */}
+      <Sheet open={!!editingPlantMix} onOpenChange={(open) => { if (!open) setEditingPlantMix(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Plant Recipe</SheetTitle>
+            <SheetDescription>
               Update {mix.name} at {editingPlantMix?.plantName}.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
           {editingPlantMix && (
             <PlantMixForm
               key={editingPlantMix.id}
@@ -502,8 +508,8 @@ export function MixDetailPage() {
               isSubmitting={isSaving}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Recipe Editor slide-over */}
       <Sheet open={!!recipeTarget} onOpenChange={(open) => { if (!open) setRecipeTarget(null); }}>

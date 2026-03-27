@@ -17,6 +17,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -382,13 +389,13 @@ export function MaterialDetailPage() {
         </Tabs>
       </div>
 
-      {/* Edit Material dialog */}
-      <Dialog open={editMaterialOpen} onOpenChange={setEditMaterialOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit Material</DialogTitle>
-            <DialogDescription>Update material details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Material sheet */}
+      <Sheet open={editMaterialOpen} onOpenChange={setEditMaterialOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Material</SheetTitle>
+            <SheetDescription>Update material details.</SheetDescription>
+          </SheetHeader>
           {material && (
             <MaterialForm
               key={material.id}
@@ -415,18 +422,18 @@ export function MaterialDetailPage() {
               isSubmitting={isSaving}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Assign to Plant dialog */}
-      <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Assign to Plant</DialogTitle>
-            <DialogDescription>
+      {/* Assign to Plant sheet */}
+      <Sheet open={assignOpen} onOpenChange={setAssignOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Assign to Plant</SheetTitle>
+            <SheetDescription>
               Assign <strong>{material.name}</strong> to a plant with supplier, cost, and storage details.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
           <PlantMaterialForm
             materialId={materialId}
             unitOfMeasure={material.purchaseUom}
@@ -436,18 +443,18 @@ export function MaterialDetailPage() {
             onCancel={() => setAssignOpen(false)}
             isSubmitting={isSaving}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Assignment dialog */}
-      <Dialog open={!!editingAssignment} onOpenChange={(open) => { if (!open) setEditingAssignment(null); }}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit Assignment</DialogTitle>
-            <DialogDescription>
+      {/* Edit Assignment sheet */}
+      <Sheet open={!!editingAssignment} onOpenChange={(open) => { if (!open) setEditingAssignment(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit Assignment</SheetTitle>
+            <SheetDescription>
               Update {material.name} at {editingAssignment?.plantName}.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
           {editingAssignment && (
             <PlantMaterialForm
               key={editingAssignment.id}
@@ -461,8 +468,8 @@ export function MaterialDetailPage() {
               isSubmitting={isSaving}
             />
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* Remove Assignment confirmation */}
       <Dialog open={!!removingAssignment} onOpenChange={(open) => { if (!open) setRemovingAssignment(null); }}>
