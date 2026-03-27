@@ -36,6 +36,7 @@ export default $config({
     const workosApiKey = new sst.Secret("WorkosApiKey");
     const workosCookiePassword = new sst.Secret("WorkosCookiePassword");
     const workosRedirectUri = new sst.Secret("WorkosRedirectUri");
+    const workosLogoutRedirectUri = new sst.Secret("WorkosLogoutRedirectUri");
 
     const cluster = new sst.aws.Cluster("AppCluster", { vpc });
 
@@ -64,8 +65,9 @@ export default $config({
         WORKOS_API_KEY: workosApiKey.value,
         WORKOS_COOKIE_PASSWORD: workosCookiePassword.value,
         WORKOS_REDIRECT_URI: workosRedirectUri.value,
+        WORKOS_LOGOUT_REDIRECT_URI: workosLogoutRedirectUri.value,
       },
-      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword, workosRedirectUri],
+      link: [database, eventQueue, deadLetterQueue, eventArchive, internalApiSecret, workosClientId, workosApiKey, workosCookiePassword, workosRedirectUri, workosLogoutRedirectUri],
     });
 
     // TODO: Enable cron jobs when real data is flowing
