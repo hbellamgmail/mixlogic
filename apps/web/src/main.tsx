@@ -7,6 +7,7 @@ import { Toaster } from "sonner";
 
 import { trpc, createTrpcClient } from "./lib/trpc";
 import { App } from "./App";
+import { PwaReloadPrompt } from "./components/pwa-reload-prompt";
 import "./styles.css";
 
 const queryClient = new QueryClient({
@@ -23,6 +24,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         <BrowserRouter>
           <App />
           <Toaster richColors position="top-right" />
+          <PwaReloadPrompt />
         </BrowserRouter>
       </QueryClientProvider>
     </trpc.Provider>
