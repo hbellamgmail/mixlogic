@@ -6,5 +6,5 @@ cd /app/packages/db
 node --import tsx src/scripts/migrate.ts
 echo "[entrypoint] Migrations complete."
 
-cd /app
-exec pnpm --filter @dcop/api start
+cd /app/apps/api
+exec node --import tsx/esm src/index.ts
