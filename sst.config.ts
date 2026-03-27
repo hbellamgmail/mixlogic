@@ -49,10 +49,6 @@ export default $config({
       cpu: "0.25 vCPU",
       memory: "0.5 GB",
       scaling: { min: 1, max: 1 },
-      health: {
-        path: "/health",
-        interval: "30 seconds",
-      },
       environment: {
         API_HOST: "0.0.0.0",
         API_PORT: "3000",
