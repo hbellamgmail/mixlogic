@@ -26,6 +26,9 @@ COPY tsconfig.base.json tsconfig.json turbo.json sst.config.ts sst-env.d.ts ./
 COPY apps ./apps
 COPY packages ./packages
 
+# Build the web app (served by the API on the same domain)
+RUN npx turbo run build --filter=@dcop/web
+
 # ── Stage 2: Production runner ─────────────────────────────────────────────────
 FROM node:22-slim AS runner
 

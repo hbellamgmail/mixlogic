@@ -17,6 +17,7 @@ function findEnvFile(): string | undefined {
 dotenvConfig({ path: findEnvFile() });
 
 import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono } from "hono";
 
@@ -46,7 +47,7 @@ const app = new Hono();
 // Request logging for all routes (except health — too noisy)
 app.use("/trpc/*", requestLogger);
 
-app.get("/", (c) =>
+app.get("/api/status", (c) =>
   c.json({
     name: "dcop-api",
     status: "ok",
@@ -117,7 +118,7 @@ app.get("/auth/callback", async (c) => {
       sameSite: "Lax",
       maxAge: 60 * 60 * 24 * 14, // 14 days
     });
-    return c.redirect(env.FRONTEND_URL ?? "/");
+    return c.redirect("/");
   } catch (err) {
     logger.error("Auth callback failed", err);
     return c.json({ error: "Authentication failed" }, 500);
@@ -160,6 +161,26 @@ app.all("/trpc/*", (c) =>
       }),
   }),
 );
+
+/* ------------------------------------------------------------------ */
+/*  Static files — serve the web app from the same domain              */
+/* ------------------------------------------------------------------ */
+
+const webDistRoot = resolve(process.cwd(), "../../apps/web/dist");
+
+// Serve static assets (JS, CSS, images, etc.)
+app.use("/*", serveStatic({ root: webDistRoot, rewriteRequestPath: (p) => p }));
+
+// SPA fallback — any non-API route that didn't match a static file gets index.html
+app.get("*", async (c) => {
+  const indexPath = resolve(webDistRoot, "index.html");
+  if (existsSync(indexPath)) {
+    const { readFile } = await import("node:fs/promises");
+    const html = await readFile(indexPath, "utf-8");
+    return c.html(html);
+  }
+  return c.json({ name: "dcop-api", status: "ok" });
+});
 
 const server = serve({
   fetch: app.fetch,
