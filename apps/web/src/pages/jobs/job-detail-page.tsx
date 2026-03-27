@@ -540,13 +540,13 @@ export function JobDetailPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Edit Job dialog */}
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Job</DialogTitle>
-            <DialogDescription>Update job details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Job sheet */}
+      <Sheet open={editOpen} onOpenChange={setEditOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>Edit Job</SheetTitle>
+            <SheetDescription>Update job details.</SheetDescription>
+          </SheetHeader>
           <JobForm
             key={job.id}
             job={job}
@@ -556,8 +556,8 @@ export function JobDetailPage() {
             onSubmit={handleUpdate}
             onCancel={() => setEditOpen(false)}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </AppShell>
   );
 }

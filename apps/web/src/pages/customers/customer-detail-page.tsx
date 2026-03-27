@@ -594,13 +594,13 @@ export function CustomerDetailPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Edit Customer dialog */}
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Customer</DialogTitle>
-            <DialogDescription>Update customer details.</DialogDescription>
-          </DialogHeader>
+      {/* Edit Customer sheet */}
+      <Sheet open={editOpen} onOpenChange={setEditOpen}>
+        <SheetContent side="right" className="w-full sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle>Edit Customer</SheetTitle>
+            <SheetDescription>Update customer details.</SheetDescription>
+          </SheetHeader>
           <CustomerForm
             key={customer.id}
             customer={customer}
@@ -608,8 +608,8 @@ export function CustomerDetailPage() {
             onSubmit={handleUpdate}
             onCancel={() => setEditOpen(false)}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </AppShell>
   );
 }
