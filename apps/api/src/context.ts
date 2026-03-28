@@ -139,7 +139,7 @@ export async function createContext(args: {
   request: Request;
   state: ApiRuntimeState;
 }): Promise<Context> {
-  const tenantId = args.request.headers.get("x-tenant-id") ?? args.state.defaultTenantId;
+  let tenantId = args.request.headers.get("x-tenant-id") ?? args.state.defaultTenantId;
 
   const repositories = {
     area: createAreaRepository(args.clients),
@@ -190,6 +190,7 @@ export async function createContext(args: {
           if (!membership) {
             const all = await repositories.membership.listByUser(user.id);
             membership = all.find((m) => m.status === "active") ?? all[0] ?? null;
+            if (membership) tenantId = membership.tenantId;
           }
         } else {
           logger.warn("WorkOS user authenticated but not found in DB", { workosUserId: authResult.user.id });
@@ -215,6 +216,7 @@ export async function createContext(args: {
         if (!membership) {
           const all = await repositories.membership.listByUser(user.id);
           membership = all.find((m) => m.status === "active") ?? all[0] ?? null;
+          if (membership) tenantId = membership.tenantId;
         }
       }
     }
