@@ -1,6 +1,32 @@
 import { z } from "zod";
 
 /* ------------------------------------------------------------------ */
+/*  Helpers — coerce empty strings to null for nullable fields         */
+/* ------------------------------------------------------------------ */
+
+const emptyStringToNull = z.literal("").transform(() => null);
+
+/** Nullable URL: empty string → null, otherwise validate as URL. */
+function nullableUrl() {
+  return z.union([emptyStringToNull, z.string().url()]).nullable().optional();
+}
+
+/** Nullable email: empty string → null, otherwise validate as email. */
+function nullableEmail() {
+  return z.union([emptyStringToNull, z.string().email()]).nullable().optional();
+}
+
+/** Nullable string with max length: empty string → null. */
+function nullableStr(max: number) {
+  return z.union([emptyStringToNull, z.string().max(max)]).nullable().optional();
+}
+
+/** Nullable hex color: empty string → null, otherwise validate regex. */
+function nullableHexColor() {
+  return z.union([emptyStringToNull, z.string().regex(/^#[0-9a-fA-F]{6}$/)]).nullable().optional();
+}
+
+/* ------------------------------------------------------------------ */
 /*  Shared sub-schemas                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -74,25 +100,25 @@ export const tenantStatusSchema = z.enum([
 export const tenantUpdateSchema = z.object({
   // A. Identity
   name: z.string().min(1).max(255).optional(),
-  legalName: z.string().max(255).nullable().optional(),
-  logoUrl: z.string().url().nullable().optional(),
-  brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+  legalName: nullableStr(255),
+  logoUrl: nullableUrl(),
+  brandColor: nullableHexColor(),
 
   // B. Business Profile — General
   companyType: companyTypeSchema.optional(),
   businessLines: z.array(businessLineSchema).min(1).optional(),
   primaryEmail: z.string().email().optional(),
-  billingEmail: z.string().email().nullable().optional(),
-  phone: z.string().max(30).nullable().optional(),
-  website: z.string().url().nullable().optional(),
+  billingEmail: nullableEmail(),
+  phone: nullableStr(30),
+  website: nullableUrl(),
   address: addressSchema.nullable().optional(),
 
   // C. Business Profile — Industry
-  dotNumber: z.string().max(20).nullable().optional(),
-  mcNumber: z.string().max(20).nullable().optional(),
-  taxId: z.string().max(50).nullable().optional(),
-  naicsCode: z.string().max(6).nullable().optional(),
-  nrmcaMemberId: z.string().max(50).nullable().optional(),
+  dotNumber: nullableStr(20),
+  mcNumber: nullableStr(20),
+  taxId: nullableStr(50),
+  naicsCode: nullableStr(6),
+  nrmcaMemberId: nullableStr(50),
 
   // D. Operational Scale
   serviceRadiusMiles: z.number().int().min(1).max(200).nullable().optional(),

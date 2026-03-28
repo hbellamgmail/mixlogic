@@ -1,4 +1,6 @@
 import type { TenantSettingsViewModel, TenantUpdateInput } from "@dcop/types";
+import { tenantUpdateSchema } from "@dcop/types";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, Controller } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +37,7 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
     watch,
     formState: { errors },
   } = useForm<TenantUpdateInput>({
+    resolver: zodResolver(tenantUpdateSchema),
     defaultValues: {
       name: data.name,
       legalName: data.legalName,
@@ -57,8 +60,16 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
 
   const watchedBrandColor = watch("brandColor");
 
+  function onSubmit(values: TenantUpdateInput) {
+    // Coerce empty address to null so Zod doesn't require all sub-fields
+    const addr = values.address;
+    const addressIsEmpty =
+      !addr || (!addr.street && !addr.city && !addr.state && !addr.zip && !addr.country);
+    return onSave({ ...values, address: addressIsEmpty ? null : addr });
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSave)} className="space-y-6">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {/* Company Info */}
       <div className="rounded-lg border bg-card p-4 space-y-4">
         <div>
@@ -147,7 +158,11 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
           <div className="space-y-2">
             <Label htmlFor="logoUrl">Logo URL</Label>
             <Input id="logoUrl" type="url" {...register("logoUrl")} placeholder="https://..." />
-            <p className="text-xs text-muted-foreground">Direct URL to your company logo.</p>
+            {errors.logoUrl ? (
+              <p className="text-xs text-destructive">{errors.logoUrl.message}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Direct URL to your company logo.</p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="brandColor">Brand Color</Label>
@@ -163,7 +178,11 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
                 style={{ backgroundColor: watchedBrandColor || "#e5e7eb" }}
               />
             </div>
-            <p className="text-xs text-muted-foreground">Hex color code (e.g. #1e40af).</p>
+            {errors.brandColor ? (
+              <p className="text-xs text-destructive">{errors.brandColor.message}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Hex color code (e.g. #1e40af).</p>
+            )}
           </div>
         </div>
       </div>
@@ -192,6 +211,7 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
           <div className="space-y-2">
             <Label htmlFor="website">Website</Label>
             <Input id="website" type="url" {...register("website")} />
+            {errors.website && <p className="text-xs text-destructive">{errors.website.message}</p>}
           </div>
         </div>
       </div>
@@ -204,19 +224,32 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
         <div className="space-y-2">
           <Label htmlFor="street">Street</Label>
           <Input id="street" {...register("address.street")} />
+          {errors.address?.street && <p className="text-xs text-destructive">{errors.address.street.message}</p>}
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-2">
             <Label htmlFor="city">City</Label>
             <Input id="city" {...register("address.city")} />
+            {errors.address?.city && <p className="text-xs text-destructive">{errors.address.city.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="state">State</Label>
             <Input id="state" {...register("address.state")} />
+            {errors.address?.state && <p className="text-xs text-destructive">{errors.address.state.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="zip">ZIP Code</Label>
             <Input id="zip" {...register("address.zip")} />
+            {errors.address?.zip && <p className="text-xs text-destructive">{errors.address.zip.message}</p>}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="country">Country</Label>
+            <Input id="country" {...register("address.country")} placeholder="US" maxLength={2} />
+            {errors.address?.country ? (
+              <p className="text-xs text-destructive">{errors.address.country.message}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">ISO 3166-1 alpha-2 (e.g. US, CA).</p>
+            )}
           </div>
         </div>
       </div>

@@ -1,5 +1,8 @@
 import type { TenantSettingsViewModel, TenantUpdateInput, OperationalDefaultsInput } from "@dcop/types";
+import { operationalDefaultsSchema } from "@dcop/types";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, Controller } from "react-hook-form";
+import { z } from "zod";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -52,8 +55,23 @@ const months = [
   "July", "August", "September", "October", "November", "December",
 ];
 
+const operationsFormSchema = z.object({
+  timezone: z.string().min(1),
+  unitSystem: z.string(),
+  locale: z.string().min(2).max(10),
+  currency: z.string().length(3),
+  fiscalYearStartMonth: z.number().int().min(1).max(12),
+  dispatchMode: z.string(),
+  copilotConfidenceThreshold: z.number().min(0).max(1),
+  serviceRadiusMiles: z.number().int().min(1).max(200).nullable(),
+  operatesOwnFleet: z.boolean(),
+  hasCentralDispatch: z.boolean(),
+  operationalDefaults: operationalDefaultsSchema,
+});
+
 export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
-  const { register, handleSubmit, control } = useForm<OperationsFormValues>({
+  const { register, handleSubmit, control, formState: { errors } } = useForm<OperationsFormValues>({
+    resolver: zodResolver(operationsFormSchema) as never,
     defaultValues: {
       timezone: data.timezone,
       unitSystem: data.unitSystem,
@@ -207,6 +225,7 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
               step={0.05}
               {...register("copilotConfidenceThreshold", { valueAsNumber: true })}
             />
+            {errors.copilotConfidenceThreshold && <p className="text-xs text-destructive">{errors.copilotConfidenceThreshold.message}</p>}
           </div>
         </div>
       </div>
@@ -228,7 +247,11 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
             max={200}
             {...register("serviceRadiusMiles", { valueAsNumber: true })}
           />
-          <p className="text-xs text-muted-foreground">Maximum delivery distance (1–200 miles).</p>
+          {errors.serviceRadiusMiles ? (
+            <p className="text-xs text-destructive">{errors.serviceRadiusMiles.message}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Maximum delivery distance (1–200 miles).</p>
+          )}
         </div>
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
@@ -270,34 +293,42 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
           <div className="space-y-2">
             <Label htmlFor="drumLimit">Drum Time Limit (min)</Label>
             <Input id="drumLimit" type="number" {...register("operationalDefaults.defaultDrumTimeLimitMin", { valueAsNumber: true })} />
+            {errors.operationalDefaults?.defaultDrumTimeLimitMin && <p className="text-xs text-destructive">{errors.operationalDefaults.defaultDrumTimeLimitMin.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="shortLoad">Short Load Threshold (yd³)</Label>
             <Input id="shortLoad" type="number" {...register("operationalDefaults.shortLoadThresholdYd", { valueAsNumber: true })} />
+            {errors.operationalDefaults?.shortLoadThresholdYd && <p className="text-xs text-destructive">{errors.operationalDefaults.shortLoadThresholdYd.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="overtime">Overtime Start Hour</Label>
             <Input id="overtime" type="number" {...register("operationalDefaults.overtimeStartHour", { valueAsNumber: true })} />
+            {errors.operationalDefaults?.overtimeStartHour && <p className="text-xs text-destructive">{errors.operationalDefaults.overtimeStartHour.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="satRate">Saturday Rate Multiplier</Label>
             <Input id="satRate" type="number" step={0.1} {...register("operationalDefaults.saturdayRateMultiplier", { valueAsNumber: true })} />
+            {errors.operationalDefaults?.saturdayRateMultiplier && <p className="text-xs text-destructive">{errors.operationalDefaults.saturdayRateMultiplier.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="pourWindow">Pour Window (min)</Label>
             <Input id="pourWindow" type="number" {...register("operationalDefaults.defaultPourWindowMin", { valueAsNumber: true })} />
+            {errors.operationalDefaults?.defaultPourWindowMin && <p className="text-xs text-destructive">{errors.operationalDefaults.defaultPourWindowMin.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="minLoad">Min Load Size (yd³)</Label>
             <Input id="minLoad" type="number" {...register("operationalDefaults.minLoadSizeYd", { valueAsNumber: true })} />
+            {errors.operationalDefaults?.minLoadSizeYd && <p className="text-xs text-destructive">{errors.operationalDefaults.minLoadSizeYd.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="maxLoads">Max Loads/Truck</Label>
             <Input id="maxLoads" type="number" {...register("operationalDefaults.maxLoadsPerTruck", { valueAsNumber: true })} />
+            {errors.operationalDefaults?.maxLoadsPerTruck && <p className="text-xs text-destructive">{errors.operationalDefaults.maxLoadsPerTruck.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="washout">Washout Time (sec)</Label>
             <Input id="washout" type="number" {...register("operationalDefaults.washoutTimeSec", { valueAsNumber: true })} />
+            {errors.operationalDefaults?.washoutTimeSec && <p className="text-xs text-destructive">{errors.operationalDefaults.washoutTimeSec.message}</p>}
           </div>
         </div>
       </div>

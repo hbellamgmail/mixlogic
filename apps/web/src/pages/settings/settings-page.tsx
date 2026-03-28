@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/hooks/use-auth";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
+import { formatMutationError } from "@/lib/form-utils";
 import { OrganizationTab } from "./components/organization-tab";
 import { OperationsTab } from "./components/operations-tab";
 import { BillingTab } from "./components/billing-tab";
@@ -26,7 +27,7 @@ export function SettingsPage() {
       toast.success("Organization settings saved.");
     } catch (err) {
       toast.error("Failed to save organization settings.", {
-        description: err instanceof Error ? err.message : undefined,
+        description: formatMutationError(err),
       });
     }
   }
@@ -40,7 +41,7 @@ export function SettingsPage() {
       toast.success("Operations settings saved.");
     } catch (err) {
       toast.error("Failed to save operations settings.", {
-        description: err instanceof Error ? err.message : undefined,
+        description: formatMutationError(err),
       });
     }
   }
@@ -51,7 +52,7 @@ export function SettingsPage() {
       toast.success("Security settings saved.");
     } catch (err) {
       toast.error("Failed to save security settings.", {
-        description: err instanceof Error ? err.message : undefined,
+        description: formatMutationError(err),
       });
     }
   }
@@ -62,7 +63,7 @@ export function SettingsPage() {
       toast.success("Feature settings saved.");
     } catch (err) {
       toast.error("Failed to save feature settings.", {
-        description: err instanceof Error ? err.message : undefined,
+        description: formatMutationError(err),
       });
     }
   }
