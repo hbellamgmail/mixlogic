@@ -1,6 +1,6 @@
 import type { DispatchNeedsLoadsOrderViewModel, DispatchQueueTicketViewModel } from "@dcop/types";
 import { AlertTriangle, Clock3, Package, Truck } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { memo, type ComponentType, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -189,7 +189,7 @@ interface DispatchActionQueueProps {
   onAssignTruck: (orderId: string) => void;
 }
 
-export function DispatchActionQueue({
+export const DispatchActionQueue = memo(function DispatchActionQueue({
   needsTruckQueue,
   lateOrNextQueue,
   needsLoadsOrders,
@@ -252,4 +252,4 @@ export function DispatchActionQueue({
       </div>
     </section>
   );
-}
+});

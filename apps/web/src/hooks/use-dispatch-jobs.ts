@@ -136,18 +136,33 @@ export function useDispatchJobs() {
   });
 
   // ── Queries ──────────────────────────────────────────────────────────
-  const ordersQuery = trpc.order.listByDate.useQuery({ deliveryDate: today }, { refetchInterval });
-  const ticketsQuery = trpc.ticket.listToday.useQuery(undefined, { refetchInterval });
+
+  // Hot data: short staleTime prevents refetch storms during burst activity
+  const HOT_STALE_TIME = 2_000;
+  const ordersQuery = trpc.order.listByDate.useQuery(
+    { deliveryDate: today },
+    { refetchInterval, staleTime: HOT_STALE_TIME },
+  );
+  const ticketsQuery = trpc.ticket.listToday.useQuery(undefined, {
+    refetchInterval,
+    staleTime: HOT_STALE_TIME,
+  });
   const scheduledTicketsQuery = trpc.ticket.listByStatus.useQuery(
     { status: "scheduled" },
-    { refetchInterval },
+    { refetchInterval, staleTime: HOT_STALE_TIME },
   );
-  const trucksQuery = trpc.truck.listLive.useQuery(undefined, { refetchInterval });
-  const plantsQuery = trpc.plant.list.useQuery();
-  const workersQuery = trpc.worker.list.useQuery();
-  const jobsQuery = trpc.job.list.useQuery();
-  const customersQuery = trpc.customer.list.useQuery();
-  const mixesQuery = trpc.mix.list.useQuery();
+  const trucksQuery = trpc.truck.listLive.useQuery(undefined, {
+    refetchInterval,
+    staleTime: HOT_STALE_TIME,
+  });
+
+  // Reference data: changes infrequently, never needs polling
+  const REF_STALE_TIME = 5 * 60_000;
+  const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const workersQuery = trpc.worker.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const jobsQuery = trpc.job.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const customersQuery = trpc.customer.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
 
   // ── Lookup maps ──────────────────────────────────────────────────────
   const plantMap = useMemo(() => {
@@ -995,9 +1010,7 @@ export function useDispatchJobs() {
     plants: (plantsQuery.data ?? []) as Plant[],
     isLoading:
       tenantSettingsLoading ||
-      ordersQuery.isLoading || ticketsQuery.isLoading || trucksQuery.isLoading ||
-      plantsQuery.isLoading || workersQuery.isLoading || jobsQuery.isLoading ||
-      customersQuery.isLoading || mixesQuery.isLoading,
+      ordersQuery.isLoading || ticketsQuery.isLoading || trucksQuery.isLoading,
     error: ordersQuery.error || ticketsQuery.error || trucksQuery.error,
     dispatchLoad,
     isDispatching: createTicketMut.isPending,

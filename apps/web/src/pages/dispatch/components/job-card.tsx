@@ -1,5 +1,6 @@
 import type { DispatchJobViewModel } from "@dcop/types";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { memo, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +26,7 @@ const toneBadge: Record<string, string> = {
 interface JobCardProps {
   job: DispatchJobViewModel;
   expanded: boolean;
-  onToggle: () => void;
+  onToggle: (jobId: string) => void;
   onReleaseOrder?: (orderId: string) => void;
   onAssignTruck?: (orderId: string) => void;
   onOrderClick?: (orderId: string) => void;
@@ -35,7 +36,7 @@ interface JobCardProps {
   compact?: boolean;
 }
 
-export function JobCard({
+export const JobCard = memo(function JobCard({
   job,
   expanded,
   onToggle,
@@ -48,13 +49,14 @@ export function JobCard({
 }: JobCardProps) {
   const totalOrders = job.orders.length;
   const totalTickets = job.orders.reduce((sum, o) => sum + o.tickets.length, 0);
+  const handleToggle = useCallback(() => onToggle(job.id), [onToggle, job.id]);
 
   return (
     <div className="rounded-lg border bg-card">
       {/* Job header — always visible */}
       <button
         type="button"
-        onClick={onToggle}
+        onClick={handleToggle}
         className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30"
       >
         <span className={cn("h-2 w-2 shrink-0 rounded-full", toneDot[job.priority])} />
@@ -121,4 +123,4 @@ export function JobCard({
       )}
     </div>
   );
-}
+});

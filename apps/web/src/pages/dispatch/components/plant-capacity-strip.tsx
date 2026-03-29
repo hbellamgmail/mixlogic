@@ -1,4 +1,5 @@
 import type { PlantCapacityViewModel } from "@dcop/types";
+import { memo } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -10,7 +11,7 @@ const toneBg: Record<string, string> = {
   info: "bg-info/15 text-info",
 };
 
-export function PlantCapacityStrip({ plants }: { plants: PlantCapacityViewModel[] }) {
+export const PlantCapacityStrip = memo(function PlantCapacityStrip({ plants }: { plants: PlantCapacityViewModel[] }) {
   return (
     <div className="flex items-start gap-4 overflow-x-auto">
       {plants.map((plant) => (
@@ -38,4 +39,4 @@ export function PlantCapacityStrip({ plants }: { plants: PlantCapacityViewModel[
       ))}
     </div>
   );
-}
+});

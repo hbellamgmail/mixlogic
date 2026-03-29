@@ -1,4 +1,5 @@
 import type { DispatchTicketViewModel, TicketStage } from "@dcop/types";
+import { memo } from "react";
 import { Link } from "react-router-dom";
 
 import { cn } from "@/lib/utils";
@@ -26,7 +27,7 @@ interface TicketRowProps {
   onTruckClick?: (truckId: string) => void;
 }
 
-export function TicketRow({ ticket, onTicketClick, onTruckClick }: TicketRowProps) {
+export const TicketRow = memo(function TicketRow({ ticket, onTicketClick, onTruckClick }: TicketRowProps) {
   const badge = stageBadge[ticket.stage];
   const isUnassigned = !ticket.truckName;
   const exceptionBadge = ticket.outcomeType ? outcomeBadge[ticket.outcomeType] : null;
@@ -99,4 +100,4 @@ export function TicketRow({ ticket, onTicketClick, onTruckClick }: TicketRowProp
       </span>
     </div>
   );
-}
+});

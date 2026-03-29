@@ -1,6 +1,7 @@
 import type { FleetSidebarSummaryViewModel, FleetSidebarTruckViewModel } from "@dcop/types";
 import { useDraggable } from "@dnd-kit/core";
 import { Truck, UserPlus } from "lucide-react";
+import { memo } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -144,7 +145,7 @@ interface FleetSidebarProps {
   className?: string;
 }
 
-export function FleetSidebar({
+export const FleetSidebar = memo(function FleetSidebar({
   trucks,
   summary,
   availableDrivers,
@@ -187,4 +188,4 @@ export function FleetSidebar({
       </div>
     </div>
   );
-}
+});

@@ -6,7 +6,7 @@ import type {
 } from "@dcop/types";
 import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { CheckCircle2, ChevronRight, ChevronsDownUp, ChevronsUpDown, Loader2, Truck } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -80,7 +80,7 @@ export function DispatchPage() {
   const [sidebarTicketId, setSidebarTicketId] = useState<string | null>(null);
   const [sidebarTruckId, setSidebarTruckId] = useState<string | null>(null);
   const [dispatchDraft, setDispatchDraft] = useState<DispatchDraftViewModel | null>(null);
-  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+  const [expandOverrides, setExpandOverrides] = useState<Record<string, boolean>>({});
 
   const handleOrderClick = useCallback((id: string) => {
     setSidebarTruckId(null);
@@ -151,35 +151,32 @@ export function DispatchPage() {
   );
   const groups = useMemo(() => groupByTime(activeJobs), [activeJobs]);
 
-  useEffect(() => {
-    setExpandedMap((prev) => {
-      const next: Record<string, boolean> = {};
-      for (const job of activeJobs) {
-        next[job.id] = prev[job.id] ?? false;
-        if (job.priority === "danger" || job.priority === "warning") {
-          next[job.id] = true;
-        }
-      }
-      return next;
-    });
-  }, [activeJobs]);
+  // Auto-expand danger/warning jobs; user overrides persist across data refreshes
+  const expandedMap = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    for (const job of activeJobs) {
+      const autoExpand = job.priority === "danger" || job.priority === "warning";
+      map[job.id] = expandOverrides[job.id] ?? autoExpand;
+    }
+    return map;
+  }, [activeJobs, expandOverrides]);
 
   const allExpanded = activeJobs.length > 0 && activeJobs.every((job) => expandedMap[job.id]);
 
   const expandAll = useCallback(() => {
     const next: Record<string, boolean> = {};
     for (const job of activeJobs) next[job.id] = true;
-    setExpandedMap(next);
+    setExpandOverrides(next);
   }, [activeJobs]);
 
   const collapseAll = useCallback(() => {
     const next: Record<string, boolean> = {};
     for (const job of activeJobs) next[job.id] = false;
-    setExpandedMap(next);
+    setExpandOverrides(next);
   }, [activeJobs]);
 
   const toggleJob = useCallback((id: string) => {
-    setExpandedMap((prev) => ({ ...prev, [id]: !prev[id] }));
+    setExpandOverrides((prev) => ({ ...prev, [id]: !prev[id] }));
   }, []);
 
   const draftByOrderId = useMemo(() => {
@@ -368,7 +365,7 @@ export function DispatchPage() {
                                 key={job.id}
                                 job={job}
                                 expanded={!!expandedMap[job.id]}
-                                onToggle={() => toggleJob(job.id)}
+                                onToggle={toggleJob}
                                 onReleaseOrder={releaseOrder}
                                 onAssignTruck={handleAssignTruck}
                                 onOrderClick={handleOrderClick}
@@ -410,7 +407,7 @@ export function DispatchPage() {
                                 key={job.id}
                                 job={job}
                                 expanded={!!expandedMap[job.id]}
-                                onToggle={() => toggleJob(job.id)}
+                                onToggle={toggleJob}
                                 onReleaseOrder={releaseOrder}
                                 onAssignTruck={handleAssignTruck}
                                 onOrderClick={handleOrderClick}

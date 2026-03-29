@@ -1,6 +1,7 @@
 import type { DispatchOrderViewModel } from "@dcop/types";
 import { useDroppable } from "@dnd-kit/core";
 import { Factory, Pause, PhoneForwarded, TruckIcon } from "lucide-react";
+import { memo } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ interface OrderCardProps {
   compact?: boolean;
 }
 
-export function OrderCard({
+export const OrderCard = memo(function OrderCard({
   order,
   onRelease,
   onAssignTruck,
@@ -175,4 +176,4 @@ export function OrderCard({
       </div>
     </div>
   );
-}
+});
