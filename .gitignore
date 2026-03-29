@@ -4,6 +4,8 @@ build
 .turbo
 .vite
 .cache
+.tmp
+**/.tmp
 .sst
 .env
 .env.*
