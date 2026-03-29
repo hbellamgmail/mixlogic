@@ -162,6 +162,7 @@ export function useOverviewData() {
     { staleTime: HOT_STALE_TIME },
   );
   const liveTrucksQuery = trpc.truck.listLive.useQuery(undefined, { staleTime: HOT_STALE_TIME });
+  const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const pendingSuggestionsQuery = trpc.copilot.pendingSuggestions.useQuery(undefined, {
     staleTime: HOT_STALE_TIME,
     refetchInterval: COPILOT_REFETCH_INTERVAL,
@@ -170,7 +171,7 @@ export function useOverviewData() {
   const orders = (ordersQuery.data ?? []) as Order[];
   const liveTrucks = (liveTrucksQuery.data ?? []) as Truck[];
   const pendingSuggestions = pendingSuggestionsQuery.data ?? [];
-  const plants = dispatch.plants;
+  const plants = (plantsQuery.data ?? []) as Plant[];
 
   const allTickets = useMemo(() => {
     const orderIds = new Set(orders.map((order) => order.id));
@@ -423,6 +424,7 @@ export function useOverviewData() {
       ticketsTodayQuery.isLoading ||
       scheduledTicketsQuery.isLoading ||
       liveTrucksQuery.isLoading ||
+      plantsQuery.isLoading ||
       pendingSuggestionsQuery.isLoading,
     error:
       dispatch.error ||
@@ -431,6 +433,7 @@ export function useOverviewData() {
       ticketsTodayQuery.error ||
       scheduledTicketsQuery.error ||
       liveTrucksQuery.error ||
+      plantsQuery.error ||
       pendingSuggestionsQuery.error,
   };
 }

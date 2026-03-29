@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { applyValidationIssues, emptyToNull } from "@/lib/form-utils";
+import { cn } from "@/lib/utils";
 
 interface OrganizationTabProps {
   data: TenantSettingsViewModel;
@@ -230,18 +231,21 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
               <Input
                 id="brandColor"
                 {...register("brandColor")}
-                placeholder="#1e40af"
+                placeholder="Enter 6-digit hex"
                 className="flex-1"
               />
               <div
-                className="h-9 w-9 shrink-0 rounded-md border"
-                style={{ backgroundColor: watchedBrandColor || "#e5e7eb" }}
+                className={cn(
+                  "h-9 w-9 shrink-0 rounded-md border bg-muted",
+                  watchedBrandColor && "bg-transparent",
+                )}
+                style={watchedBrandColor ? { backgroundColor: watchedBrandColor } : undefined}
               />
             </div>
             {errors.brandColor ? (
               <p className="text-xs text-destructive">{errors.brandColor.message}</p>
             ) : (
-              <p className="text-xs text-muted-foreground">Hex color code (e.g. #1e40af).</p>
+              <p className="text-xs text-muted-foreground">6-digit hex color code.</p>
             )}
           </div>
         </div>
