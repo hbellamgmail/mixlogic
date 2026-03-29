@@ -4,6 +4,7 @@ import type {
   FeatureFlags,
   OperationalDefaults,
   Tenant,
+  TenantOperationsInput,
   TenantUpdateInput,
 } from "@dcop/types";
 
@@ -106,6 +107,7 @@ export interface TenantRepository {
   getById(tenantId: string): Promise<Tenant | null>;
   getBySlug(slug: string): Promise<Tenant | null>;
   update(tenantId: string, data: TenantUpdateInput): Promise<Tenant | null>;
+  updateOperations(tenantId: string, data: TenantOperationsInput): Promise<Tenant | null>;
   updateFeatures(tenantId: string, features: FeatureFlags): Promise<Tenant | null>;
   updateOperationalDefaults(tenantId: string, defaults: OperationalDefaults): Promise<Tenant | null>;
 }
@@ -139,6 +141,30 @@ export function createTenantRepository(clients: DatabaseClients): TenantReposito
       const [row] = await db
         .update(tenants)
         .set({ ...data, updatedAt: new Date() })
+        .where(and(eq(tenants.id, tenantId), isNull(tenants.deletedAt)))
+        .returning();
+
+      return row ? mapTenant(row) : null;
+    },
+
+    async updateOperations(tenantId, data) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .update(tenants)
+        .set({
+          timezone: data.timezone,
+          locale: data.locale,
+          unitSystem: data.unitSystem,
+          currency: data.currency,
+          fiscalYearStartMonth: data.fiscalYearStartMonth,
+          dispatchMode: data.dispatchMode,
+          copilotConfidenceThreshold: data.copilotConfidenceThreshold,
+          serviceRadiusMiles: data.serviceRadiusMiles ?? null,
+          operatesOwnFleet: data.operatesOwnFleet,
+          hasCentralDispatch: data.hasCentralDispatch,
+          operationalDefaults: data.operationalDefaults,
+          updatedAt: new Date(),
+        })
         .where(and(eq(tenants.id, tenantId), isNull(tenants.deletedAt)))
         .returning();
 

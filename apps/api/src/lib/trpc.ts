@@ -1,5 +1,6 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
+import { ZodError } from "zod";
 import type { Context } from "../context";
 import type { TenantRole } from "@dcop/types";
 import type { Resource, Action, UserSession } from "@dcop/types";
@@ -8,6 +9,24 @@ import { generateId } from "./id";
 
 const t = initTRPC.context<Context>().create({
   transformer: superjson,
+  errorFormatter({ shape, error }) {
+    const zodIssues = error.code === "BAD_REQUEST" && error.cause instanceof ZodError
+      ? error.cause.issues.map((issue) => ({
+          path: issue.path,
+          message: issue.message,
+          code: issue.code,
+          ...("validation" in issue ? { validation: issue.validation } : {}),
+        }))
+      : null;
+
+    return {
+      ...shape,
+      data: {
+        ...shape.data,
+        zodIssues,
+      },
+    };
+  },
 });
 
 /* ------------------------------------------------------------------ */

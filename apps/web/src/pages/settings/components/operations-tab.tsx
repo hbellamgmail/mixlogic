@@ -1,17 +1,17 @@
-import type { TenantSettingsViewModel, TenantUpdateInput, OperationalDefaultsInput } from "@dcop/types";
-import { operationalDefaultsSchema } from "@dcop/types";
+import type { TenantOperationsInput, TenantSettingsViewModel } from "@dcop/types";
+import { tenantOperationsSchema } from "@dcop/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, Controller } from "react-hook-form";
-import { z } from "zod";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
+import { applyValidationIssues, nanToNull } from "@/lib/form-utils";
 
 interface OperationsTabProps {
   data: TenantSettingsViewModel;
-  onSave: (regional: TenantUpdateInput, defaults: OperationalDefaultsInput) => Promise<void>;
+  onSave: (values: TenantOperationsInput) => Promise<void>;
   isSaving: boolean;
 }
 
@@ -21,12 +21,12 @@ interface OperationsFormValues {
   locale: string;
   currency: string;
   fiscalYearStartMonth: number;
-  dispatchMode: string;
+  dispatchMode: TenantOperationsInput["dispatchMode"];
   copilotConfidenceThreshold: number;
   serviceRadiusMiles: number | null;
   operatesOwnFleet: boolean;
   hasCentralDispatch: boolean;
-  operationalDefaults: OperationalDefaultsInput;
+  operationalDefaults: TenantOperationsInput["operationalDefaults"];
 }
 
 const timezones = [
@@ -55,30 +55,16 @@ const months = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-const operationsFormSchema = z.object({
-  timezone: z.string().min(1),
-  unitSystem: z.string(),
-  locale: z.string().min(2).max(10),
-  currency: z.string().length(3),
-  fiscalYearStartMonth: z.number().int().min(1).max(12),
-  dispatchMode: z.string(),
-  copilotConfidenceThreshold: z.number().min(0).max(1),
-  serviceRadiusMiles: z.number().int().min(1).max(200).nullable(),
-  operatesOwnFleet: z.boolean(),
-  hasCentralDispatch: z.boolean(),
-  operationalDefaults: operationalDefaultsSchema,
-});
-
 export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
-  const { register, handleSubmit, control, formState: { errors } } = useForm<OperationsFormValues>({
-    resolver: zodResolver(operationsFormSchema) as never,
+  const { register, handleSubmit, control, setError, formState: { errors } } = useForm<OperationsFormValues>({
+    resolver: zodResolver(tenantOperationsSchema) as never,
     defaultValues: {
       timezone: data.timezone,
       unitSystem: data.unitSystem,
       locale: data.locale,
       currency: data.currency,
       fiscalYearStartMonth: data.fiscalYearStartMonth,
-      dispatchMode: data.dispatchMode,
+      dispatchMode: data.dispatchMode as TenantOperationsInput["dispatchMode"],
       copilotConfidenceThreshold: data.copilotConfidenceThreshold,
       serviceRadiusMiles: data.serviceRadiusMiles,
       operatesOwnFleet: data.operatesOwnFleet,
@@ -88,26 +74,29 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
   });
 
   async function onSubmit(values: OperationsFormValues) {
-    const { operationalDefaults, ...regional } = values;
-    await onSave(
-      {
-        timezone: regional.timezone,
-        unitSystem: regional.unitSystem as TenantUpdateInput["unitSystem"],
-        locale: regional.locale,
-        currency: regional.currency,
-        fiscalYearStartMonth: regional.fiscalYearStartMonth,
-        dispatchMode: regional.dispatchMode as TenantUpdateInput["dispatchMode"],
-        copilotConfidenceThreshold: regional.copilotConfidenceThreshold,
-        serviceRadiusMiles: Number.isNaN(regional.serviceRadiusMiles) ? null : regional.serviceRadiusMiles,
-        operatesOwnFleet: regional.operatesOwnFleet,
-        hasCentralDispatch: regional.hasCentralDispatch,
-      },
-      operationalDefaults,
-    );
+    const payload: TenantOperationsInput = {
+      timezone: values.timezone,
+      unitSystem: values.unitSystem as TenantOperationsInput["unitSystem"],
+      locale: values.locale.trim(),
+      currency: values.currency.trim().toUpperCase(),
+      fiscalYearStartMonth: values.fiscalYearStartMonth,
+      dispatchMode: values.dispatchMode,
+      copilotConfidenceThreshold: values.copilotConfidenceThreshold,
+      serviceRadiusMiles: nanToNull(values.serviceRadiusMiles),
+      operatesOwnFleet: values.operatesOwnFleet,
+      hasCentralDispatch: values.hasCentralDispatch,
+      operationalDefaults: values.operationalDefaults,
+    };
+
+    try {
+      await onSave(payload);
+    } catch (err) {
+      applyValidationIssues(err, setError);
+    }
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(onSubmit as never)} className="space-y-6">
       {/* Regional */}
       <div className="rounded-lg border bg-card p-4 space-y-4">
         <div>
@@ -135,6 +124,7 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
                 </Select>
               )}
             />
+            {errors.timezone && <p className="text-xs text-destructive">{errors.timezone.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="unitSystem">Unit System</Label>
@@ -154,16 +144,19 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
                 </Select>
               )}
             />
+            {errors.unitSystem && <p className="text-xs text-destructive">{errors.unitSystem.message}</p>}
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="locale">Locale</Label>
             <Input id="locale" {...register("locale")} />
+            {errors.locale && <p className="text-xs text-destructive">{errors.locale.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="currency">Currency</Label>
             <Input id="currency" {...register("currency")} />
+            {errors.currency && <p className="text-xs text-destructive">{errors.currency.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="fiscalMonth">Fiscal Year Start</Label>
@@ -183,6 +176,7 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
                 </Select>
               )}
             />
+            {errors.fiscalYearStartMonth && <p className="text-xs text-destructive">{errors.fiscalYearStartMonth.message}</p>}
           </div>
         </div>
       </div>
@@ -214,6 +208,7 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
                 </Select>
               )}
             />
+            {errors.dispatchMode && <p className="text-xs text-destructive">{errors.dispatchMode.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="confidence">Copilot Confidence Threshold</Label>
@@ -250,7 +245,7 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
           {errors.serviceRadiusMiles ? (
             <p className="text-xs text-destructive">{errors.serviceRadiusMiles.message}</p>
           ) : (
-            <p className="text-xs text-muted-foreground">Maximum delivery distance (1–200 miles).</p>
+            <p className="text-xs text-muted-foreground">Leave blank if you do not enforce a default delivery limit.</p>
           )}
         </div>
         <div className="flex items-center justify-between">

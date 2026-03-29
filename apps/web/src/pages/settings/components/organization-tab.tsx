@@ -1,16 +1,42 @@
-import type { TenantSettingsViewModel, TenantUpdateInput } from "@dcop/types";
-import { tenantUpdateSchema } from "@dcop/types";
+import type { TenantOrganizationInput, TenantSettingsViewModel } from "@dcop/types";
+import { tenantOrganizationSchema } from "@dcop/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, Controller } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { applyValidationIssues, emptyToNull } from "@/lib/form-utils";
 
 interface OrganizationTabProps {
   data: TenantSettingsViewModel;
-  onSave: (values: TenantUpdateInput) => Promise<void>;
+  onSave: (values: TenantOrganizationInput) => Promise<void>;
   isSaving: boolean;
+}
+
+interface OrganizationFormValues {
+  name: string;
+  legalName: string;
+  logoUrl: string;
+  brandColor: string;
+  companyType: TenantOrganizationInput["companyType"];
+  businessLines: TenantOrganizationInput["businessLines"];
+  primaryEmail: string;
+  billingEmail: string;
+  phone: string;
+  website: string;
+  address: {
+    street: string;
+    city: string;
+    state: string;
+    zip: string;
+    country: string;
+  };
+  dotNumber: string;
+  mcNumber: string;
+  nrmcaMemberId: string;
+  taxId: string;
+  naicsCode: string;
 }
 
 const companyTypes = [
@@ -35,37 +61,71 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
     handleSubmit,
     control,
     watch,
+    setError,
     formState: { errors },
-  } = useForm<TenantUpdateInput>({
-    resolver: zodResolver(tenantUpdateSchema),
+  } = useForm<OrganizationFormValues>({
+    resolver: zodResolver(tenantOrganizationSchema) as never,
     defaultValues: {
       name: data.name,
-      legalName: data.legalName,
-      logoUrl: data.logoUrl,
-      brandColor: data.brandColor,
-      companyType: data.companyType as TenantUpdateInput["companyType"],
-      businessLines: data.businessLines as TenantUpdateInput["businessLines"],
+      legalName: data.legalName ?? "",
+      logoUrl: data.logoUrl ?? "",
+      brandColor: data.brandColor ?? "",
+      companyType: data.companyType as TenantOrganizationInput["companyType"],
+      businessLines: data.businessLines as TenantOrganizationInput["businessLines"],
       primaryEmail: data.primaryEmail,
-      billingEmail: data.billingEmail,
-      phone: data.phone,
-      website: data.website,
-      address: data.address,
-      dotNumber: data.dotNumber,
-      mcNumber: data.mcNumber,
-      nrmcaMemberId: data.nrmcaMemberId,
-      taxId: data.taxId,
-      naicsCode: data.naicsCode,
+      billingEmail: data.billingEmail ?? "",
+      phone: data.phone ?? "",
+      website: data.website ?? "",
+      address: {
+        street: data.address?.street ?? "",
+        city: data.address?.city ?? "",
+        state: data.address?.state ?? "",
+        zip: data.address?.zip ?? "",
+        country: data.address?.country ?? "",
+      },
+      dotNumber: data.dotNumber ?? "",
+      mcNumber: data.mcNumber ?? "",
+      nrmcaMemberId: data.nrmcaMemberId ?? "",
+      taxId: data.taxId ?? "",
+      naicsCode: data.naicsCode ?? "",
     },
   });
 
   const watchedBrandColor = watch("brandColor");
 
-  function onSubmit(values: TenantUpdateInput) {
-    // Coerce empty address to null so Zod doesn't require all sub-fields
-    const addr = values.address;
-    const addressIsEmpty =
-      !addr || (!addr.street && !addr.city && !addr.state && !addr.zip && !addr.country);
-    return onSave({ ...values, address: addressIsEmpty ? null : addr });
+  async function onSubmit(values: OrganizationFormValues) {
+    const normalizedAddress = {
+      street: values.address.street.trim(),
+      city: values.address.city.trim(),
+      state: values.address.state.trim(),
+      zip: values.address.zip.trim(),
+      country: values.address.country.trim().toUpperCase(),
+    };
+    const addressIsEmpty = Object.values(normalizedAddress).every((field) => field === "");
+    const payload: TenantOrganizationInput = {
+      name: values.name.trim(),
+      legalName: emptyToNull(values.legalName),
+      logoUrl: emptyToNull(values.logoUrl),
+      brandColor: emptyToNull(values.brandColor),
+      companyType: values.companyType,
+      businessLines: values.businessLines,
+      primaryEmail: values.primaryEmail.trim(),
+      billingEmail: emptyToNull(values.billingEmail),
+      phone: emptyToNull(values.phone),
+      website: emptyToNull(values.website),
+      address: addressIsEmpty ? null : normalizedAddress,
+      dotNumber: emptyToNull(values.dotNumber),
+      mcNumber: emptyToNull(values.mcNumber),
+      nrmcaMemberId: emptyToNull(values.nrmcaMemberId),
+      taxId: emptyToNull(values.taxId),
+      naicsCode: emptyToNull(values.naicsCode),
+    };
+
+    try {
+      await onSave(payload);
+    } catch (err) {
+      applyValidationIssues(err, setError);
+    }
   }
 
   return (
@@ -201,6 +261,7 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
           <div className="space-y-2">
             <Label htmlFor="billingEmail">Billing Email</Label>
             <Input id="billingEmail" type="email" {...register("billingEmail")} />
+            {errors.billingEmail && <p className="text-xs text-destructive">{errors.billingEmail.message}</p>}
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -218,9 +279,12 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
 
       {/* Address */}
       <div className="rounded-lg border bg-card p-4 space-y-4">
-        <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Address
-        </h2>
+        <div>
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Address
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Leave every field blank to omit your headquarters address.</p>
+        </div>
         <div className="space-y-2">
           <Label htmlFor="street">Street</Label>
           <Input id="street" {...register("address.street")} />
@@ -263,26 +327,31 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
           <div className="space-y-2">
             <Label htmlFor="dotNumber">DOT Number</Label>
             <Input id="dotNumber" {...register("dotNumber")} />
+            {errors.dotNumber && <p className="text-xs text-destructive">{errors.dotNumber.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="mcNumber">MC Number</Label>
             <Input id="mcNumber" {...register("mcNumber")} />
+            {errors.mcNumber && <p className="text-xs text-destructive">{errors.mcNumber.message}</p>}
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="nrmcaMemberId">NRMCA Member ID</Label>
             <Input id="nrmcaMemberId" {...register("nrmcaMemberId")} />
+            {errors.nrmcaMemberId && <p className="text-xs text-destructive">{errors.nrmcaMemberId.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="taxId">Tax ID (EIN)</Label>
             <Input id="taxId" {...register("taxId")} />
+            {errors.taxId && <p className="text-xs text-destructive">{errors.taxId.message}</p>}
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="naicsCode">NAICS Code</Label>
             <Input id="naicsCode" {...register("naicsCode")} placeholder="e.g. 327320" />
+            {errors.naicsCode && <p className="text-xs text-destructive">{errors.naicsCode.message}</p>}
           </div>
         </div>
       </div>

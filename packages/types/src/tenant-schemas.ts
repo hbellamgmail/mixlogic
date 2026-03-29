@@ -4,26 +4,66 @@ import { z } from "zod";
 /*  Helpers — coerce empty strings to null for nullable fields         */
 /* ------------------------------------------------------------------ */
 
-const emptyStringToNull = z.literal("").transform(() => null);
+function trimIfString(value: unknown) {
+  return typeof value === "string" ? value.trim() : value;
+}
 
 /** Nullable URL: empty string → null, otherwise validate as URL. */
 function nullableUrl() {
-  return z.union([emptyStringToNull, z.string().url()]).nullable().optional();
+  return z.preprocess((value) => {
+    const trimmed = trimIfString(value);
+    return trimmed === "" ? null : trimmed;
+  }, z.string().url().nullable().optional());
 }
 
 /** Nullable email: empty string → null, otherwise validate as email. */
 function nullableEmail() {
-  return z.union([emptyStringToNull, z.string().email()]).nullable().optional();
+  return z.preprocess((value) => {
+    const trimmed = trimIfString(value);
+    return trimmed === "" ? null : trimmed;
+  }, z.string().email().nullable().optional());
 }
 
 /** Nullable string with max length: empty string → null. */
 function nullableStr(max: number) {
-  return z.union([emptyStringToNull, z.string().max(max)]).nullable().optional();
+  return z.preprocess((value) => {
+    const trimmed = trimIfString(value);
+    return trimmed === "" ? null : trimmed;
+  }, z.string().max(max).nullable().optional());
 }
 
 /** Nullable hex color: empty string → null, otherwise validate regex. */
 function nullableHexColor() {
-  return z.union([emptyStringToNull, z.string().regex(/^#[0-9a-fA-F]{6}$/)]).nullable().optional();
+  return z.preprocess((value) => {
+    const trimmed = trimIfString(value);
+    return trimmed === "" ? null : trimmed;
+  }, z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional());
+}
+
+/** Nullable integer: blank/NaN → null, otherwise validate range. */
+function nullableInt(min: number, max: number) {
+  return z.preprocess((value) => {
+    if (value == null || value === "") return null;
+    if (typeof value === "number" && Number.isNaN(value)) return null;
+    return value;
+  }, z.number().int().min(min).max(max).nullable());
+}
+
+function normalizeAddressInput(value: unknown) {
+  if (value == null) return null;
+  if (typeof value !== "object") return value;
+
+  const current = value as Record<string, unknown>;
+  const normalized = {
+    street: typeof current.street === "string" ? current.street.trim() : current.street,
+    city: typeof current.city === "string" ? current.city.trim() : current.city,
+    state: typeof current.state === "string" ? current.state.trim() : current.state,
+    zip: typeof current.zip === "string" ? current.zip.trim() : current.zip,
+    country: typeof current.country === "string" ? current.country.trim().toUpperCase() : current.country,
+  };
+
+  const isEmpty = Object.values(normalized).every((field) => field == null || field === "");
+  return isEmpty ? null : normalized;
 }
 
 /* ------------------------------------------------------------------ */
@@ -31,12 +71,14 @@ function nullableHexColor() {
 /* ------------------------------------------------------------------ */
 
 export const addressSchema = z.object({
-  street: z.string().min(1).max(255),
-  city: z.string().min(1).max(100),
-  state: z.string().min(1).max(100),
-  zip: z.string().min(1).max(20),
-  country: z.string().length(2), // ISO 3166-1 alpha-2
+  street: z.string().trim().min(1, "Street is required.").max(255),
+  city: z.string().trim().min(1, "City is required.").max(100),
+  state: z.string().trim().min(1, "State is required.").max(100),
+  zip: z.string().trim().min(1, "ZIP code is required.").max(20),
+  country: z.string().trim().length(2, "Country must be a 2-letter code."), // ISO 3166-1 alpha-2
 });
+
+const optionalAddressSchema = z.preprocess(normalizeAddressInput, addressSchema.nullable().optional());
 
 export const featureFlagsSchema = z.object({
   qcModule: z.boolean(),
@@ -97,21 +139,21 @@ export const tenantStatusSchema = z.enum([
 /*  Tenant update schema (partial patch)                               */
 /* ------------------------------------------------------------------ */
 
-export const tenantUpdateSchema = z.object({
+export const tenantOrganizationSchema = z.object({
   // A. Identity
-  name: z.string().min(1).max(255).optional(),
+  name: z.string().trim().min(1, "Company name is required.").max(255),
   legalName: nullableStr(255),
   logoUrl: nullableUrl(),
   brandColor: nullableHexColor(),
 
   // B. Business Profile — General
-  companyType: companyTypeSchema.optional(),
-  businessLines: z.array(businessLineSchema).min(1).optional(),
-  primaryEmail: z.string().email().optional(),
+  companyType: companyTypeSchema,
+  businessLines: z.array(businessLineSchema).min(1, "Select at least one business line."),
+  primaryEmail: z.string().trim().min(1, "Primary email is required.").email("Enter a valid email address."),
   billingEmail: nullableEmail(),
   phone: nullableStr(30),
   website: nullableUrl(),
-  address: addressSchema.nullable().optional(),
+  address: optionalAddressSchema,
 
   // C. Business Profile — Industry
   dotNumber: nullableStr(20),
@@ -119,28 +161,39 @@ export const tenantUpdateSchema = z.object({
   taxId: nullableStr(50),
   naicsCode: nullableStr(6),
   nrmcaMemberId: nullableStr(50),
-
-  // D. Operational Scale
-  serviceRadiusMiles: z.number().int().min(1).max(200).nullable().optional(),
-  operatesOwnFleet: z.boolean().optional(),
-  hasCentralDispatch: z.boolean().optional(),
-
-  // F. Configuration & Preferences
-  timezone: z.string().min(1).optional(),
-  locale: z.string().min(2).max(10).optional(),
-  unitSystem: unitSystemSchema.optional(),
-  currency: z.string().length(3).optional(),
-  fiscalYearStartMonth: z.number().int().min(1).max(12).optional(),
-  dispatchMode: dispatchModeSchema.optional(),
-  copilotConfidenceThreshold: z.number().min(0).max(1).optional(),
-
-  // G. Security & Compliance
-  ssoEnabled: z.boolean().optional(),
-  mfaRequired: z.boolean().optional(),
-  dataRetentionDays: z.number().int().min(180).max(3650).optional(),
-  dataResidencyRegion: z.string().nullable().optional(),
 });
 
+export const tenantOperationsSchema = z.object({
+  timezone: z.string().trim().min(1, "Timezone is required."),
+  locale: z.string().trim().min(2).max(10),
+  unitSystem: unitSystemSchema,
+  currency: z.string().trim().length(3, "Currency must be a 3-letter code."),
+  fiscalYearStartMonth: z.number().int().min(1).max(12),
+  dispatchMode: dispatchModeSchema,
+  copilotConfidenceThreshold: z.number().min(0).max(1),
+  serviceRadiusMiles: nullableInt(1, 200),
+  operatesOwnFleet: z.boolean(),
+  hasCentralDispatch: z.boolean(),
+  operationalDefaults: operationalDefaultsSchema,
+});
+
+export const tenantSecuritySchema = z.object({
+  ssoEnabled: z.boolean(),
+  mfaRequired: z.boolean(),
+  dataRetentionDays: z.number().int().min(180).max(3650),
+  dataResidencyRegion: z.preprocess((value) => {
+    const trimmed = trimIfString(value);
+    return trimmed === "" ? null : trimmed;
+  }, z.string().nullable().optional()),
+});
+
+export const tenantUpdateSchema = tenantOrganizationSchema.partial()
+  .merge(tenantOperationsSchema.partial())
+  .merge(tenantSecuritySchema.partial());
+
 export type TenantUpdateInput = z.infer<typeof tenantUpdateSchema>;
+export type TenantOrganizationInput = z.infer<typeof tenantOrganizationSchema>;
+export type TenantOperationsInput = z.infer<typeof tenantOperationsSchema>;
+export type TenantSecurityInput = z.infer<typeof tenantSecuritySchema>;
 export type FeatureFlagsInput = z.infer<typeof featureFlagsSchema>;
 export type OperationalDefaultsInput = z.infer<typeof operationalDefaultsSchema>;

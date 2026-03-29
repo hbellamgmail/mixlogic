@@ -1,3 +1,5 @@
+import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
+
 /** Convert empty/whitespace-only strings to null for nullable DB fields. */
 export function emptyToNull(v: string | null | undefined): string | null {
   return v && v.trim() ? v.trim() : null;
@@ -57,31 +59,80 @@ interface ZodIssue {
   path: (string | number)[];
   message: string;
   code?: string;
+  validation?: string;
+}
+
+type ErrorWithValidationData = Error & {
+  data?: {
+    zodIssues?: ZodIssue[] | null;
+  };
+  shape?: {
+    data?: {
+      zodIssues?: ZodIssue[] | null;
+    };
+  };
+};
+
+function isZodIssueArray(value: unknown): value is ZodIssue[] {
+  return Array.isArray(value) && value.every((issue) =>
+    issue != null &&
+    typeof issue === "object" &&
+    Array.isArray((issue as ZodIssue).path) &&
+    typeof (issue as ZodIssue).message === "string",
+  );
+}
+
+export function extractValidationIssues(err: unknown): ZodIssue[] {
+  if (err && typeof err === "object") {
+    const issueData = (err as ErrorWithValidationData).data?.zodIssues
+      ?? (err as ErrorWithValidationData).shape?.data?.zodIssues;
+    if (isZodIssueArray(issueData)) return issueData;
+  }
+
+  if (err instanceof Error) {
+    try {
+      const parsed = JSON.parse(err.message);
+      if (isZodIssueArray(parsed)) return parsed;
+    } catch {
+      // not serialized JSON — fall through
+    }
+  }
+
+  return [];
+}
+
+export function applyValidationIssues<TFieldValues extends FieldValues>(
+  err: unknown,
+  setError: UseFormSetError<TFieldValues>,
+) {
+  const issues = extractValidationIssues(err);
+
+  for (const issue of issues) {
+    if (issue.path.length === 0) continue;
+    setError(issue.path.join(".") as Path<TFieldValues>, {
+      type: "server",
+      message: friendlyMessage(issue),
+    });
+  }
+
+  return issues;
 }
 
 /**
- * Parse a tRPC/Zod error into a user-friendly string.
- *
- * tRPC serializes Zod validation failures as a JSON array in `err.message`.
- * This function extracts the field-level issues and returns a readable summary.
+ * Summarize a mutation error for toast-level UI.
  */
 export function formatMutationError(err: unknown): string {
-  if (!(err instanceof Error)) return "Something went wrong. Please try again.";
-
-  // tRPC puts Zod issues as JSON in the message
-  try {
-    const issues: ZodIssue[] = JSON.parse(err.message);
-    if (Array.isArray(issues) && issues.length > 0) {
-      const lines = issues.map((issue) => {
-        const label = labelForPath(issue.path);
-        const msg = friendlyMessage(issue);
-        return `${label}: ${msg}`;
-      });
-      return lines.join("\n");
-    }
-  } catch {
-    // not JSON — fall through
+  const issues = extractValidationIssues(err);
+  if (issues.length === 1) {
+    const issue = issues[0];
+    if (!issue) return "Please check the highlighted fields and try again.";
+    return `${labelForPath(issue.path)}: ${friendlyMessage(issue)}`;
   }
+  if (issues.length > 1) {
+    return `Please fix ${issues.length} highlighted fields and try again.`;
+  }
+
+  if (!(err instanceof Error)) return "Something went wrong. Please try again.";
 
   // Fallback: use the raw message but clean it up
   const msg = err.message;
@@ -98,5 +149,5 @@ function friendlyMessage(issue: ZodIssue): string {
   if (m.startsWith("Expected string, received null")) return "is required";
   if (m.startsWith("Expected string, received undefined")) return "is required";
   if (m.startsWith("Expected number, received")) return "must be a number";
-  return m.toLowerCase();
+  return m.endsWith(".") ? m.slice(0, -1) : m;
 }

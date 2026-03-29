@@ -12,7 +12,7 @@ function mapTenantToSettings(tenant: Tenant): TenantSettingsViewModel {
     brandColor: tenant.brandColor,
     companyType: tenant.companyType,
     businessLines: tenant.businessLines,
-    primaryEmail: tenant.primaryEmail,
+    primaryEmail: tenant.primaryEmail ?? "",
     billingEmail: tenant.billingEmail,
     phone: tenant.phone,
     website: tenant.website,
@@ -64,6 +64,20 @@ export function useTenantSettings() {
   const utils = trpc.useUtils();
   const query = trpc.tenant.get.useQuery();
 
+  const invalidateTenant = () => utils.tenant.get.invalidate();
+
+  const updateOrganization = trpc.tenant.updateOrganization.useMutation({
+    onSuccess: invalidateTenant,
+  });
+
+  const updateOperations = trpc.tenant.updateOperations.useMutation({
+    onSuccess: invalidateTenant,
+  });
+
+  const updateSecurity = trpc.tenant.updateSecurity.useMutation({
+    onSuccess: invalidateTenant,
+  });
+
   const updateTenant = trpc.tenant.update.useMutation({
     onSuccess: () => utils.tenant.get.invalidate(),
   });
@@ -81,6 +95,9 @@ export function useTenantSettings() {
     isLoading: query.isLoading,
     error: query.error,
     refetch: query.refetch,
+    updateOrganization,
+    updateOperations,
+    updateSecurity,
     updateTenant,
     updateOperationalDefaults,
     updateFeatures,

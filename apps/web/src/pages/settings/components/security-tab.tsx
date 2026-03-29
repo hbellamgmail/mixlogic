@@ -1,14 +1,17 @@
-import type { TenantSettingsViewModel, TenantUpdateInput } from "@dcop/types";
+import type { TenantSecurityInput, TenantSettingsViewModel } from "@dcop/types";
+import { tenantSecuritySchema } from "@dcop/types";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, Controller } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
+import { applyValidationIssues, emptyToNull } from "@/lib/form-utils";
 
 interface SecurityTabProps {
   data: TenantSettingsViewModel;
-  onSave: (values: TenantUpdateInput) => Promise<void>;
+  onSave: (values: TenantSecurityInput) => Promise<void>;
   isSaving: boolean;
 }
 
@@ -29,12 +32,13 @@ const residencyRegions = [
 ];
 
 type SecurityFormValues = Pick<
-  TenantUpdateInput,
+  TenantSecurityInput,
   "ssoEnabled" | "mfaRequired" | "dataRetentionDays" | "dataResidencyRegion"
 >;
 
 export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
-  const { handleSubmit, control, register, watch } = useForm<SecurityFormValues>({
+  const { handleSubmit, control, register, setError, watch, formState: { errors } } = useForm<SecurityFormValues>({
+    resolver: zodResolver(tenantSecuritySchema) as never,
     defaultValues: {
       ssoEnabled: data.ssoEnabled,
       mfaRequired: data.mfaRequired,
@@ -44,9 +48,25 @@ export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
   });
 
   const ssoEnabled = watch("ssoEnabled");
+  const hasSsoConfiguration = Boolean(data.ssoProvider && data.ssoConnectionId && data.ssoDomain);
+
+  async function onSubmit(values: SecurityFormValues) {
+    const payload: TenantSecurityInput = {
+      ssoEnabled: values.ssoEnabled,
+      mfaRequired: values.mfaRequired,
+      dataRetentionDays: values.dataRetentionDays,
+      dataResidencyRegion: emptyToNull(values.dataResidencyRegion),
+    };
+
+    try {
+      await onSave(payload);
+    } catch (err) {
+      applyValidationIssues(err, setError);
+    }
+  }
 
   return (
-    <form onSubmit={handleSubmit(onSave)} className="space-y-6">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {/* Authentication */}
       <div className="rounded-lg border bg-card p-4 space-y-4">
         <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -61,10 +81,23 @@ export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
             name="ssoEnabled"
             control={control}
             render={({ field }) => (
-              <Switch id="sso" checked={field.value} onCheckedChange={field.onChange} />
+              <Switch
+                id="sso"
+                checked={field.value}
+                disabled={!hasSsoConfiguration && !field.value}
+                onCheckedChange={(checked) => {
+                  if (checked && !hasSsoConfiguration) return;
+                  field.onChange(checked);
+                }}
+              />
             )}
           />
         </div>
+        {!hasSsoConfiguration && (
+          <p className="text-xs text-muted-foreground">
+            Configure provider, connection, and domain first. SSO can only be enabled after setup is complete.
+          </p>
+        )}
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
             <Label htmlFor="mfa">Multi-Factor Authentication</Label>
@@ -112,7 +145,11 @@ export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
               max={3650}
               {...register("dataRetentionDays", { valueAsNumber: true })}
             />
-            <p className="text-xs text-muted-foreground">180 to 3,650 days (6 months to 10 years).</p>
+            {errors.dataRetentionDays ? (
+              <p className="text-xs text-destructive">{errors.dataRetentionDays.message}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">180 to 3,650 days (6 months to 10 years).</p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="dataResidencyRegion">Data Residency Region</Label>
@@ -120,11 +157,15 @@ export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
               name="dataResidencyRegion"
               control={control}
               render={({ field }) => (
-                <Select value={field.value ?? ""} onValueChange={(v) => field.onChange(v || null)}>
+                <Select
+                  value={field.value ?? "__none__"}
+                  onValueChange={(v) => field.onChange(v === "__none__" ? null : v)}
+                >
                   <SelectTrigger id="dataResidencyRegion">
-                    <SelectValue placeholder="Not specified" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="__none__">Not specified</SelectItem>
                     {residencyRegions.map((r) => (
                       <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
                     ))}
@@ -132,6 +173,7 @@ export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
                 </Select>
               )}
             />
+            {errors.dataResidencyRegion && <p className="text-xs text-destructive">{errors.dataResidencyRegion.message}</p>}
           </div>
         </div>
       </div>

@@ -1,7 +1,6 @@
-import type { FeatureFlagsInput, OperationalDefaultsInput, TenantUpdateInput } from "@dcop/types";
+import type { FeatureFlagsInput, TenantOperationsInput, TenantOrganizationInput, TenantSecurityInput } from "@dcop/types";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
-import { useAuth } from "@/hooks/use-auth";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
 import { formatMutationError } from "@/lib/form-utils";
@@ -16,44 +15,45 @@ export function SettingsPage() {
     tenantSettings,
     isLoading,
     error,
-    updateTenant,
-    updateOperationalDefaults,
+    updateOrganization,
+    updateOperations,
+    updateSecurity,
     updateFeatures,
   } = useTenantSettings();
 
-  async function handleOrganizationSave(values: TenantUpdateInput) {
+  async function handleOrganizationSave(values: TenantOrganizationInput) {
     try {
-      await updateTenant.mutateAsync(values);
+      await updateOrganization.mutateAsync(values);
       toast.success("Organization settings saved.");
     } catch (err) {
-      toast.error("Failed to save organization settings.", {
+      toast.error("Couldn't save organization settings.", {
         description: formatMutationError(err),
       });
+      throw err;
     }
   }
 
-  async function handleOperationsSave(regional: TenantUpdateInput, defaults: OperationalDefaultsInput) {
+  async function handleOperationsSave(values: TenantOperationsInput) {
     try {
-      await Promise.all([
-        updateTenant.mutateAsync(regional),
-        updateOperationalDefaults.mutateAsync(defaults),
-      ]);
+      await updateOperations.mutateAsync(values);
       toast.success("Operations settings saved.");
     } catch (err) {
-      toast.error("Failed to save operations settings.", {
+      toast.error("Couldn't save operations settings.", {
         description: formatMutationError(err),
       });
+      throw err;
     }
   }
 
-  async function handleSecuritySave(values: TenantUpdateInput) {
+  async function handleSecuritySave(values: TenantSecurityInput) {
     try {
-      await updateTenant.mutateAsync(values);
+      await updateSecurity.mutateAsync(values);
       toast.success("Security settings saved.");
     } catch (err) {
-      toast.error("Failed to save security settings.", {
+      toast.error("Couldn't save security settings.", {
         description: formatMutationError(err),
       });
+      throw err;
     }
   }
 
@@ -62,7 +62,7 @@ export function SettingsPage() {
       await updateFeatures.mutateAsync(values);
       toast.success("Feature settings saved.");
     } catch (err) {
-      toast.error("Failed to save feature settings.", {
+      toast.error("Couldn't save feature settings.", {
         description: formatMutationError(err),
       });
     }
@@ -102,14 +102,14 @@ export function SettingsPage() {
               <OrganizationTab
                 data={tenantSettings}
                 onSave={handleOrganizationSave}
-                isSaving={updateTenant.isPending}
+                isSaving={updateOrganization.isPending}
               />
             </TabsContent>
             <TabsContent value="operations">
               <OperationsTab
                 data={tenantSettings}
                 onSave={handleOperationsSave}
-                isSaving={updateTenant.isPending || updateOperationalDefaults.isPending}
+                isSaving={updateOperations.isPending}
               />
             </TabsContent>
             <TabsContent value="billing">
@@ -119,7 +119,7 @@ export function SettingsPage() {
               <SecurityTab
                 data={tenantSettings}
                 onSave={handleSecuritySave}
-                isSaving={updateTenant.isPending}
+                isSaving={updateSecurity.isPending}
               />
             </TabsContent>
             <TabsContent value="features">
