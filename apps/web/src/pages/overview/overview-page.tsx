@@ -1,7 +1,7 @@
-import { Calendar, Clock, Package } from "lucide-react";
+import { Calendar, Clock, Loader2, Package } from "lucide-react";
 
 import { AppShell } from "@/components/app-shell";
-import { useMockData } from "@/hooks/use-mock-data";
+import { useOverviewData } from "@/hooks/use-overview-data";
 import { cn } from "@/lib/utils";
 
 import { AttentionList } from "./components/attention-list";
@@ -18,10 +18,28 @@ const toneColor: Record<string, string> = {
 };
 
 export function OverviewPage() {
-  const data = useMockData();
+  const data = useOverviewData();
 
-  const healthyJobs = data.jobs.filter((j) => j.priority === "success" || j.priority === "info").length;
-  const healthyPlants = data.plants.filter((p) => p.tone === "success" || p.tone === "info").length;
+  if (data.isLoading) {
+    return (
+      <AppShell>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (data.error) {
+    return (
+      <AppShell>
+        <div className="rounded-lg border border-dashed p-8 text-center">
+          <p className="text-sm font-medium text-foreground">Overview unavailable</p>
+          <p className="mt-1 text-sm text-muted-foreground">{data.error.message}</p>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
@@ -89,7 +107,7 @@ export function OverviewPage() {
 
         {/* Footer */}
         <p className="text-center text-xs text-muted-foreground">
-          {healthyJobs} jobs on track &middot; {healthyPlants} plants healthy
+          {data.healthyJobsCount} jobs on track &middot; {data.healthyPlantsCount} plants healthy
         </p>
       </div>
     </AppShell>

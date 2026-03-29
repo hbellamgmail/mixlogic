@@ -21,7 +21,7 @@ export function FleetPulse({ segments }: { segments: FleetPulseSegment[] }) {
           <div
             key={seg.status}
             className={cn("transition-all", toneDot[seg.tone] ?? "bg-muted-foreground")}
-            style={{ width: `${(seg.count / total) * 100}%` }}
+            style={{ width: total > 0 ? `${(seg.count / total) * 100}%` : "0%" }}
           />
         ))}
       </div>
