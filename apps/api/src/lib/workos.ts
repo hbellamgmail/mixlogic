@@ -8,6 +8,9 @@ import {
 import type { User, TenantMembership } from "@dcop/types";
 
 import type { ApiEnv } from "../config";
+import { createLogger } from "@dcop/shared";
+
+const logger = createLogger("workos");
 
 /* ------------------------------------------------------------------ */
 /*  WorkOS client singleton                                            */
@@ -75,6 +78,62 @@ export function loadSession(env: ApiEnv, cookieValue: string) {
     sessionData: cookieValue,
     cookiePassword: env.WORKOS_COOKIE_PASSWORD,
   });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Session refresh                                                    */
+/* ------------------------------------------------------------------ */
+
+export type SessionRefreshResult =
+  | { status: "valid" }
+  | { status: "refreshed"; sealedSession: string }
+  | { status: "expired"; reason: string };
+
+/**
+ * Check if a sealed session is still valid; if the access token has expired,
+ * attempt a refresh. Returns the new sealed session value when refreshed.
+ */
+export async function refreshSession(env: ApiEnv, cookieValue: string): Promise<SessionRefreshResult> {
+  try {
+    const sealed = loadSession(env, cookieValue);
+    const authResult = await sealed.authenticate();
+
+    if (authResult.authenticated) {
+      return { status: "valid" };
+    }
+
+    // Access token expired — try refresh
+    logger.info("Access token expired, attempting refresh");
+    const refreshResult = await sealed.refresh();
+
+    if (refreshResult.authenticated && refreshResult.sealedSession) {
+      logger.info("Session refreshed successfully");
+      return { status: "refreshed", sealedSession: refreshResult.sealedSession };
+    }
+
+    const reason = !refreshResult.authenticated
+      ? (refreshResult as { reason?: string }).reason ?? "unknown"
+      : "no_sealed_session";
+    logger.warn("Session refresh failed", { reason });
+    return { status: "expired", reason };
+  } catch (err) {
+    logger.error("Session refresh threw", err);
+    return { status: "expired", reason: "error" };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Shared cookie options                                              */
+/* ------------------------------------------------------------------ */
+
+export function getSessionCookieOptions(env: ApiEnv) {
+  return {
+    path: "/",
+    httpOnly: true,
+    secure: env.NODE_ENV === "production",
+    sameSite: "Lax" as const,
+    maxAge: 60 * 60 * 24 * 14, // 14 days
+  };
 }
 
 /* ------------------------------------------------------------------ */

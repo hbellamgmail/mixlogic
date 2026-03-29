@@ -138,6 +138,8 @@ export async function createContext(args: {
   clients: DatabaseClients;
   request: Request;
   state: ApiRuntimeState;
+  /** Pre-resolved session cookie value from refresh middleware. */
+  sessionCookie?: string;
 }): Promise<Context> {
   let tenantId = args.request.headers.get("x-tenant-id") ?? args.state.defaultTenantId;
 
@@ -177,7 +179,8 @@ export async function createContext(args: {
   let session: UserSession | null = null;
 
   // Production auth: WorkOS sealed session from cookie
-  const sessionCookie = getCookieFromRequest(args.request, "wos-session");
+  // If the refresh middleware already resolved a fresh cookie, use it directly.
+  const sessionCookie = args.sessionCookie ?? getCookieFromRequest(args.request, "wos-session");
   if (sessionCookie && args.env.WORKOS_CLIENT_ID && args.clients.database.configured) {
     try {
       const sealed = loadSession(args.env, sessionCookie);

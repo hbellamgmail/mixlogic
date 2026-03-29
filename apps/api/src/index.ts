@@ -28,7 +28,7 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 
 import { readApiEnv } from "./config";
 import { createContext } from "./context";
-import { getAuthorizationUrl, exchangeCodeForSession, loadSession, provisionWorkOSUser } from "./lib/workos";
+import { getAuthorizationUrl, exchangeCodeForSession, loadSession, provisionWorkOSUser, refreshSession, getSessionCookieOptions } from "./lib/workos";
 import { requestLogger } from "./middleware/request-logger";
 import { appRouter } from "./routers";
 import { setupRealtimeServer } from "./realtime";
@@ -115,13 +115,7 @@ app.get("/auth/callback", async (c) => {
     }
 
     logger.info("Auth callback: user provisioned, setting cookie", { userId: result.user.id });
-    setCookie(c, "wos-session", sealedSession, {
-      path: "/",
-      httpOnly: true,
-      secure: env.NODE_ENV === "production",
-      sameSite: "Lax",
-      maxAge: 60 * 60 * 24 * 14, // 14 days
-    });
+    setCookie(c, "wos-session", sealedSession, getSessionCookieOptions(env));
     return c.redirect("/");
   } catch (err) {
     logger.error("Auth callback failed", err);
@@ -151,8 +145,33 @@ app.get("/auth/logout", async (c) => {
 /*  tRPC                                                               */
 /* ------------------------------------------------------------------ */
 
-app.all("/trpc/*", (c) =>
-  fetchRequestHandler({
+app.all("/trpc/*", async (c) => {
+  let sessionCookie: string | undefined;
+  let refreshedCookieValue: string | undefined;
+
+  // Attempt session refresh before tRPC handles the request.
+  // We do this here (not in createContext) because only the Hono
+  // layer can set cookies on the HTTP response.
+  const rawCookie = getCookie(c, "wos-session");
+  if (rawCookie && env.WORKOS_CLIENT_ID) {
+    const result = await refreshSession(env, rawCookie);
+    switch (result.status) {
+      case "valid":
+        sessionCookie = rawCookie;
+        break;
+      case "refreshed":
+        sessionCookie = result.sealedSession;
+        refreshedCookieValue = result.sealedSession;
+        break;
+      case "expired":
+        // Session fully dead — clear cookie, request proceeds as unauthenticated
+        sessionCookie = undefined;
+        refreshedCookieValue = ""; // signals deletion
+        break;
+    }
+  }
+
+  const response = await fetchRequestHandler({
     endpoint: "/trpc",
     req: c.req.raw,
     router: appRouter,
@@ -162,9 +181,31 @@ app.all("/trpc/*", (c) =>
         clients,
         request: c.req.raw,
         state,
+        sessionCookie,
       }),
-  }),
-);
+  });
+
+  // Attach the refreshed cookie to the tRPC response.
+  // fetchRequestHandler returns its own Response (not Hono's c.res),
+  // so we must append the Set-Cookie header directly.
+  if (refreshedCookieValue !== undefined) {
+    const opts = getSessionCookieOptions(env);
+    if (refreshedCookieValue === "") {
+      // Delete the cookie
+      response.headers.append(
+        "Set-Cookie",
+        `wos-session=; Path=${opts.path}; Max-Age=0; HttpOnly; SameSite=${opts.sameSite}${opts.secure ? "; Secure" : ""}`,
+      );
+    } else {
+      response.headers.append(
+        "Set-Cookie",
+        `wos-session=${refreshedCookieValue}; Path=${opts.path}; Max-Age=${opts.maxAge}; HttpOnly; SameSite=${opts.sameSite}${opts.secure ? "; Secure" : ""}`,
+      );
+    }
+  }
+
+  return response;
+});
 
 /* ------------------------------------------------------------------ */
 /*  Static files — serve the web app from the same domain              */
