@@ -45,6 +45,21 @@ const ticketDateRangeSchema = z.object({
 });
 const MAX_TICKET_RANGE_DAYS = 31;
 
+function dateStrInTimezone(value: Date, timezone?: string | null) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...(timezone ? { timeZone: timezone } : {}),
+  }).formatToParts(value);
+
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+
+  return `${year}-${month}-${day}`;
+}
+
 const RETURNABLE_TICKET_STATUSES = [
   "batching",
   "loaded",
@@ -598,13 +613,16 @@ export const ticketRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${input.mixId} not found.` });
       }
       // Validate optional FKs
+      const tenant = await ctx.repositories.tenant.getById(ctx.tenantId);
+      const tenantTimezone = tenant?.timezone ?? "UTC";
+
       if (input.driverId) {
         const driver = await ctx.repositories.worker.getById(input.driverId, ctx.tenantId);
         if (!driver) {
           throw new TRPCError({ code: "BAD_REQUEST", message: `Driver ${input.driverId} not found.` });
         }
         // Warn if driver is not scheduled today (soft validation — does not block)
-        const ticketDate = new Date(input.scheduledTime).toISOString().split("T")[0];
+        const ticketDate = dateStrInTimezone(new Date(input.scheduledTime), tenantTimezone);
         if (ticketDate) {
           const assignments = await ctx.repositories.scheduleAssignment.listByDate(ctx.tenantId, ticketDate);
           const driverAssignment = assignments.find((a) => a.workerId === input.driverId && !a.isOff);
@@ -624,7 +642,7 @@ export const ticketRouter = router({
       // Resolve driver via chain: explicit input → schedule override → truck default driver
       let effectiveDriverId = input.driverId ?? null;
       if (input.truckId && !effectiveDriverId) {
-        const ticketDate = new Date(input.scheduledTime).toISOString().split("T")[0];
+        const ticketDate = dateStrInTimezone(new Date(input.scheduledTime), tenantTimezone);
         effectiveDriverId = await resolveDriverForTruck(
           input.truckId, ticketDate, ctx.tenantId, ctx.repositories,
         );

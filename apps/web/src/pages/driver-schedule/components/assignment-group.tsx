@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { AssignmentRow } from "./assignment-row";
 
 interface AssignmentGroupProps {
+  groupId?: string;
   plantId: string;
   plantName: string;
   assignments: DriverAssignmentViewModel[];
@@ -12,25 +13,30 @@ interface AssignmentGroupProps {
   plants: { id: string; name: string }[];
   startTimeOptions: { value: string; label: string }[];
   offReasonOptions: { value: string; label: string }[];
-  onUpdateAssignment: (id: string, updates: { startTime?: string; deadheadPlantId?: string; assignedPlantId?: string }) => void;
+  highlightAssignmentId?: string | null;
+  onUpdateAssignment: (id: string, updates: { startTime?: string; assignedPlantId?: string }) => void;
   onToggleOff: (id: string, offReason: string) => void;
+  onClearAssignment: (id: string) => void;
 }
 
 export function AssignmentGroup({
+  groupId,
   plantName,
   assignments,
   driversNeeded,
   plants,
   startTimeOptions,
   offReasonOptions,
+  highlightAssignmentId,
   onUpdateAssignment,
   onToggleOff,
+  onClearAssignment,
 }: AssignmentGroupProps) {
   const count = assignments.length;
   const gap = count - driversNeeded;
 
   return (
-    <div>
+    <div id={groupId}>
       {/* Group header */}
       <div className="flex items-center gap-2 py-2">
         <div className="h-px flex-1 bg-border" />
@@ -56,8 +62,10 @@ export function AssignmentGroup({
             plants={plants}
             startTimeOptions={startTimeOptions}
             offReasonOptions={offReasonOptions}
+            isHighlighted={a.id === highlightAssignmentId}
             onUpdate={onUpdateAssignment}
             onToggleOff={onToggleOff}
+            onClear={onClearAssignment}
           />
         ))}
         {assignments.length === 0 && (

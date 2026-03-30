@@ -22,6 +22,7 @@ import {
   createScheduleAssignmentRepository,
   createPlantStaffingDemandRepository,
   createShiftTemplateRepository,
+  createDemandTemplateRepository,
   createSequenceRepository,
   createRoleRepository,
   createUserRoleRepository,
@@ -51,6 +52,7 @@ import {
   type ScheduleAssignmentRepository,
   type PlantStaffingDemandRepository,
   type ShiftTemplateRepository,
+  type DemandTemplateRepository,
   type SequenceRepository,
   type RoleRepository,
   type UserRoleRepository,
@@ -122,6 +124,7 @@ export interface Context {
     scheduleAssignment: ScheduleAssignmentRepository;
     plantStaffingDemand: PlantStaffingDemandRepository;
     shiftTemplate: ShiftTemplateRepository;
+    demandTemplate: DemandTemplateRepository;
     sequence: SequenceRepository;
     role: RoleRepository;
     userRole: UserRoleRepository;
@@ -167,6 +170,7 @@ export async function createContext(args: {
     scheduleAssignment: createScheduleAssignmentRepository(args.clients),
     plantStaffingDemand: createPlantStaffingDemandRepository(args.clients),
     shiftTemplate: createShiftTemplateRepository(args.clients),
+    demandTemplate: createDemandTemplateRepository(args.clients),
     sequence: createSequenceRepository(args.clients),
     role: createRoleRepository(args.clients),
     userRole: createUserRoleRepository(args.clients),

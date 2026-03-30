@@ -26,14 +26,13 @@ export const offReasonSchema = z.enum([
   "unscheduled",
 ]);
 
-export const staffingDemandSourceSchema = z.enum(["manual", "forecast", "copilot"]);
+export const staffingDemandSourceSchema = z.enum(["manual", "forecast", "copilot", "template"]);
 
 export const staffingWorkerTypeSchema = z.enum([
   "driver",
-  "batch_operator",
-  "mechanic",
-  "yard_worker",
-  "dispatcher",
+  "maintenance",
+  "support",
+  "yard",
 ]);
 
 const timeRegex = /^\d{2}:\d{2}$/;
@@ -74,6 +73,7 @@ export const plantStaffingDemandUpsertSchema = z.object({
   workerType: staffingWorkerTypeSchema.default("driver"),
   workersNeeded: z.number().int().min(0),
   source: staffingDemandSourceSchema.default("manual"),
+  demandTemplateId: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
 });
 
@@ -96,6 +96,7 @@ export const shiftTemplateCreateSchema = z.object({
   description: z.string().nullable().optional(),
   workerType: staffingWorkerTypeSchema.default("driver"),
   plantId: z.string().nullable().optional(),
+  workerIds: z.array(z.string().min(1)).min(1).max(200),
   effectiveStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   effectiveEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   isActive: z.boolean().default(true),
@@ -107,3 +108,32 @@ export const shiftTemplateUpdateSchema = shiftTemplateCreateSchema.partial();
 export type ShiftTemplateDayInput = z.infer<typeof shiftTemplateDaySchema>;
 export type ShiftTemplateCreateInput = z.infer<typeof shiftTemplateCreateSchema>;
 export type ShiftTemplateUpdateInput = z.infer<typeof shiftTemplateUpdateSchema>;
+export type RosterTemplateDayInput = ShiftTemplateDayInput;
+export type RosterTemplateCreateInput = ShiftTemplateCreateInput;
+export type RosterTemplateUpdateInput = ShiftTemplateUpdateInput;
+
+/* ------------------------------------------------------------------ */
+/*  Demand Templates                                                   */
+/* ------------------------------------------------------------------ */
+
+export const demandTemplateDaySchema = z.object({
+  dayOfWeek: z.number().int().min(0).max(6),
+  plantId: z.string().min(1),
+  workersNeeded: z.number().int().min(0),
+});
+
+export const demandTemplateCreateSchema = z.object({
+  name: z.string().min(1).max(200),
+  description: z.string().nullable().optional(),
+  workerType: staffingWorkerTypeSchema.default("driver"),
+  effectiveStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  effectiveEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  isActive: z.boolean().default(true),
+  days: z.array(demandTemplateDaySchema).min(1).max(140),
+});
+
+export const demandTemplateUpdateSchema = demandTemplateCreateSchema.partial();
+
+export type DemandTemplateDayInput = z.infer<typeof demandTemplateDaySchema>;
+export type DemandTemplateCreateInput = z.infer<typeof demandTemplateCreateSchema>;
+export type DemandTemplateUpdateInput = z.infer<typeof demandTemplateUpdateSchema>;

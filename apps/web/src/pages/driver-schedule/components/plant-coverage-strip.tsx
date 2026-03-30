@@ -25,6 +25,7 @@ const toneText: Record<string, string> = {
 
 interface PlantCoverageStripProps {
   coverage: PlantCoverageViewModel[];
+  plants: { id: string; name: string }[];
   onEditDemand?: (plantId: string, workersNeeded: number) => void;
 }
 
@@ -67,17 +68,30 @@ function DemandEditor({ plantId, current, onSave }: { plantId: string; current: 
   );
 }
 
-export function PlantCoverageStrip({ coverage, onEditDemand }: PlantCoverageStripProps) {
-  if (coverage.length === 0) {
+export function PlantCoverageStrip({ coverage, plants, onEditDemand }: PlantCoverageStripProps) {
+  if (plants.length === 0) {
     return (
       <div className="rounded-lg border bg-card p-4">
         <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Plant Coverage
         </h2>
-        <p className="mt-2 text-xs text-muted-foreground">No staffing demands configured for this date.</p>
+        <p className="mt-2 text-xs text-muted-foreground">No plants available for scheduling.</p>
       </div>
     );
   }
+
+  const coverageByPlant = new Map(coverage.map((item) => [item.plantId, item]));
+  const rows = plants.map((plant) => {
+    const item = coverageByPlant.get(plant.id);
+    return item ?? {
+      plantId: plant.id,
+      plantName: plant.name,
+      driversNeeded: 0,
+      driversAssigned: 0,
+      gap: 0,
+      tone: "success" as const,
+    };
+  });
 
   return (
     <div className="space-y-3 rounded-lg border bg-card p-4">
@@ -86,7 +100,7 @@ export function PlantCoverageStrip({ coverage, onEditDemand }: PlantCoverageStri
       </h2>
 
       <div className="space-y-2.5">
-        {coverage.map((c) => {
+        {rows.map((c) => {
           const pct = c.driversNeeded > 0
             ? Math.min(100, (c.driversAssigned / c.driversNeeded) * 100)
             : 100;

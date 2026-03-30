@@ -51,7 +51,7 @@ export function App() {
       <Route path="/dispatch" element={<RequirePermission resource="dispatch" action="read" redirect><DispatchPage /></RequirePermission>} />
       <Route path="/plant-ops" element={<RequirePermission resource="plant_ops" action="read" redirect><PlantOpsPage /></RequirePermission>} />
       <Route path="/plant-ops/:id" element={<RequirePermission resource="plant_ops" action="read" redirect><PlantDashboardPage /></RequirePermission>} />
-      <Route path="/driver-schedule" element={<RequirePermission resource="dispatch" action="read" redirect><DriverSchedulePage /></RequirePermission>} />
+      <Route path="/scheduling" element={<RequirePermission resource="dispatch" action="write" redirect><DriverSchedulePage /></RequirePermission>} />
       <Route path="/copilot" element={<RequirePermission resource="copilot" action="read" redirect><CopilotPage /></RequirePermission>} />
 
       {/* Management */}
@@ -87,6 +87,7 @@ export function App() {
       {/* Legacy redirects */}
       <Route path="/products" element={<Navigate replace to="/materials" />} />
       <Route path="/adapters" element={<Navigate replace to="/connectors" />} />
+      <Route path="/driver-schedule" element={<Navigate replace to="/scheduling" />} />
       <Route path="/dispatcher" element={<Navigate replace to="/dispatch" />} />
       <Route path="/admin" element={<Navigate replace to="/settings" />} />
       <Route path="/gm" element={<Navigate replace to="/" />} />

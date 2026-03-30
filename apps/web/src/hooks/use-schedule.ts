@@ -93,7 +93,7 @@ function mapAssignment(
     offReasonLabel: a.offReason ? (offReasonLabels[a.offReason] ?? a.offReason) : null,
     isModified:
       !a.isOff &&
-      (a.deadheadPlantId !== (profile?.homePlantId ?? null) ||
+      (startTime !== (profile?.defaultStartTime ?? "05:00") ||
         a.assignedPlantId !== (profile?.homePlantId ?? null)),
   };
 }
@@ -154,7 +154,9 @@ export function useSchedule({ selectedDate }: UseScheduleOptions) {
   // Coverage mapped to view models
   const coverage = useMemo((): PlantCoverageViewModel[] => {
     if (!coverageQuery.data) return [];
-    return coverageQuery.data.map((c) => {
+    return coverageQuery.data
+      .filter((item) => item.workerType === "driver")
+      .map((c) => {
       const plant = plantMap.get(c.plantId);
       const tone: UiTone = c.gap >= 0 ? "success" : c.gap >= -1 ? "warning" : "danger";
       return {
@@ -165,19 +167,33 @@ export function useSchedule({ selectedDate }: UseScheduleOptions) {
         gap: c.gap,
         tone,
       };
-    });
+      });
   }, [coverageQuery.data, plantMap]);
 
   // Demands by plant/date for the demand grid
   const demandsByPlantDate = useMemo(() => {
     const m = new Map<string, Map<string, number>>();
-    for (const d of demandsQuery.data ?? []) {
+    for (const d of (demandsQuery.data ?? []).filter((item) => item.workerType === "driver")) {
       let dateMap = m.get(d.plantId);
       if (!dateMap) { dateMap = new Map(); m.set(d.plantId, dateMap); }
       dateMap.set(d.date, d.workersNeeded);
     }
     return m;
   }, [demandsQuery.data]);
+
+  const assignedByPlantDate = useMemo(() => {
+    const m = new Map<string, Map<string, number>>();
+    for (const assignment of assignments) {
+      if (assignment.isOff || !assignment.assignedPlantId) continue;
+      let dateMap = m.get(assignment.assignedPlantId);
+      if (!dateMap) {
+        dateMap = new Map();
+        m.set(assignment.assignedPlantId, dateMap);
+      }
+      dateMap.set(assignment.date, (dateMap.get(assignment.date) ?? 0) + 1);
+    }
+    return m;
+  }, [assignments]);
 
   // Plants list for dropdowns
   const plants = useMemo(
@@ -208,13 +224,21 @@ export function useSchedule({ selectedDate }: UseScheduleOptions) {
     onSuccess: () => { invalidateSchedule(); toast.success("Demand updated."); },
     onError: (err) => toast.error(err.message ?? "Failed to update demand."),
   });
-  const generateMut = trpc.schedule.generateFromTemplate.useMutation({
-    onSuccess: () => { invalidateSchedule(); toast.success("Schedule generated."); },
-    onError: (err) => toast.error(err.message ?? "Failed to generate schedule."),
+  const applyRosterTemplatesMut = trpc.schedule.applyRosterTemplates.useMutation({
+    onSuccess: () => { invalidateSchedule(); toast.success("Roster templates applied."); },
+    onError: (err) => toast.error(err.message ?? "Failed to apply roster templates."),
+  });
+  const applyDemandTemplateMut = trpc.schedule.applyDemandTemplate.useMutation({
+    onSuccess: () => { invalidateSchedule(); toast.success("Demand template applied."); },
+    onError: (err) => toast.error(err.message ?? "Failed to apply demand template."),
   });
   const bulkUpsertMut = trpc.schedule.bulkUpsert.useMutation({
     onSuccess: () => { invalidateSchedule(); toast.success("Day copied."); },
     onError: (err) => toast.error(err.message ?? "Failed to copy day."),
+  });
+  const deleteAssignmentMut = trpc.schedule.deleteAssignment.useMutation({
+    onSuccess: () => { invalidateSchedule(); toast.success("Assignment cleared."); },
+    onError: (err) => toast.error(err.message ?? "Failed to clear assignment."),
   });
 
   return {
@@ -224,23 +248,35 @@ export function useSchedule({ selectedDate }: UseScheduleOptions) {
     plants,
     weekDates,
     demandsByPlantDate,
+    assignedByPlantDate,
     isLoading:
       assignmentsQuery.isLoading ||
       workersQuery.isLoading ||
       plantsQuery.isLoading ||
-      coverageQuery.isLoading,
-    error: assignmentsQuery.error || workersQuery.error || plantsQuery.error || coverageQuery.error,
+      coverageQuery.isLoading ||
+      demandsQuery.isLoading,
+    error: assignmentsQuery.error || workersQuery.error || plantsQuery.error || coverageQuery.error || demandsQuery.error,
 
     // Pending states
     isAssigning: upsertAssignmentMut.isPending,
     isUpdating: updateAssignmentMut.isPending,
     isTogglingOff: toggleOffMut.isPending,
     isUpsertingDemand: upsertDemandMut.isPending,
-    isGenerating: generateMut.isPending,
+    isApplyingRosterTemplates: applyRosterTemplatesMut.isPending,
+    isApplyingDemandTemplate: applyDemandTemplateMut.isPending,
     isCopying: bulkUpsertMut.isPending,
+    isDeletingAssignment: deleteAssignmentMut.isPending,
 
-    updateAssignment: (assignmentId: string, updates: { startTime?: string; deadheadPlantId?: string; assignedPlantId?: string }) =>
-      updateAssignmentMut.mutateAsync({ assignmentId, ...updates }),
+    updateAssignment: (
+      assignmentId: string,
+      updates: { startTime?: string | null; assignedPlantId?: string | null; isOff?: boolean; offReason?: string | null },
+    ) =>
+      updateAssignmentMut.mutateAsync({
+        assignmentId,
+        ...updates,
+        offReason: (updates.offReason as "pto" | "sick" | "personal" | "rest_day" | "bereavement" | "jury_duty" | "union_leave" | "suspension" | "unscheduled" | null | undefined),
+        deadheadPlantId: updates.assignedPlantId ?? undefined,
+      }),
 
     toggleOff: (assignmentId: string, isOff: boolean, offReason?: string | null) =>
       toggleOffMut.mutateAsync({
@@ -248,6 +284,31 @@ export function useSchedule({ selectedDate }: UseScheduleOptions) {
         isOff,
         offReason: isOff ? ((offReason as "pto" | "sick" | "personal" | "rest_day" | "bereavement" | "jury_duty" | "union_leave") ?? "rest_day") : null,
       }),
+
+    createAssignment: (input: {
+      workerId: string;
+      date: string;
+      assignedPlantId?: string | null;
+      startTime?: string | null;
+      isOff?: boolean;
+      offReason?: string | null;
+    }) => {
+      const profile = profileMap.get(input.workerId);
+      const assignedPlantId = input.assignedPlantId ?? profile?.homePlantId ?? null;
+      return upsertAssignmentMut.mutateAsync({
+        workerId: input.workerId,
+        date: input.date,
+        isOff: input.isOff ?? false,
+        offReason: input.isOff
+          ? ((input.offReason as "pto" | "sick" | "personal" | "rest_day" | "bereavement" | "jury_duty" | "union_leave") ?? "rest_day")
+          : null,
+        startTime: input.isOff ? null : input.startTime ?? profile?.defaultStartTime ?? "05:00",
+        deadheadPlantId: input.isOff ? null : assignedPlantId,
+        assignedPlantId: input.isOff ? null : assignedPlantId,
+        status: "scheduled",
+        source: "manual",
+      });
+    },
 
     assignDriver: (workerId: string, date: string, plantId?: string, startTime?: string) => {
       const profile = profileMap.get(workerId);
@@ -263,11 +324,17 @@ export function useSchedule({ selectedDate }: UseScheduleOptions) {
       });
     },
 
+    deleteAssignment: (assignmentId: string) =>
+      deleteAssignmentMut.mutateAsync({ assignmentId }),
+
     upsertDemand: (plantId: string, date: string, workersNeeded: number) =>
       upsertDemandMut.mutateAsync({ plantId, date, workersNeeded, workerType: "driver" }),
 
-    generateFromTemplate: (templateId: string, startDate: string, endDate: string) =>
-      generateMut.mutateAsync({ templateId, startDate, endDate }),
+    applyRosterTemplates: (templateIds: string[], startDate: string, endDate: string) =>
+      applyRosterTemplatesMut.mutateAsync({ templateIds, startDate, endDate }),
+
+    applyDemandTemplate: (templateId: string, startDate: string, endDate: string) =>
+      applyDemandTemplateMut.mutateAsync({ templateId, startDate, endDate }),
 
     bulkUpsert: (assignments: Parameters<typeof bulkUpsertMut.mutateAsync>[0]) =>
       bulkUpsertMut.mutateAsync(assignments),

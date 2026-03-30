@@ -19,10 +19,6 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 
 const WORKER_TYPES = [
   { value: "driver", label: "Driver" },
-  { value: "batch_operator", label: "Batch Operator" },
-  { value: "mechanic", label: "Mechanic" },
-  { value: "yard_worker", label: "Yard Worker" },
-  { value: "dispatcher", label: "Dispatcher" },
 ];
 
 interface DayRow {
@@ -59,10 +55,13 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
   const [description, setDescription] = useState("");
   const [workerType, setWorkerType] = useState("driver");
   const [plantId, setPlantId] = useState("");
+  const [workerIds, setWorkerIds] = useState<string[]>([]);
   const [effectiveStart, setEffectiveStart] = useState("");
   const [effectiveEnd, setEffectiveEnd] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [days, setDays] = useState<DayRow[]>(createEmptyDays);
+  const workersQuery = trpc.worker.list.useQuery(undefined, { enabled: open });
+  const rosterDrivers = (workersQuery.data ?? []).filter((worker) => worker.workerType === "driver" && worker.status === "active");
 
   // Load existing template for edit mode
   const templateQuery = trpc.schedule.getTemplate.useQuery(
@@ -77,6 +76,7 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
       setDescription(t.description ?? "");
       setWorkerType(t.workerType);
       setPlantId(t.plantId ?? "");
+      setWorkerIds(t.workerIds);
       setEffectiveStart(t.effectiveStart);
       setEffectiveEnd(t.effectiveEnd ?? "");
       setIsActive(t.isActive);
@@ -103,6 +103,7 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
       setDescription("");
       setWorkerType("driver");
       setPlantId("");
+      setWorkerIds([]);
       setEffectiveStart("");
       setEffectiveEnd("");
       setIsActive(true);
@@ -114,10 +115,16 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
     setDays((prev) => prev.map((d, i) => (i === index ? { ...d, ...updates } : d)));
   };
 
+  const toggleWorker = (workerId: string, checked: boolean) => {
+    setWorkerIds((prev) =>
+      checked ? Array.from(new Set([...prev, workerId])) : prev.filter((id) => id !== workerId),
+    );
+  };
+
   const enabledDays = days.filter((d) => d.enabled);
 
   const handleSubmit = async () => {
-    if (!name || !effectiveStart || enabledDays.length === 0) return;
+    if (!name || !effectiveStart || enabledDays.length === 0 || workerIds.length === 0) return;
 
     const templateDays: ShiftTemplateDayInput[] = enabledDays.map((d) => ({
       dayOfWeek: d.dayOfWeek,
@@ -132,6 +139,7 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
       description: description || null,
       workerType: workerType as ShiftTemplateCreateInput["workerType"],
       plantId: plantId || null,
+      workerIds,
       effectiveStart,
       effectiveEnd: effectiveEnd || null,
       isActive,
@@ -143,7 +151,7 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{templateId ? "Edit Template" : "Create Template"}</DialogTitle>
+          <DialogTitle>{templateId ? "Edit Roster Template" : "Create Roster Template"}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
@@ -151,7 +159,7 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Name</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Weekday Morning" />
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. North Weekday Roster" />
             </div>
             <div className="space-y-2">
               <Label>Worker Type</Label>
@@ -169,12 +177,12 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
 
           <div className="space-y-2">
             <Label>Description</Label>
-            <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional" />
+            <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional notes for planners" />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Plant (optional)</Label>
+              <Label>Default Plant (optional)</Label>
               <select
                 className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
                 value={plantId}
@@ -203,9 +211,33 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
             </div>
           </div>
 
+          <div className="space-y-2">
+            <Label>Roster Drivers</Label>
+            <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-3">
+              {rosterDrivers.map((worker) => (
+                <label key={worker.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span>
+                    {worker.firstName} {worker.lastName}
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {plants.find((plant) => plant.id === worker.homePlantId)?.name ?? "Unknown plant"}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={workerIds.includes(worker.id)}
+                    onChange={(event) => toggleWorker(worker.id, event.target.checked)}
+                  />
+                </label>
+              ))}
+              {rosterDrivers.length === 0 && (
+                <p className="text-xs text-muted-foreground">No active drivers available.</p>
+              )}
+            </div>
+          </div>
+
           {/* Day-of-week editor */}
           <div className="space-y-2">
-            <Label>Schedule Days</Label>
+            <Label>Weekly Pattern</Label>
             <div className="rounded-md border">
               <table className="w-full text-sm">
                 <thead>
@@ -291,7 +323,7 @@ export function ShiftTemplateDialog({ open, onOpenChange, plants, templateId, on
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
-            disabled={isPending || !name || !effectiveStart || enabledDays.length === 0}
+            disabled={isPending || !name || !effectiveStart || enabledDays.length === 0 || workerIds.length === 0}
             onClick={handleSubmit}
           >
             {isPending ? "Saving..." : templateId ? "Update" : "Create"}

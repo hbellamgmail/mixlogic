@@ -66,7 +66,7 @@ const navGroups: NavGroup[] = [
       { label: "Overview", to: "/", icon: LayoutDashboard },
       { label: "Dispatch", to: "/dispatch", icon: Gauge, permission: { resource: "dispatch", action: "read" } },
       { label: "Plant Ops", to: "/plant-ops", icon: Factory, permission: { resource: "plant_ops", action: "read" } },
-      { label: "Driver Schedule", to: "/driver-schedule", icon: CalendarClock, permission: { resource: "dispatch", action: "read" } },
+      { label: "Scheduling", to: "/scheduling", icon: CalendarClock, permission: { resource: "dispatch", action: "write" } },
       { label: "Copilot", to: "/copilot", icon: Bot, permission: { resource: "copilot", action: "read" } },
     ],
   },
@@ -120,7 +120,7 @@ const routeLabels: Record<string, string> = {
   "/dispatch": "Dispatch",
   "/plant-ops": "Plant Ops",
 
-  "/driver-schedule": "Driver Schedule",
+  "/scheduling": "Scheduling",
   "/orders": "Orders",
   "/jobs": "Jobs",
   "/tickets": "Tickets",

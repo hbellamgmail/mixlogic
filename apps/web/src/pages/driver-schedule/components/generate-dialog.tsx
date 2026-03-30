@@ -16,12 +16,12 @@ import { trpc } from "@/lib/trpc";
 interface GenerateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onGenerate: (templateId: string, startDate: string, endDate: string) => Promise<unknown>;
+  onGenerate: (templateIds: string[], startDate: string, endDate: string) => Promise<unknown>;
   isGenerating: boolean;
 }
 
 export function GenerateDialog({ open, onOpenChange, onGenerate, isGenerating }: GenerateDialogProps) {
-  const [templateId, setTemplateId] = useState("");
+  const [templateIds, setTemplateIds] = useState<string[]>([]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
@@ -29,37 +29,48 @@ export function GenerateDialog({ open, onOpenChange, onGenerate, isGenerating }:
   const templates = templatesQuery.data ?? [];
 
   const handleSubmit = async () => {
-    if (!templateId || !startDate || !endDate) return;
-    await onGenerate(templateId, startDate, endDate);
+    if (templateIds.length === 0 || !startDate || !endDate) return;
+    await onGenerate(templateIds, startDate, endDate);
     onOpenChange(false);
-    setTemplateId("");
+    setTemplateIds([]);
     setStartDate("");
     setEndDate("");
+  };
+
+  const toggleTemplate = (templateId: string, checked: boolean) => {
+    setTemplateIds((prev) =>
+      checked ? Array.from(new Set([...prev, templateId])) : prev.filter((id) => id !== templateId),
+    );
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Generate Schedule from Template</DialogTitle>
+          <DialogTitle>Apply Roster Templates</DialogTitle>
           <DialogDescription>
-            Create assignments for all eligible workers based on a shift template.
+            Apply roster templates across the selected week without overwriting manual schedule edits.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label>Template</Label>
-            <select
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
-              value={templateId}
-              onChange={(e) => setTemplateId(e.target.value)}
-            >
-              <option value="">Select a template...</option>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
+            <Label>Roster Templates</Label>
+            <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-3">
+              {templates.map((template) => (
+                <label key={template.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span>{template.name}</span>
+                  <input
+                    type="checkbox"
+                    checked={templateIds.includes(template.id)}
+                    onChange={(event) => toggleTemplate(template.id, event.target.checked)}
+                  />
+                </label>
               ))}
-            </select>
+              {templates.length === 0 && (
+                <p className="text-xs text-muted-foreground">No active roster templates available.</p>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -83,10 +94,10 @@ export function GenerateDialog({ open, onOpenChange, onGenerate, isGenerating }:
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
-            disabled={isGenerating || !templateId || !startDate || !endDate || startDate > endDate}
+            disabled={isGenerating || templateIds.length === 0 || !startDate || !endDate || startDate > endDate}
             onClick={handleSubmit}
           >
-            {isGenerating ? "Generating..." : "Generate"}
+            {isGenerating ? "Applying..." : "Apply"}
           </Button>
         </DialogFooter>
       </DialogContent>

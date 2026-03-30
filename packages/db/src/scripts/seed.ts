@@ -1,22 +1,271 @@
 import "dotenv/config";
 
 import { createDemoDispatchScenario, defaultRulesEngine } from "@dcop/copilot";
+import { DateTime } from "luxon";
 
 import { PRESET_ROLES } from "@dcop/shared";
 
 import { closeDatabaseClients, createDatabaseClients, requireDatabase, type DatabaseClients } from "../client";
-import { areas, copilotSuggestions, plants, roles, tenantMemberships, tenants, tickets, trucks, userRoles, users } from "../schema";
+import {
+  areas,
+  copilotSuggestions,
+  demandTemplateDays,
+  demandTemplates,
+  plantStaffingDemands,
+  plants,
+  roles,
+  scheduleAssignments,
+  shiftTemplateDays,
+  shiftTemplateWorkers,
+  shiftTemplates,
+  tenantMemberships,
+  tenants,
+  tickets,
+  trucks,
+  userRoles,
+  users,
+  workers,
+} from "../schema";
 
 const DEMO_TENANT_TIMEZONE = "America/Chicago";
+
+function buildWeekDates(date: string) {
+  const base = DateTime.fromISO(date, { zone: DEMO_TENANT_TIMEZONE });
+  const monday = base.minus({ days: base.weekday - 1 });
+  return Array.from({ length: 7 }, (_, index) => monday.plus({ days: index }).toFormat("yyyy-MM-dd"));
+}
 
 async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
   const db = requireDatabase(clients);
   const scenario = createDemoDispatchScenario(now);
   const suggestions = defaultRulesEngine.evaluate(scenario);
+  const today = DateTime.fromJSDate(now, { zone: DEMO_TENANT_TIMEZONE }).toFormat("yyyy-MM-dd");
+  const weekDates = buildWeekDates(today);
+  const templateId = "stpl_demo_weekday_north";
+  const templateDayIds = ["stpd_demo_1", "stpd_demo_2", "stpd_demo_3", "stpd_demo_4", "stpd_demo_5"];
+  const templateWorkerIds = ["stwm_demo_1", "stwm_demo_2", "stwm_demo_3"];
+  const demandTemplateId = "dtpl_demo_standard_week";
+  const demandTemplateDayIds = [
+    "dtpd_demo_1",
+    "dtpd_demo_2",
+    "dtpd_demo_3",
+    "dtpd_demo_4",
+    "dtpd_demo_5",
+    "dtpd_demo_6",
+    "dtpd_demo_7",
+  ];
 
+  const demoWorkers = [
+    {
+      id: "driver-12",
+      tenantId: scenario.tenantId,
+      externalId: "DRV-12",
+      firstName: "Carlos",
+      lastName: "Rivera",
+      initials: "C.R.",
+      workerType: "driver" as const,
+      status: "active" as const,
+      phone: "312-555-0172",
+      email: "driver12@demo.dcop.dev",
+      emergencyContactName: null,
+      emergencyContactPhone: null,
+      cdlNumber: "D-12001",
+      cdlExpiry: new Date("2027-04-01T00:00:00.000Z"),
+      medicalCertExpiry: new Date("2026-10-01T00:00:00.000Z"),
+      homePlantId: "plant-north",
+      defaultStartTime: "05:00",
+      hoursDailyLimit: 14,
+      hoursWeeklyLimit: 70,
+      hoursUsedToday: 5.5,
+      hoursUsedThisWeek: 31,
+      payRateType: "hourly" as const,
+      payRate: 0,
+      payrollId: null,
+      payrollSystem: null,
+      hireDate: new Date("2024-04-01T00:00:00.000Z"),
+      certifications: ["cdl_a"],
+    },
+    {
+      id: "wkr_demo_002",
+      tenantId: scenario.tenantId,
+      externalId: "DRV-22",
+      firstName: "Maya",
+      lastName: "Lopez",
+      initials: "M.L.",
+      workerType: "driver" as const,
+      status: "active" as const,
+      phone: "312-555-0181",
+      email: "maya.lopez@demo.dcop.dev",
+      emergencyContactName: null,
+      emergencyContactPhone: null,
+      cdlNumber: "D-22001",
+      cdlExpiry: new Date("2027-07-01T00:00:00.000Z"),
+      medicalCertExpiry: new Date("2026-11-01T00:00:00.000Z"),
+      homePlantId: "plant-north",
+      defaultStartTime: "05:30",
+      hoursDailyLimit: 14,
+      hoursWeeklyLimit: 70,
+      hoursUsedToday: 4,
+      hoursUsedThisWeek: 28,
+      payRateType: "hourly" as const,
+      payRate: 0,
+      payrollId: null,
+      payrollSystem: null,
+      hireDate: new Date("2024-06-15T00:00:00.000Z"),
+      certifications: ["cdl_a"],
+    },
+    {
+      id: "wkr_demo_003",
+      tenantId: scenario.tenantId,
+      externalId: "DRV-31",
+      firstName: "Nina",
+      lastName: "Patel",
+      initials: "N.P.",
+      workerType: "driver" as const,
+      status: "active" as const,
+      phone: "312-555-0189",
+      email: "nina.patel@demo.dcop.dev",
+      emergencyContactName: null,
+      emergencyContactPhone: null,
+      cdlNumber: "D-31001",
+      cdlExpiry: new Date("2027-09-01T00:00:00.000Z"),
+      medicalCertExpiry: new Date("2026-12-15T00:00:00.000Z"),
+      homePlantId: "plant-north",
+      defaultStartTime: "06:00",
+      hoursDailyLimit: 14,
+      hoursWeeklyLimit: 70,
+      hoursUsedToday: 0,
+      hoursUsedThisWeek: 18,
+      payRateType: "hourly" as const,
+      payRate: 0,
+      payrollId: null,
+      payrollSystem: null,
+      hireDate: new Date("2025-01-10T00:00:00.000Z"),
+      certifications: ["cdl_b"],
+    },
+    {
+      id: "wkr_demo_004",
+      tenantId: scenario.tenantId,
+      externalId: "DRV-44",
+      firstName: "Owen",
+      lastName: "Clark",
+      initials: "O.C.",
+      workerType: "driver" as const,
+      status: "active" as const,
+      phone: "312-555-0195",
+      email: "owen.clark@demo.dcop.dev",
+      emergencyContactName: null,
+      emergencyContactPhone: null,
+      cdlNumber: "D-44001",
+      cdlExpiry: new Date("2027-03-01T00:00:00.000Z"),
+      medicalCertExpiry: new Date("2026-09-01T00:00:00.000Z"),
+      homePlantId: "plant-north",
+      defaultStartTime: "05:00",
+      hoursDailyLimit: 14,
+      hoursWeeklyLimit: 70,
+      hoursUsedToday: 0,
+      hoursUsedThisWeek: 12,
+      payRateType: "hourly" as const,
+      payRate: 0,
+      payrollId: null,
+      payrollSystem: null,
+      hireDate: new Date("2025-02-05T00:00:00.000Z"),
+      certifications: ["cdl_a"],
+    },
+  ];
+
+  const demoDemands = weekDates.map((date, index) => ({
+    id: `psd_demo_${index + 1}`,
+    tenantId: scenario.tenantId,
+    plantId: "plant-north",
+    date,
+    workerType: "driver" as const,
+    workersNeeded: index === 6 ? 1 : index === 5 ? 2 : 3,
+    source: "manual" as const,
+    notes: null,
+    createdByUserId: "usr_demo_dispatch_001",
+  }));
+
+  const demoAssignments = weekDates.flatMap((date, index) => {
+    const isSunday = index === 6;
+    const isSaturday = index === 5;
+    const isToday = date === today;
+
+    return [
+      {
+        id: `asgn_demo_${index + 1}_1`,
+        tenantId: scenario.tenantId,
+        workerId: "driver-12",
+        date,
+        isOff: false,
+        offReason: null,
+        startTime: isSunday ? "06:00" : "05:00",
+        endTime: "15:00",
+        deadheadPlantId: "plant-north",
+        assignedPlantId: "plant-north",
+        reportPlantId: null,
+        truckId: scenario.trucks[0].id,
+        status: "scheduled" as const,
+        source: "template" as const,
+        shiftTemplateId: templateId,
+        notes: null,
+        createdByUserId: "usr_demo_dispatch_001",
+        confirmedAt: null,
+      },
+      {
+        id: `asgn_demo_${index + 1}_2`,
+        tenantId: scenario.tenantId,
+        workerId: "wkr_demo_002",
+        date,
+        isOff: isSaturday || isSunday,
+        offReason: isSaturday || isSunday ? "rest_day" : null,
+        startTime: isSaturday || isSunday ? null : "05:30",
+        endTime: isSaturday || isSunday ? null : "15:30",
+        deadheadPlantId: isSaturday || isSunday ? null : "plant-north",
+        assignedPlantId: isSaturday || isSunday ? null : "plant-north",
+        reportPlantId: null,
+        truckId: null,
+        status: "scheduled" as const,
+        source: isSaturday || isSunday ? "manual" as const : "template" as const,
+        shiftTemplateId: isSaturday || isSunday ? null : templateId,
+        notes: null,
+        createdByUserId: "usr_demo_dispatch_001",
+        confirmedAt: null,
+      },
+      {
+        id: `asgn_demo_${index + 1}_3`,
+        tenantId: scenario.tenantId,
+        workerId: "wkr_demo_003",
+        date,
+        isOff: isToday || isSaturday || isSunday,
+        offReason: isToday ? "pto" : isSaturday || isSunday ? "rest_day" : null,
+        startTime: isToday || isSaturday || isSunday ? null : "06:00",
+        endTime: isToday || isSaturday || isSunday ? null : "16:00",
+        deadheadPlantId: isToday || isSaturday || isSunday ? null : "plant-north",
+        assignedPlantId: isToday || isSaturday || isSunday ? null : "plant-north",
+        reportPlantId: null,
+        truckId: null,
+        status: "scheduled" as const,
+        source: isToday ? "manual" as const : isSaturday || isSunday ? "manual" as const : "template" as const,
+        shiftTemplateId: isToday || isSaturday || isSunday ? null : templateId,
+        notes: isToday ? "Approved PTO" : null,
+        createdByUserId: "usr_demo_dispatch_001",
+        confirmedAt: null,
+      },
+    ];
+  });
+
+  await db.delete(scheduleAssignments);
+  await db.delete(plantStaffingDemands);
+  await db.delete(demandTemplateDays);
+  await db.delete(demandTemplates);
+  await db.delete(shiftTemplateWorkers);
+  await db.delete(shiftTemplateDays);
+  await db.delete(shiftTemplates);
   await db.delete(copilotSuggestions);
   await db.delete(tickets);
   await db.delete(trucks);
+  await db.delete(workers);
   await db.delete(plants);
   await db.delete(areas);
   await db.delete(userRoles);
@@ -230,6 +479,93 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     })),
   );
 
+  await db.insert(workers).values(
+    demoWorkers.map((worker) => ({
+      ...worker,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    })),
+  );
+
+  await db.insert(shiftTemplates).values({
+    id: templateId,
+    tenantId: scenario.tenantId,
+    name: "North Yard Weekday Drivers",
+    description: "Default weekday start pattern for North Yard drivers.",
+    workerType: "driver",
+    plantId: "plant-north",
+    effectiveStart: weekDates[0],
+    effectiveEnd: null,
+    isActive: true,
+    createdByUserId: "usr_demo_dispatch_001",
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  });
+
+  await db.insert(shiftTemplateDays).values(
+    [1, 2, 3, 4, 5].map((dayOfWeek, index) => ({
+      id: templateDayIds[index],
+      shiftTemplateId: templateId,
+      dayOfWeek,
+      startTime: dayOfWeek === 3 ? "05:30" : "05:00",
+      endTime: "15:00",
+      deadheadPlantId: "plant-north",
+      assignedPlantId: "plant-north",
+    })),
+  );
+
+  await db.insert(shiftTemplateWorkers).values(
+    ["driver-12", "wkr_demo_002", "wkr_demo_003"].map((workerId, index) => ({
+      id: templateWorkerIds[index],
+      shiftTemplateId: templateId,
+      workerId,
+    })),
+  );
+
+  await db.insert(demandTemplates).values({
+    id: demandTemplateId,
+    tenantId: scenario.tenantId,
+    name: "Standard Week Driver Demand",
+    description: "Recurring driver headcount targets for North Yard.",
+    workerType: "driver",
+    effectiveStart: weekDates[0],
+    effectiveEnd: null,
+    isActive: true,
+    createdByUserId: "usr_demo_dispatch_001",
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  });
+
+  await db.insert(demandTemplateDays).values(
+    [1, 2, 3, 4, 5, 6, 0].map((dayOfWeek, index) => ({
+      id: demandTemplateDayIds[index],
+      demandTemplateId,
+      dayOfWeek,
+      plantId: "plant-north",
+      workersNeeded: dayOfWeek === 6 ? 2 : dayOfWeek === 0 ? 1 : 3,
+    })),
+  );
+
+  await db.insert(plantStaffingDemands).values(
+    demoDemands.map((demand) => ({
+      ...demand,
+      createdAt: now,
+      updatedAt: now,
+    })),
+  );
+
+  await db.insert(scheduleAssignments).values(
+    demoAssignments.map((assignment) => ({
+      ...assignment,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    })),
+  );
+
   await db.insert(tickets).values(
     scenario.tickets.map((ticket) => ({
       id: ticket.id,
@@ -291,6 +627,8 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     trucks: scenario.trucks.length,
     plants: scenario.plants.length,
     suggestions: suggestions.length,
+    workers: demoWorkers.length,
+    assignments: demoAssignments.length,
     users: demoUsers.length,
     memberships: demoMemberships.length,
     roles: demoRoles.length,
@@ -306,6 +644,7 @@ async function main() {
     console.log(
       `Seeded tenant ${summary.tenantId}: ${summary.tickets} ticket(s), ${summary.trucks} truck(s), ` +
       `${summary.plants} plant(s), ${summary.suggestions} suggestion(s), ` +
+      `${summary.workers} worker(s), ${summary.assignments} schedule assignment(s), ` +
       `${summary.users} user(s), ${summary.memberships} membership(s), ` +
       `${summary.roles} role(s), ${summary.userRoles} user-role(s).`,
     );

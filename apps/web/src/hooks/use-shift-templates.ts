@@ -8,18 +8,18 @@ export function useShiftTemplates() {
   const listQuery = trpc.schedule.listTemplates.useQuery();
 
   const createMut = trpc.schedule.createTemplate.useMutation({
-    onSuccess: () => { utils.schedule.listTemplates.invalidate(); toast.success("Template created."); },
-    onError: (err) => toast.error(err.message ?? "Failed to create template."),
+    onSuccess: () => { utils.schedule.listTemplates.invalidate(); toast.success("Roster template created."); },
+    onError: (err) => toast.error(err.message ?? "Failed to create roster template."),
   });
 
   const updateMut = trpc.schedule.updateTemplate.useMutation({
-    onSuccess: () => { utils.schedule.listTemplates.invalidate(); toast.success("Template updated."); },
-    onError: (err) => toast.error(err.message ?? "Failed to update template."),
+    onSuccess: () => { utils.schedule.listTemplates.invalidate(); toast.success("Roster template updated."); },
+    onError: (err) => toast.error(err.message ?? "Failed to update roster template."),
   });
 
   const deleteMut = trpc.schedule.deleteTemplate.useMutation({
-    onSuccess: () => { utils.schedule.listTemplates.invalidate(); toast.success("Template deleted."); },
-    onError: (err) => toast.error(err.message ?? "Failed to delete template."),
+    onSuccess: () => { utils.schedule.listTemplates.invalidate(); toast.success("Roster template deleted."); },
+    onError: (err) => toast.error(err.message ?? "Failed to delete roster template."),
   });
 
   return {

@@ -1,4 +1,4 @@
-import { and, asc, between, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, between, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type {
   ScheduleAssignment,
@@ -44,6 +44,7 @@ export interface ScheduleAssignmentRepository {
   bulkCreate(assignments: Array<{ id: string; tenantId: string; data: ScheduleAssignmentCreateInput; userId?: string }>): Promise<ScheduleAssignment[]>;
   update(id: string, tenantId: string, data: ScheduleAssignmentUpdateInput): Promise<ScheduleAssignment | null>;
   softDelete(id: string, tenantId: string): Promise<boolean>;
+  softDeleteMany(tenantId: string, ids: string[]): Promise<number>;
 }
 
 export function createScheduleAssignmentRepository(clients: DatabaseClients): ScheduleAssignmentRepository {
@@ -189,6 +190,21 @@ export function createScheduleAssignmentRepository(clients: DatabaseClients): Sc
         .where(and(eq(scheduleAssignments.id, id), eq(scheduleAssignments.tenantId, tenantId), isNull(scheduleAssignments.deletedAt)))
         .returning();
       return !!row;
+    },
+
+    async softDeleteMany(tenantId, ids) {
+      if (ids.length === 0) return 0;
+      const db = requireDatabase(clients);
+      const rows = await db
+        .update(scheduleAssignments)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(
+          eq(scheduleAssignments.tenantId, tenantId),
+          inArray(scheduleAssignments.id, ids),
+          isNull(scheduleAssignments.deletedAt),
+        ))
+        .returning({ id: scheduleAssignments.id });
+      return rows.length;
     },
   };
 }

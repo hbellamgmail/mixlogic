@@ -1187,8 +1187,8 @@ export interface TenantMembership {
 export type ScheduleAssignmentStatus = "scheduled" | "confirmed" | "completed" | "no_show" | "cancelled";
 export type ScheduleSource = "template" | "manual" | "copilot";
 export type OffReason = "pto" | "sick" | "personal" | "rest_day" | "bereavement" | "jury_duty" | "union_leave" | "suspension" | "unscheduled";
-export type StaffingDemandSource = "manual" | "forecast" | "copilot";
-export type StaffingWorkerType = "driver" | "batch_operator" | "mechanic" | "yard_worker" | "dispatcher";
+export type StaffingDemandSource = "manual" | "forecast" | "copilot" | "template";
+export type StaffingWorkerType = "driver" | "maintenance" | "support" | "yard";
 
 export interface ScheduleAssignment {
   id: string;
@@ -1222,6 +1222,7 @@ export interface PlantStaffingDemand {
   workerType: StaffingWorkerType;
   workersNeeded: number;
   source: StaffingDemandSource;
+  demandTemplateId: string | null;
   notes: string | null;
   createdByUserId: string | null;
   createdAt: Date;
@@ -1233,8 +1234,9 @@ export interface ShiftTemplate {
   tenantId: string;
   name: string;
   description: string | null;
-  workerType: string;
+  workerType: StaffingWorkerType;
   plantId: string | null;
+  workerIds: string[];
   effectiveStart: string;
   effectiveEnd: string | null;
   isActive: boolean;
@@ -1252,4 +1254,30 @@ export interface ShiftTemplateDay {
   endTime: string | null;
   deadheadPlantId: string | null;
   assignedPlantId: string | null;
+}
+
+export type RosterTemplate = ShiftTemplate;
+export type RosterTemplateDay = ShiftTemplateDay;
+
+export interface DemandTemplate {
+  id: string;
+  tenantId: string;
+  name: string;
+  description: string | null;
+  workerType: StaffingWorkerType;
+  effectiveStart: string;
+  effectiveEnd: string | null;
+  isActive: boolean;
+  createdByUserId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface DemandTemplateDay {
+  id: string;
+  demandTemplateId: string;
+  dayOfWeek: number;
+  plantId: string;
+  workersNeeded: number;
 }

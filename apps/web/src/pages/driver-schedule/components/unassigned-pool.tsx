@@ -28,7 +28,7 @@ export function UnassignedPool({ drivers, onAssign, isAssigning }: UnassignedPoo
           {drivers.map((d) => (
             <div key={d.id} className="flex items-center gap-3 px-2 py-2 text-sm">
               <Avatar className="h-6 w-6">
-                <AvatarFallback className="text-[10px]">{d.initials}</AvatarFallback>
+                <AvatarFallback className="text-xs">{d.initials}</AvatarFallback>
               </Avatar>
               <span className="font-medium text-muted-foreground">{d.name}</span>
               <span className="text-xs text-muted-foreground">{d.homePlantName}</span>

@@ -10,9 +10,16 @@ interface WeeklyScheduleProps {
   profiles: DriverProfileViewModel[];
   selectedDate: string;
   weekDates: string[];
+  onEditAssignment: (driverId: string, date: string, assignment?: DriverAssignmentViewModel) => void;
 }
 
-export function WeeklySchedule({ assignments, profiles, selectedDate, weekDates }: WeeklyScheduleProps) {
+export function WeeklySchedule({
+  assignments,
+  profiles,
+  selectedDate,
+  weekDates,
+  onEditAssignment,
+}: WeeklyScheduleProps) {
   // Build a lookup: driverId -> date -> assignment
   const lookup = new Map<string, Map<string, DriverAssignmentViewModel>>();
   for (const a of assignments) {
@@ -39,7 +46,7 @@ export function WeeklySchedule({ assignments, profiles, selectedDate, weekDates 
       <div className="overflow-x-auto">
         <div className="min-w-[640px]">
           {/* Day headers */}
-          <div className="mb-1 grid grid-cols-[140px_repeat(7,1fr)] gap-1 px-1 text-[11px] font-medium text-muted-foreground">
+          <div className="mb-1 grid grid-cols-[140px_repeat(7,1fr)] gap-1 px-1 text-xs font-medium text-muted-foreground">
             <span>Driver</span>
             {dayHeaders.map((d, i) => (
               <span
@@ -72,6 +79,7 @@ export function WeeklySchedule({ assignments, profiles, selectedDate, weekDates 
                       key={date}
                       assignment={driverMap?.get(date)}
                       isSelectedDate={date === selectedDate}
+                      onClick={() => onEditAssignment(profile.id, date, driverMap?.get(date))}
                     />
                   ))}
                 </div>
@@ -80,7 +88,7 @@ export function WeeklySchedule({ assignments, profiles, selectedDate, weekDates 
           </div>
 
           {/* Coverage footer */}
-          <div className="mt-2 grid grid-cols-[140px_repeat(7,1fr)] gap-1 border-t px-1 pt-2 text-[11px] font-medium">
+          <div className="mt-2 grid grid-cols-[140px_repeat(7,1fr)] gap-1 border-t px-1 pt-2 text-xs font-medium">
             <span className="text-muted-foreground">Coverage</span>
             {coverage.map((count, i) => (
               <span

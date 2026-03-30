@@ -8,7 +8,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { formatTime } from "@/lib/format";
+import { dateStrInTimezone, formatTime } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
 interface DispatchLoadDialogProps {
@@ -57,9 +57,7 @@ export function DispatchLoadDialog({
 
   // Resolve driver for the selected truck via the resolution chain
   // (schedule override → default driver → null)
-  const ticketDate = load.plannedArriveTime instanceof Date
-    ? load.plannedArriveTime.toISOString().split("T")[0]
-    : new Date(load.plannedArriveTime).toISOString().split("T")[0];
+  const ticketDate = dateStrInTimezone(load.plannedArriveTime, timezone);
 
   const resolvedDriverQuery = trpc.truck.resolveDriver.useQuery(
     { truckId, date: ticketDate },

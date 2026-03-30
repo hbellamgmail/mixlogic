@@ -28,7 +28,7 @@ export function OffGroup({ assignments, onToggleOff, isTogglingOff }: OffGroupPr
         {assignments.map((a) => (
           <div key={a.id} className="flex items-center gap-3 px-2 py-2 text-sm">
             <Avatar className="h-6 w-6">
-              <AvatarFallback className="text-[10px]">{a.driverInitials}</AvatarFallback>
+              <AvatarFallback className="text-xs">{a.driverInitials}</AvatarFallback>
             </Avatar>
             <span className="font-medium text-muted-foreground">{a.driverName}</span>
             <Badge variant="secondary">OFF</Badge>

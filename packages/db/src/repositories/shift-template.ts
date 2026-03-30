@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import type {
   ShiftTemplate,
@@ -9,16 +9,20 @@ import type {
 } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
-import { shiftTemplateDays, shiftTemplates } from "../schema";
+import { shiftTemplateDays, shiftTemplateWorkers, shiftTemplates } from "../schema";
 
-function mapTemplate(row: typeof shiftTemplates.$inferSelect): ShiftTemplate {
+function mapTemplate(
+  row: typeof shiftTemplates.$inferSelect,
+  workerIds: string[] = [],
+): ShiftTemplate {
   return {
     id: row.id,
     tenantId: row.tenantId,
     name: row.name,
     description: row.description,
-    workerType: row.workerType,
+    workerType: row.workerType as ShiftTemplate["workerType"],
     plantId: row.plantId,
+    workerIds,
     effectiveStart: row.effectiveStart,
     effectiveEnd: row.effectiveEnd,
     isActive: row.isActive,
@@ -48,8 +52,21 @@ export interface ShiftTemplateWithDays extends ShiftTemplate {
 export interface ShiftTemplateRepository {
   getById(id: string, tenantId: string): Promise<ShiftTemplateWithDays | null>;
   listByTenant(tenantId: string, activeOnly?: boolean): Promise<ShiftTemplate[]>;
-  create(id: string, tenantId: string, data: ShiftTemplateCreateInput, dayIds: string[], userId?: string): Promise<ShiftTemplateWithDays>;
-  update(id: string, tenantId: string, data: ShiftTemplateUpdateInput, dayIds?: string[]): Promise<ShiftTemplateWithDays | null>;
+  create(
+    id: string,
+    tenantId: string,
+    data: ShiftTemplateCreateInput,
+    dayIds: string[],
+    workerMembershipIds: string[],
+    userId?: string,
+  ): Promise<ShiftTemplateWithDays>;
+  update(
+    id: string,
+    tenantId: string,
+    data: ShiftTemplateUpdateInput,
+    dayIds?: string[],
+    workerMembershipIds?: string[],
+  ): Promise<ShiftTemplateWithDays | null>;
   softDelete(id: string, tenantId: string): Promise<boolean>;
 }
 
@@ -70,7 +87,16 @@ export function createShiftTemplateRepository(clients: DatabaseClients): ShiftTe
         .where(eq(shiftTemplateDays.shiftTemplateId, id))
         .orderBy(asc(shiftTemplateDays.dayOfWeek));
 
-      return { ...mapTemplate(row), days: dayRows.map(mapDay) };
+      const workerRows = await db
+        .select()
+        .from(shiftTemplateWorkers)
+        .where(eq(shiftTemplateWorkers.shiftTemplateId, id))
+        .orderBy(asc(shiftTemplateWorkers.workerId));
+
+      return {
+        ...mapTemplate(row, workerRows.map((worker) => worker.workerId)),
+        days: dayRows.map(mapDay),
+      };
     },
 
     async listByTenant(tenantId, activeOnly = true) {
@@ -82,10 +108,26 @@ export function createShiftTemplateRepository(clients: DatabaseClients): ShiftTe
         .from(shiftTemplates)
         .where(and(...conditions))
         .orderBy(asc(shiftTemplates.name));
-      return rows.map(mapTemplate);
+      if (rows.length === 0) return [];
+
+      const templateIds = rows.map((row) => row.id);
+      const membershipRows = await db
+        .select()
+        .from(shiftTemplateWorkers)
+        .where(inArray(shiftTemplateWorkers.shiftTemplateId, templateIds))
+        .orderBy(asc(shiftTemplateWorkers.workerId));
+
+      const workersByTemplateId = new Map<string, string[]>();
+      for (const membership of membershipRows) {
+        const workerIds = workersByTemplateId.get(membership.shiftTemplateId) ?? [];
+        workerIds.push(membership.workerId);
+        workersByTemplateId.set(membership.shiftTemplateId, workerIds);
+      }
+
+      return rows.map((row) => mapTemplate(row, workersByTemplateId.get(row.id) ?? []));
     },
 
-    async create(id, tenantId, data, dayIds, userId) {
+    async create(id, tenantId, data, dayIds, workerMembershipIds, userId) {
       const db = requireDatabase(clients);
 
       const [row] = await db
@@ -119,10 +161,23 @@ export function createShiftTemplateRepository(clients: DatabaseClients): ShiftTe
         .values(dayValues)
         .returning();
 
-      return { ...mapTemplate(row), days: dayRows.map(mapDay) };
+      const workerRows = data.workerIds.map((workerId, index) => ({
+        id: workerMembershipIds[index],
+        shiftTemplateId: id,
+        workerId,
+      }));
+
+      if (workerRows.length > 0) {
+        await db.insert(shiftTemplateWorkers).values(workerRows);
+      }
+
+      return {
+        ...mapTemplate(row, data.workerIds),
+        days: dayRows.map(mapDay),
+      };
     },
 
-    async update(id, tenantId, data, dayIds) {
+    async update(id, tenantId, data, dayIds, workerMembershipIds) {
       const db = requireDatabase(clients);
 
       // Update template fields
@@ -149,13 +204,35 @@ export function createShiftTemplateRepository(clients: DatabaseClients): ShiftTe
         await db.insert(shiftTemplateDays).values(dayValues);
       }
 
+      if (data.workerIds && workerMembershipIds) {
+        await db.delete(shiftTemplateWorkers).where(eq(shiftTemplateWorkers.shiftTemplateId, id));
+        if (data.workerIds.length > 0) {
+          await db.insert(shiftTemplateWorkers).values(
+            data.workerIds.map((workerId, index) => ({
+              id: workerMembershipIds[index],
+              shiftTemplateId: id,
+              workerId,
+            })),
+          );
+        }
+      }
+
       const dayRows = await db
         .select()
         .from(shiftTemplateDays)
         .where(eq(shiftTemplateDays.shiftTemplateId, id))
         .orderBy(asc(shiftTemplateDays.dayOfWeek));
 
-      return { ...mapTemplate(row), days: dayRows.map(mapDay) };
+      const workerRows = await db
+        .select()
+        .from(shiftTemplateWorkers)
+        .where(eq(shiftTemplateWorkers.shiftTemplateId, id))
+        .orderBy(asc(shiftTemplateWorkers.workerId));
+
+      return {
+        ...mapTemplate(row, workerRows.map((worker) => worker.workerId)),
+        days: dayRows.map(mapDay),
+      };
     },
 
     async softDelete(id, tenantId) {
@@ -167,6 +244,7 @@ export function createShiftTemplateRepository(clients: DatabaseClients): ShiftTe
         .returning();
       if (row) {
         await db.delete(shiftTemplateDays).where(eq(shiftTemplateDays.shiftTemplateId, id));
+        await db.delete(shiftTemplateWorkers).where(eq(shiftTemplateWorkers.shiftTemplateId, id));
       }
       return !!row;
     },

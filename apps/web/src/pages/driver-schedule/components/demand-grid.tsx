@@ -8,6 +8,7 @@ interface DemandGridProps {
   plants: { id: string; name: string }[];
   weekDates: string[];
   demandsByPlantDate: Map<string, Map<string, number>>;
+  assignedByPlantDate: Map<string, Map<string, number>>;
   onUpsertDemand: (plantId: string, date: string, workersNeeded: number) => void;
 }
 
@@ -57,13 +58,19 @@ function DemandCell({
   );
 }
 
-export function DemandGrid({ plants, weekDates, demandsByPlantDate, onUpsertDemand }: DemandGridProps) {
+export function DemandGrid({
+  plants,
+  weekDates,
+  demandsByPlantDate,
+  assignedByPlantDate,
+  onUpsertDemand,
+}: DemandGridProps) {
   if (plants.length === 0) return null;
 
   return (
     <div className="space-y-3 rounded-lg border bg-card p-4">
       <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Weekly Staffing Demands
+        Weekly Coverage
       </h2>
 
       <div className="overflow-x-auto">
@@ -77,7 +84,7 @@ export function DemandGrid({ plants, weekDates, demandsByPlantDate, onUpsertDema
                   <th key={d} className="px-2 py-1 text-center font-medium">
                     {label.dayLabel}
                     <br />
-                    <span className="text-[10px]">{label.dateLabel}</span>
+                    <span className="text-xs">{label.dateLabel}</span>
                   </th>
                 );
               })}
@@ -86,17 +93,30 @@ export function DemandGrid({ plants, weekDates, demandsByPlantDate, onUpsertDema
           <tbody className="divide-y">
             {plants.map((plant) => {
               const dateDemands = demandsByPlantDate.get(plant.id);
+              const dateAssignments = assignedByPlantDate.get(plant.id);
               return (
                 <tr key={plant.id}>
                   <td className="px-2 py-1 text-xs font-medium">{plant.name}</td>
                   {weekDates.map((date) => {
                     const value = dateDemands?.get(date) ?? 0;
+                    const assigned = dateAssignments?.get(date) ?? 0;
+                    const gap = assigned - value;
                     return (
                       <td key={date} className="px-2 py-1 text-center">
-                        <DemandCell
-                          value={value}
-                          onSave={(n) => onUpsertDemand(plant.id, date, n)}
-                        />
+                        <div className="flex flex-col items-center gap-1">
+                          <DemandCell
+                            value={value}
+                            onSave={(n) => onUpsertDemand(plant.id, date, n)}
+                          />
+                          <span
+                            className={cn(
+                              "text-xs font-medium",
+                              gap >= 0 ? "text-success" : gap === -1 ? "text-warning" : "text-danger",
+                            )}
+                          >
+                            {assigned} assigned
+                          </span>
+                        </div>
                       </td>
                     );
                   })}

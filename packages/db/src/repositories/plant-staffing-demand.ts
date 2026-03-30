@@ -1,4 +1,4 @@
-import { and, asc, between, eq, sql } from "drizzle-orm";
+import { and, asc, between, eq, inArray, sql } from "drizzle-orm";
 
 import type { PlantStaffingDemand, PlantStaffingDemandUpsertInput } from "@dcop/types";
 
@@ -14,6 +14,7 @@ function mapDemand(row: typeof plantStaffingDemands.$inferSelect): PlantStaffing
     workerType: row.workerType as PlantStaffingDemand["workerType"],
     workersNeeded: row.workersNeeded,
     source: row.source as PlantStaffingDemand["source"],
+    demandTemplateId: row.demandTemplateId,
     notes: row.notes,
     createdByUserId: row.createdByUserId,
     createdAt: row.createdAt,
@@ -26,6 +27,7 @@ export interface PlantStaffingDemandRepository {
   listByDateRange(tenantId: string, startDate: string, endDate: string): Promise<PlantStaffingDemand[]>;
   listByPlant(tenantId: string, plantId: string, startDate: string, endDate: string): Promise<PlantStaffingDemand[]>;
   upsert(id: string, tenantId: string, data: PlantStaffingDemandUpsertInput, userId?: string): Promise<PlantStaffingDemand>;
+  deleteByIds(tenantId: string, ids: string[]): Promise<number>;
 }
 
 export function createPlantStaffingDemandRepository(clients: DatabaseClients): PlantStaffingDemandRepository {
@@ -79,6 +81,7 @@ export function createPlantStaffingDemandRepository(clients: DatabaseClients): P
           workerType: data.workerType ?? "driver",
           workersNeeded: data.workersNeeded,
           source: data.source ?? "manual",
+          demandTemplateId: data.demandTemplateId ?? null,
           notes: data.notes ?? null,
           createdByUserId: userId ?? null,
         })
@@ -87,12 +90,23 @@ export function createPlantStaffingDemandRepository(clients: DatabaseClients): P
           set: {
             workersNeeded: sql`EXCLUDED.workers_needed`,
             source: sql`EXCLUDED.source`,
+            demandTemplateId: sql`EXCLUDED.demand_template_id`,
             notes: sql`EXCLUDED.notes`,
             updatedAt: new Date(),
           },
         })
         .returning();
       return mapDemand(row);
+    },
+
+    async deleteByIds(tenantId, ids) {
+      if (ids.length === 0) return 0;
+      const db = requireDatabase(clients);
+      const deletedRows = await db
+        .delete(plantStaffingDemands)
+        .where(and(eq(plantStaffingDemands.tenantId, tenantId), inArray(plantStaffingDemands.id, ids)))
+        .returning({ id: plantStaffingDemands.id });
+      return deletedRows.length;
     },
   };
 }
