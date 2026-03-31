@@ -2,9 +2,7 @@ import { useCallback, useMemo } from "react";
 import type {
   Customer,
   DispatchJobViewModel,
-  DispatchNeedsLoadsOrderViewModel,
   DispatchOrderViewModel,
-  DispatchQueueTicketViewModel,
   DispatchTicketViewModel,
   DispatchTimeGroup,
   FleetSidebarSummaryViewModel,
@@ -28,9 +26,8 @@ import {
   getDispatchPipelineSummary,
   getDispatchToday,
   getTicketLateMinutes,
-  isTicketNeedingTruck,
 } from "@/lib/dispatch/dispatch-selectors";
-import { formatTicketLoadLabel, getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
+import { getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useRealtimeInvalidation } from "./use-realtime-invalidation";
@@ -100,8 +97,6 @@ const REASSIGNABLE_STAGES = new Set(["idle", "at_plant", "down"]);
 const ACTIVE_TICKET_STATUSES = new Set([
   "scheduled", "assigned", "batching", "loaded", "in_transit", "at_site", "pouring", "returning",
 ]);
-
-const TERMINAL_ORDER_STATUSES = new Set(["completed", "cancelled", "invoiced"]);
 
 // ---------------------------------------------------------------------------
 // Hook
@@ -360,52 +355,6 @@ export function useDispatchJobs() {
     };
   }
 
-  function mapQueueTicket(ticket: Ticket): DispatchQueueTicketViewModel {
-    const order = orderMap.get(ticket.orderId);
-    const customer = order ? customerMap.get(order.customerId) : null;
-    const job = order?.jobId ? jobMap.get(order.jobId) : null;
-    const mix = mixMap.get(ticket.mixId);
-    const plant = plantMap.get(ticket.plantId);
-    const truck = ticket.truckId ? truckMap.get(ticket.truckId) : null;
-    const driver = ticket.driverId ? workerMap.get(ticket.driverId) : null;
-    const lateMinutes = getTicketLateMinutes(ticket, new Date());
-    const needsTruck = isTicketNeedingTruck(ticket);
-
-    let tone: UiTone = "neutral";
-    if (needsTruck) tone = "danger";
-    else if (lateMinutes != null && lateMinutes > 5) tone = "warning";
-    else if (ticket.status === "assigned" || ticket.status === "scheduled") tone = "info";
-
-    return {
-      id: ticket.id,
-      ticketNumber: ticket.ticketNumber,
-      orderId: ticket.orderId,
-      orderNumber: order?.orderNumber ?? null,
-      status: ticket.status,
-      statusLabel: STAGE_LABEL[STATUS_TO_STAGE[ticket.status] ?? "queued"],
-      loadLabel: formatTicketLoadLabel(ticket.loadNumber, ticket.totalLoads),
-      quantityYd: ticket.quantityYd,
-      quantityUnit: ticket.quantityUnit,
-      customerName: customer?.name ?? null,
-      jobCode: job?.code ?? null,
-      mixName: mix ? `${mix.code} — ${mix.name}` : null,
-      plantId: plant?.id ?? null,
-      plantName: plant?.name ?? null,
-      truckId: ticket.truckId,
-      truckNumber: truck?.truckNumber ?? null,
-      driverId: ticket.driverId,
-      driverName: driver ? `${driver.firstName} ${driver.lastName}` : null,
-      drumTimeMin: ticket.batchEndTime
-        ? Math.max(0, Math.round((Date.now() - new Date(ticket.batchEndTime).getTime()) / 60_000))
-        : null,
-      scheduledTime: ticket.scheduledTime ? new Date(ticket.scheduledTime) : null,
-      scheduledTimeLabel: ticket.scheduledTime ? formatTime(ticket.scheduledTime, tz) : null,
-      lateMinutes,
-      needsTruck,
-      tone,
-    };
-  }
-
   // ── Dispatch jobs (grouped by job) ───────────────────────────────────
 
   const dispatchJobs = useMemo((): DispatchJobViewModel[] => {
@@ -580,81 +529,6 @@ export function useDispatchJobs() {
 
     return jobs;
   }, [ordersQuery.data, jobMap, customerMap, mixMap, plantMap, ticketsByOrderMap, truckMap, tz]);
-
-  const needsTruckQueue = useMemo((): DispatchQueueTicketViewModel[] => {
-    return allTickets
-      .filter((ticket) => isTicketNeedingTruck(ticket))
-      .map(mapQueueTicket)
-      .sort((a, b) => {
-        const lateDelta = (b.lateMinutes ?? 0) - (a.lateMinutes ?? 0);
-        if (lateDelta !== 0) return lateDelta;
-        const aTime = a.scheduledTime ? a.scheduledTime.getTime() : Number.MAX_SAFE_INTEGER;
-        const bTime = b.scheduledTime ? b.scheduledTime.getTime() : Number.MAX_SAFE_INTEGER;
-        return aTime - bTime;
-      });
-  }, [allTickets, orderMap, customerMap, jobMap, mixMap, plantMap, truckMap, workerMap, tz]);
-
-  const lateOrNextQueue = useMemo((): DispatchQueueTicketViewModel[] => {
-    return allTickets
-      .filter((ticket) => (ticket.status === "scheduled" || ticket.status === "assigned") && !isTicketNeedingTruck(ticket))
-      .map(mapQueueTicket)
-      .sort((a, b) => {
-        const aTime = a.scheduledTime ? a.scheduledTime.getTime() : Number.MAX_SAFE_INTEGER;
-        const bTime = b.scheduledTime ? b.scheduledTime.getTime() : Number.MAX_SAFE_INTEGER;
-        return aTime - bTime;
-      });
-  }, [allTickets, orderMap, customerMap, jobMap, mixMap, plantMap, truckMap, workerMap, tz]);
-
-  const needsLoadsOrders = useMemo((): DispatchNeedsLoadsOrderViewModel[] => {
-    const todayOrders = ((ordersQuery.data ?? []) as Order[]).filter(
-      (order) => !TERMINAL_ORDER_STATUSES.has(order.status),
-    );
-    const priorityWeight: Record<Order["priority"], number> = {
-      hot_load: 0,
-      rush: 1,
-      normal: 2,
-    };
-
-    const results = todayOrders.flatMap((order) => {
-      const pipeline = getDispatchPipelineSummary(order, ticketsByOrderMap.get(order.id) ?? [], tz);
-      if (pipeline.quantityRemaining <= 0) return [];
-
-      const customer = customerMap.get(order.customerId);
-      const job = order.jobId ? jobMap.get(order.jobId) : null;
-      const mix = mixMap.get(order.mixId);
-      const plant = plantMap.get(order.plantId);
-      const { dispatchState, dispatchBlockReason } = getDispatchOrderState(order, pipeline);
-
-      return [{
-        id: order.id,
-        orderNumber: order.orderNumber,
-        customerName: customer?.name ?? "Unknown",
-        jobCode: job?.code ?? null,
-        quantityOrdered: order.quantityOrdered,
-        quantityDelivered: order.quantityDelivered,
-        quantityInPipeline: pipeline.quantityInPipeline,
-        quantityRemaining: pipeline.quantityRemaining,
-        quantityUnit: order.quantityUnit,
-        requestedTime: new Date(order.requestedTime),
-        requestedTimeLabel: formatTime(order.requestedTime, tz),
-        priority: order.priority,
-        mixName: mix ? `${mix.code} — ${mix.name}` : null,
-        plantId: order.plantId,
-        plantName: plant?.name ?? "Unknown",
-        dispatchState,
-        dispatchBlockReason,
-        nextLoad: pipeline.nextLoad,
-      }];
-    });
-
-    results.sort((a, b) => {
-      const priorityDelta = (priorityWeight[a.priority] ?? 2) - (priorityWeight[b.priority] ?? 2);
-      if (priorityDelta !== 0) return priorityDelta;
-      return a.requestedTime.getTime() - b.requestedTime.getTime();
-    });
-
-    return results;
-  }, [ordersQuery.data, ticketsByOrderMap, customerMap, jobMap, mixMap, plantMap, tz]);
 
   // ── Fleet sidebar ────────────────────────────────────────────────────
 
@@ -1000,9 +874,6 @@ export function useDispatchJobs() {
 
   return {
     dispatchJobs,
-    needsTruckQueue,
-    lateOrNextQueue,
-    needsLoadsOrders,
     fleetSidebar,
     fleetSidebarSummary,
     plantCapacity,

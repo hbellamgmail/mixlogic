@@ -425,54 +425,6 @@ export interface DispatchJobViewModel {
   timeGroup: DispatchTimeGroup;
 }
 
-export interface DispatchQueueTicketViewModel {
-  id: string;
-  ticketNumber: string;
-  orderId: string;
-  orderNumber: string | null;
-  status: string;
-  statusLabel: string;
-  loadLabel: string;
-  quantityYd: number;
-  quantityUnit: string;
-  customerName: string | null;
-  jobCode: string | null;
-  mixName: string | null;
-  plantId: string | null;
-  plantName: string | null;
-  truckId: string | null;
-  truckNumber: string | null;
-  driverId: string | null;
-  driverName: string | null;
-  drumTimeMin: number | null;
-  scheduledTime: Date | null;
-  scheduledTimeLabel: string | null;
-  lateMinutes: number | null;
-  needsTruck: boolean;
-  tone: UiTone;
-}
-
-export interface DispatchNeedsLoadsOrderViewModel {
-  id: string;
-  orderNumber: string;
-  customerName: string;
-  jobCode: string | null;
-  quantityOrdered: number;
-  quantityDelivered: number;
-  quantityInPipeline: number;
-  quantityRemaining: number;
-  quantityUnit: string;
-  requestedTime: Date;
-  requestedTimeLabel: string;
-  priority: OrderPriority;
-  mixName: string | null;
-  plantId: string;
-  plantName: string;
-  dispatchState: DispatchOrderState;
-  dispatchBlockReason: string | null;
-  nextLoad: DispatchNextLoadViewModel | null;
-}
-
 export interface FleetSidebarTruckViewModel {
   id: string;
   name: string;

@@ -14,7 +14,6 @@ import { shouldIncludeFleetTruck } from "@/lib/dispatch/dispatch-selectors";
 import { cn } from "@/lib/utils";
 import { useDispatchJobs } from "@/hooks/use-dispatch-jobs";
 
-import { DispatchActionQueue } from "./components/dispatch-action-queue";
 import { DispatchConfirmDialog, type DispatchDraftViewModel } from "./components/dispatch-confirm-dialog";
 import { DispatchMetrics } from "./components/dispatch-metrics";
 import { FleetSheet } from "./components/fleet-sheet";
@@ -57,9 +56,6 @@ function summarizeFleet(trucks: FleetSidebarTruckViewModel[]): FleetSidebarSumma
 export function DispatchPage() {
   const {
     dispatchJobs,
-    needsTruckQueue,
-    lateOrNextQueue,
-    needsLoadsOrders,
     fleetSidebar,
     plantCapacity,
     plants,
@@ -106,21 +102,6 @@ export function DispatchPage() {
     return dispatchJobs.filter((job) => job.orders.some((order) => order.plantId === selectedPlantId));
   }, [dispatchJobs, selectedPlantId]);
 
-  const filteredNeedsTruckQueue = useMemo(() => {
-    if (!selectedPlantId) return needsTruckQueue;
-    return needsTruckQueue.filter((ticket) => ticket.plantId === selectedPlantId);
-  }, [needsTruckQueue, selectedPlantId]);
-
-  const filteredLateOrNextQueue = useMemo(() => {
-    if (!selectedPlantId) return lateOrNextQueue;
-    return lateOrNextQueue.filter((ticket) => ticket.plantId === selectedPlantId);
-  }, [lateOrNextQueue, selectedPlantId]);
-
-  const filteredNeedsLoadsOrders = useMemo(() => {
-    if (!selectedPlantId) return needsLoadsOrders;
-    return needsLoadsOrders.filter((order) => order.plantId === selectedPlantId);
-  }, [needsLoadsOrders, selectedPlantId]);
-
   const filteredPlantCapacity = useMemo(() => {
     if (!selectedPlantId) return plantCapacity;
     return plantCapacity.filter((plant) => plant.plantId === selectedPlantId);
@@ -150,6 +131,15 @@ export function DispatchPage() {
     [filteredJobs],
   );
   const groups = useMemo(() => groupByTime(activeJobs), [activeJobs]);
+  const visibleActiveOrders = useMemo(() => {
+    const orders = activeJobs.flatMap((job) => job.orders);
+    if (!selectedPlantId) return orders;
+    return orders.filter((order) => order.plantId === selectedPlantId);
+  }, [activeJobs, selectedPlantId]);
+  const visibleActiveTickets = useMemo(
+    () => visibleActiveOrders.flatMap((order) => order.tickets),
+    [visibleActiveOrders],
+  );
 
   // Auto-expand danger/warning jobs; user overrides persist across data refreshes
   const expandedMap = useMemo(() => {
@@ -242,13 +232,20 @@ export function DispatchPage() {
   );
 
   const inFlightCount = useMemo(() => {
-    const allTickets = filteredJobs.flatMap((job) => job.orders.flatMap((order) => order.tickets));
-    return allTickets.filter((ticket) => ticket.stage !== "queued" && ticket.stage !== "complete").length;
-  }, [filteredJobs]);
+    return visibleActiveTickets.filter((ticket) => ticket.stage !== "queued" && ticket.stage !== "complete").length;
+  }, [visibleActiveTickets]);
 
   const lateCount = useMemo(
-    () => filteredLateOrNextQueue.filter((ticket) => (ticket.lateMinutes ?? 0) > 0).length,
-    [filteredLateOrNextQueue],
+    () => visibleActiveTickets.filter((ticket) => ticket.stage === "queued" && ticket.tone === "warning").length,
+    [visibleActiveTickets],
+  );
+  const needsTruckCount = useMemo(
+    () => visibleActiveTickets.filter((ticket) => ticket.stage === "queued" && !ticket.truckId).length,
+    [visibleActiveTickets],
+  );
+  const needsLoadsCount = useMemo(
+    () => visibleActiveOrders.filter((order) => order.remainingYd > 0).length,
+    [visibleActiveOrders],
   );
 
   return (
@@ -312,16 +309,16 @@ export function DispatchPage() {
                   </div>
                 </div>
                 <DispatchMetrics
-                  needsTruckCount={filteredNeedsTruckQueue.length}
+                  needsTruckCount={needsTruckCount}
                   lateCount={lateCount}
-                  needsLoadsCount={filteredNeedsLoadsOrders.length}
+                  needsLoadsCount={needsLoadsCount}
                   inFlightCount={inFlightCount}
                 />
                 <PlantCapacityStrip plants={filteredPlantCapacity} />
               </div>
 
               <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6 lg:px-8">
-                {groups.length === 0 && completedJobs.length === 0 && filteredNeedsLoadsOrders.length === 0 ? (
+                {groups.length === 0 && completedJobs.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-16 text-center">
                     <p className="text-sm text-muted-foreground">No jobs scheduled for today.</p>
                     <p className="mt-1 text-xs text-muted-foreground">
@@ -330,21 +327,12 @@ export function DispatchPage() {
                   </div>
                 ) : (
                   <div className="space-y-6">
-                    <DispatchActionQueue
-                      needsTruckQueue={filteredNeedsTruckQueue}
-                      lateOrNextQueue={filteredLateOrNextQueue}
-                      needsLoadsOrders={filteredNeedsLoadsOrders}
-                      onOpenTicket={handleTicketClick}
-                      onOpenOrder={handleOrderClick}
-                      onAssignTruck={handleAssignTruck}
-                    />
-
                     <section className="space-y-4">
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <h2 className="text-sm font-semibold text-foreground">All Jobs</h2>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            All jobs grouped by timing after the action queue.
+                            All jobs grouped by timing with dispatch actions inline on each order.
                           </p>
                         </div>
                       </div>
