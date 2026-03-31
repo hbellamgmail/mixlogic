@@ -32,6 +32,7 @@ import { getAuthorizationUrl, exchangeCodeForSession, loadSession, provisionWork
 import { requestLogger } from "./middleware/request-logger";
 import { appRouter } from "./routers";
 import { setupRealtimeServer } from "./realtime";
+import { createCopilotStreamRoutes } from "./routes/copilot-stream";
 import { createApiRuntimeState } from "./state";
 
 const env = readApiEnv();
@@ -46,6 +47,11 @@ const app = new Hono();
 
 // Request logging for all routes (except health — too noisy)
 app.use("/trpc/*", requestLogger);
+app.use("/api/copilot/*", requestLogger);
+
+// Copilot streaming SSE routes (before tRPC and static files)
+const copilotStreamApp = createCopilotStreamRoutes({ env, clients, state });
+app.route("/", copilotStreamApp);
 
 app.get("/api/status", (c) =>
   c.json({

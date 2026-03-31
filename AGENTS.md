@@ -50,6 +50,16 @@ Only the following project-local skills are enabled for this repository:
 - `.claude/skills/` mirrors the same subset for Claude Code.
 - When adding or removing a skill, update `AGENTS.md`, `CLAUDE.md`, and the mirrored `.claude/skills/` copy in the same change.
 
+## Deployment Safety
+
+- The default deployment target for this repository is `dev`.
+- This project is not considered production-ready by default. Do not deploy `prod` unless the user explicitly says `deploy to prod` in the current conversation.
+- Do not create ad hoc SST stages such as `feature-*` unless the user explicitly asks for that exact stage. Every stage provisions real AWS infrastructure and incurs cost.
+- When a user asks to "deploy" without naming a stage, deploy `dev`.
+- Before any deploy, verify the intended stage and keep the deploy scoped to that stage only.
+- If a mistaken deploy starts, stop it immediately and verify AWS resources by `sst:app` and `sst:stage` tags before attempting cleanup.
+- Treat `prod` cleanup as high risk because `sst.config.ts` uses `removal: "retain"` for `prod`; verify what was actually created before removing anything.
+
 ## Harness Workflow
 
 Use harness-first development for copilot logic.

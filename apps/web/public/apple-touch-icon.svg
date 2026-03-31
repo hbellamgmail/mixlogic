@@ -1,4 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
-  <rect width="180" height="180" rx="22" fill="#1a1a2e"/>
-  <text x="90" y="102" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="600" font-size="60" fill="#ffffff">dcop</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="100" fill="#20242c"/>
+  <path d="M 369.1 146.9 A 158 158 0 1 1 369.1 365.1" fill="none" stroke="#3e4655" stroke-width="36" stroke-linecap="round"/>
+  <path d="M 369.1 365.1 A 158 158 0 0 1 413.6 253.5" fill="none" stroke="#00baad" stroke-width="36" stroke-linecap="round"/>
+  <polyline points="196,184 318,256 196,328" fill="none" stroke="#fafafa" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="363" y="177" width="13" height="13" fill="#00baad"/>
 </svg>

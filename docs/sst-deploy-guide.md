@@ -2,6 +2,8 @@
 
 How dcop is deployed to AWS using [SST v3](https://sst.dev/).
 
+> Current deployment policy as of March 29, 2026: deploy `dev` by default. This repo is not production-ready by default, and `prod` should only be deployed after explicit human approval in the current session.
+
 ---
 
 ## Architecture Overview
@@ -81,11 +83,11 @@ Prerequisites:
 # Build all packages first
 pnpm build
 
+# Preview dev changes
+npx sst diff --stage dev
+
 # Deploy to dev stage
 npx sst deploy --stage dev
-
-# Deploy to prod stage
-npx sst deploy --stage prod
 ```
 
 What happens:
@@ -105,6 +107,10 @@ Trigger: Manual workflow dispatch via GitHub Actions UI
 ```
 GitHub → Actions → Deploy → Run workflow → Choose stage (dev/prod)
 ```
+
+Normal rule:
+- Use `dev` for routine validation and demos.
+- Use `prod` only for an explicitly approved release.
 
 The workflow:
 1. Checks out code
@@ -138,12 +144,14 @@ SST supports isolated, parallel environments via stages:
 Each stage gets its own VPC, RDS instance, ECS service, ALB, queues, and bucket. They are completely isolated.
 
 ```bash
-# Deploy a feature branch stage
+# Deploy a feature branch stage only when explicitly requested
 npx sst deploy --stage feature-xyz
 
 # Tear it down when done
 npx sst remove --stage feature-xyz
 ```
+
+> Avoid ad hoc feature stages unless they are explicitly requested. They provision a full isolated stack and create real AWS cost.
 
 ---
 
@@ -197,13 +205,36 @@ npx sst remove --stage dev
 
 > **Warning**: `prod` stage has `removal: "retain"` — RDS and S3 will be preserved even after `sst remove`. This is intentional to prevent data loss.
 
+### Mistaken Deploy Recovery
+
+If a deploy starts against the wrong stage:
+
+1. Stop the deploy process immediately.
+2. For `dev` or an ad hoc feature stage, unlock and remove it:
+   ```bash
+   npx sst unlock --stage <stage>
+   npx sst remove --stage <stage>
+   ```
+3. For `prod`, do not assume `sst remove` is enough. `prod` uses `retain`, so verify what actually exists before cleanup:
+   ```bash
+   aws resourcegroupstaggingapi get-resources \
+     --region us-east-1 \
+     --tag-filters Key=sst:app,Values=dcop Key=sst:stage,Values=prod
+   ```
+4. Delete any mistakenly created `prod` resources only after confirming they were part of the accidental deploy and not an intended environment.
+
 ---
 
 ## Common Operations
 
-### View deployed resources
+### Preview infrastructure changes
 ```bash
-npx sst status --stage dev
+npx sst diff --stage dev
+```
+
+### Export current stage state
+```bash
+npx sst state export --stage dev
 ```
 
 ### View deploy outputs (API URL, DB host)
@@ -239,7 +270,7 @@ aws ecs update-service \
 ```
 
 ### Add a custom domain
-Set the `DCOP_API_DOMAIN` env var before deploying:
+Set the `DCOP_API_DOMAIN` env var before deploying an explicitly approved production release:
 ```bash
 DCOP_API_DOMAIN=api.dcop.example.com npx sst deploy --stage prod
 ```
@@ -292,13 +323,15 @@ scaling: { min: 2, max: 4 },  // was min:1, max:1
 
 ```
 Developer machine                    GitHub Actions
-┌───────────────┐                   ┌──────────────────┐
+┌───────────────┐                   ┌───────────────────┐
 │ pnpm build    │                   │ Checkout + Install│
-│ npx sst deploy│                   │ pnpm build       │
-│ --stage dev   │                   │ Set SST secrets  │
-└───────┬───────┘                   │ npx sst deploy   │
-        │                           │ --stage dev|prod │
-        ▼                           └────────┬─────────┘
+│ npx sst diff  │                   │ pnpm build        │
+│ --stage dev   │                   │ Set SST secrets   │
+│ npx sst deploy│                   │ npx sst deploy    │
+│ --stage dev   │                   │ --stage dev       │
+└───────┬───────┘                   │ prod only with    │
+        │                           │ explicit approval │
+        ▼                           └────────┬──────────┘
 ┌───────────────┐                            │
 │ Docker build  │◄───────────────────────────┘
 │ Push to ECR   │

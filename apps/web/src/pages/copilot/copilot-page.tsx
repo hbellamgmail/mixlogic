@@ -1,5 +1,6 @@
 import type {
   CopilotMetricsViewModel,
+  CopilotSuggestion,
   DecisionLogEntryViewModel,
   SuggestionViewModel,
   UiTone,
@@ -9,18 +10,20 @@ import {
   Check,
   CheckCircle2,
   Eye,
-  EyeOff,
   Filter,
   Pencil,
+  Sparkles,
   TrendingUp,
   XCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -29,13 +32,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useCopilotDecisions } from "@/hooks/use-copilot-decisions";
-import { useMockData } from "@/hooks/use-mock-data";
+import { useCopilotStream } from "@/hooks/use-copilot-stream";
+import { useTenantSettings } from "@/hooks/use-tenant-settings";
+import { offsetDateStr } from "@/lib/format";
+import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 
-/* ------------------------------------------------------------------ */
-/*  Metrics bar                                                        */
-/* ------------------------------------------------------------------ */
+import { GenerationTrace } from "./generation-trace";
 
 const metricTone: Record<string, string> = {
   danger: "text-danger",
@@ -44,6 +47,127 @@ const metricTone: Record<string, string> = {
   success: "text-success",
   neutral: "text-muted-foreground",
 };
+
+const severityBadge: Record<string, "danger" | "warning" | "info"> = {
+  critical: "danger",
+  warning: "warning",
+  info: "info",
+  danger: "danger",
+};
+
+const toneBorder: Record<string, string> = {
+  danger: "border-l-danger",
+  warning: "border-l-warning",
+  info: "border-l-info",
+  success: "border-l-info",
+  neutral: "border-l-border",
+};
+
+const responseIcon: Record<string, typeof CheckCircle2> = {
+  accepted: CheckCircle2,
+  modified: Pencil,
+  ignored: XCircle,
+};
+
+const responseLabel: Record<string, string> = {
+  accepted: "Accepted",
+  modified: "Modified",
+  ignored: "Ignored",
+};
+
+const responseBadge: Record<string, "success" | "info" | "secondary"> = {
+  accepted: "success",
+  modified: "info",
+  ignored: "secondary",
+};
+
+type FeedFilter = "all" | "critical" | "warning" | "info";
+
+function suggestionTone(severity: CopilotSuggestion["severity"]): UiTone {
+  if (severity === "critical") return "danger";
+  if (severity === "warning") return "warning";
+  return "info";
+}
+
+function formatSuggestionCategory(type: CopilotSuggestion["type"]) {
+  return type.replace(/_/g, " ");
+}
+
+function formatConfidenceLabel(confidence: number) {
+  return `${Math.round(confidence * 100)}%`;
+}
+
+function formatTimestamp(value: Date | null) {
+  if (!value) return "Pending";
+  return new Date(value).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function mapSuggestionToViewModel(suggestion: CopilotSuggestion): SuggestionViewModel {
+  const actionSummary =
+    typeof suggestion.suggestedAction?.summary === "string"
+      ? suggestion.suggestedAction.summary
+      : suggestion.description;
+
+  return {
+    id: suggestion.id,
+    title: suggestion.title,
+    category: formatSuggestionCategory(suggestion.type),
+    priorityTone: suggestionTone(suggestion.severity),
+    jobCode: suggestion.relatedEntities.orderIds?.[0] ?? "",
+    reasoning: suggestion.reasoning,
+    impact: suggestion.description,
+    recommendedAction: actionSummary,
+    confidence: suggestion.confidence,
+    confidenceLabel: formatConfidenceLabel(suggestion.confidence),
+    relatedEntities: suggestion.relatedEntities,
+    dispatcherResponse: suggestion.dispatcherResponse,
+  };
+}
+
+function buildMetrics(recentSuggestions: CopilotSuggestion[], pendingCount: number): CopilotMetricsViewModel {
+  const accepted = recentSuggestions.filter((item) => item.dispatcherResponse === "accepted").length;
+  const modified = recentSuggestions.filter((item) => item.dispatcherResponse === "modified").length;
+  const ignored = recentSuggestions.filter((item) => item.dispatcherResponse === "ignored").length;
+  const responded = accepted + modified + ignored;
+
+  return {
+    totalSuggestions: recentSuggestions.length,
+    pending: pendingCount,
+    accepted,
+    modified,
+    ignored,
+    adoptionRate: responded === 0 ? 0 : accepted / responded,
+    overrideRate: accepted + modified === 0 ? 0 : modified / (accepted + modified),
+  };
+}
+
+function mapDecisionEntries(recentSuggestions: CopilotSuggestion[]): DecisionLogEntryViewModel[] {
+  return recentSuggestions
+    .filter(
+      (suggestion): suggestion is CopilotSuggestion & {
+        dispatcherResponse: "accepted" | "modified" | "ignored";
+      } =>
+        suggestion.dispatcherResponse === "accepted" ||
+        suggestion.dispatcherResponse === "modified" ||
+        suggestion.dispatcherResponse === "ignored",
+    )
+    .map((suggestion) => ({
+      id: suggestion.id,
+      title: suggestion.title,
+      type: suggestion.type,
+      severity: suggestion.severity,
+      tone: suggestionTone(suggestion.severity),
+      dispatcherResponse: suggestion.dispatcherResponse,
+      modification: suggestion.dispatcherModification,
+      respondedAt: formatTimestamp(suggestion.respondedAt),
+      confidenceLabel: formatConfidenceLabel(suggestion.confidence),
+    }));
+}
 
 function MetricStat({
   label,
@@ -58,7 +182,7 @@ function MetricStat({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {label}
       </p>
       <p className={cn("text-2xl font-semibold tracking-tight", metricTone[tone])}>
@@ -77,9 +201,9 @@ function CopilotMetricsBar({ metrics }: { metrics: CopilotMetricsViewModel }) {
       <CardContent className="p-5">
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-7">
           <MetricStat
-            label="Total"
+            label="Tracked"
             value={String(metrics.totalSuggestions)}
-            helper="All-time suggestions"
+            helper="Recent suggestions"
           />
           <MetricStat
             label="Pending"
@@ -87,21 +211,9 @@ function CopilotMetricsBar({ metrics }: { metrics: CopilotMetricsViewModel }) {
             tone={metrics.pending > 0 ? "warning" : "success"}
             helper="Awaiting response"
           />
-          <MetricStat
-            label="Accepted"
-            value={String(metrics.accepted)}
-            tone="success"
-          />
-          <MetricStat
-            label="Modified"
-            value={String(metrics.modified)}
-            tone="info"
-          />
-          <MetricStat
-            label="Ignored"
-            value={String(metrics.ignored)}
-            tone="neutral"
-          />
+          <MetricStat label="Accepted" value={String(metrics.accepted)} tone="success" />
+          <MetricStat label="Modified" value={String(metrics.modified)} tone="info" />
+          <MetricStat label="Ignored" value={String(metrics.ignored)} tone="neutral" />
           <MetricStat
             label="Adoption"
             value={`${Math.round(metrics.adoptionRate * 100)}%`}
@@ -120,31 +232,14 @@ function CopilotMetricsBar({ metrics }: { metrics: CopilotMetricsViewModel }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/*  Suggestion feed                                                    */
-/* ------------------------------------------------------------------ */
-
-const severityBadge: Record<string, "danger" | "warning" | "info"> = {
-  critical: "danger",
-  warning: "warning",
-  info: "info",
-  danger: "danger",
-};
-
-const toneBorder: Record<string, string> = {
-  danger: "border-l-danger",
-  warning: "border-l-warning",
-  info: "border-l-info",
-  success: "border-l-info",
-  neutral: "border-l-border",
-};
-
 function SuggestionCard({
   suggestion,
+  disabled,
   onApprove,
   onDismiss,
 }: {
   suggestion: SuggestionViewModel;
+  disabled: boolean;
   onApprove: () => void;
   onDismiss: () => void;
 }) {
@@ -161,29 +256,25 @@ function SuggestionCard({
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-medium text-foreground">{suggestion.title}</p>
-          <Badge variant={severityBadge[suggestion.priorityTone] ?? "info"} className="h-5 text-[10px]">
+          <Badge variant={severityBadge[suggestion.priorityTone] ?? "info"} className="h-5 text-xs capitalize">
             {suggestion.category}
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground">{suggestion.reasoning}</p>
+        <p className="text-xs text-foreground/80">{suggestion.recommendedAction}</p>
         <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             <TrendingUp className="h-3 w-3" />
             {suggestion.confidenceLabel} confidence
           </span>
-          {suggestion.jobCode && (
-            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
-              {suggestion.jobCode}
-            </span>
-          )}
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" onClick={onApprove}>
+        <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" onClick={onApprove} disabled={disabled}>
           <Check className="h-3 w-3" />
           Approve
         </Button>
-        <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs text-muted-foreground" onClick={onDismiss}>
+        <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs text-muted-foreground" onClick={onDismiss} disabled={disabled}>
           Dismiss
         </Button>
       </div>
@@ -191,22 +282,27 @@ function SuggestionCard({
   );
 }
 
-type FeedFilter = "all" | "critical" | "warning" | "info";
-
-function SuggestionFeed({ suggestions }: { suggestions: SuggestionViewModel[] }) {
-  const { pendingInbox, resolvedInbox, handleDecision } = useCopilotDecisions(suggestions);
+function SuggestionFeed({
+  suggestions,
+  isResponding,
+  onRespond,
+}: {
+  suggestions: SuggestionViewModel[];
+  isResponding: boolean;
+  onRespond: (suggestionId: string, response: "accepted" | "ignored") => void;
+}) {
   const [filter, setFilter] = useState<FeedFilter>("all");
 
   const filtered = useMemo(() => {
-    if (filter === "all") return pendingInbox;
+    if (filter === "all") return suggestions;
     const toneMap: Record<FeedFilter, UiTone> = {
       all: "neutral",
       critical: "danger",
       warning: "warning",
       info: "info",
     };
-    return pendingInbox.filter((s) => s.priorityTone === toneMap[filter]);
-  }, [pendingInbox, filter]);
+    return suggestions.filter((suggestion) => suggestion.priorityTone === toneMap[filter]);
+  }, [suggestions, filter]);
 
   const filters: { key: FeedFilter; label: string }[] = [
     { key: "all", label: "All" },
@@ -222,23 +318,23 @@ function SuggestionFeed({ suggestions }: { suggestions: SuggestionViewModel[] })
           <CardTitle className="flex items-center gap-2 text-base">
             <Bot className="h-4 w-4 text-muted-foreground" />
             Live suggestions
-            {pendingInbox.length > 0 && (
-              <Badge variant="secondary" className="ml-1 h-5 text-[10px]">
-                {pendingInbox.length}
+            {suggestions.length > 0 && (
+              <Badge variant="secondary" className="ml-1 h-5 text-xs">
+                {suggestions.length}
               </Badge>
             )}
           </CardTitle>
           <div className="flex items-center gap-1">
             <Filter className="mr-1 h-3 w-3 text-muted-foreground" />
-            {filters.map((f) => (
+            {filters.map((item) => (
               <Button
-                key={f.key}
+                key={item.key}
                 size="sm"
-                variant={filter === f.key ? "secondary" : "ghost"}
-                className="h-6 px-2 text-[11px]"
-                onClick={() => setFilter(f.key)}
+                variant={filter === item.key ? "secondary" : "ghost"}
+                className="h-6 px-2 text-xs"
+                onClick={() => setFilter(item.key)}
               >
-                {f.label}
+                {item.label}
               </Button>
             ))}
           </div>
@@ -249,71 +345,28 @@ function SuggestionFeed({ suggestions }: { suggestions: SuggestionViewModel[] })
           <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
             <CheckCircle2 className="mb-2 h-8 w-8 opacity-30" />
             <p className="text-sm">
-              {pendingInbox.length === 0 ? "All suggestions reviewed" : "No suggestions match this filter"}
+              {suggestions.length === 0 ? "No pending suggestions" : "No suggestions match this filter"}
             </p>
           </div>
         )}
-        {filtered.map((s) => (
+        {filtered.map((suggestion) => (
           <SuggestionCard
-            key={s.id}
-            suggestion={s}
-            onApprove={() => handleDecision(s.id, "approve")}
-            onDismiss={() => handleDecision(s.id, "dismiss")}
+            key={suggestion.id}
+            suggestion={suggestion}
+            disabled={isResponding}
+            onApprove={() => onRespond(suggestion.id, "accepted")}
+            onDismiss={() => onRespond(suggestion.id, "ignored")}
           />
         ))}
-        {resolvedInbox.length > 0 && (
-          <div className="pt-3">
-            <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Just resolved ({resolvedInbox.length})
-            </p>
-            {resolvedInbox.map((entry) => (
-              <div
-                key={entry.itemId}
-                className="flex items-center gap-2 rounded px-3 py-1.5 text-xs text-muted-foreground"
-              >
-                {entry.action === "approve" ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                ) : (
-                  <XCircle className="h-3.5 w-3.5 text-muted-foreground" />
-                )}
-                <span className="flex-1 truncate">{entry.item.title}</span>
-                <span>{entry.timestamp}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </CardContent>
     </Card>
   );
 }
 
-/* ------------------------------------------------------------------ */
-/*  Decision log                                                       */
-/* ------------------------------------------------------------------ */
-
-const responseIcon: Record<string, typeof CheckCircle2> = {
-  accepted: CheckCircle2,
-  modified: Pencil,
-  ignored: EyeOff,
-};
-
-const responseLabel: Record<string, string> = {
-  accepted: "Accepted",
-  modified: "Modified",
-  ignored: "Ignored",
-};
-
-const responseBadge: Record<string, "success" | "info" | "secondary"> = {
-  accepted: "success",
-  modified: "info",
-  ignored: "secondary",
-};
-
 function DecisionLog({ entries }: { entries: DecisionLogEntryViewModel[] }) {
   const [showModOnly, setShowModOnly] = useState(false);
-
   const filtered = showModOnly
-    ? entries.filter((e) => e.dispatcherResponse === "modified")
+    ? entries.filter((entry) => entry.dispatcherResponse === "modified")
     : entries;
 
   return (
@@ -327,7 +380,7 @@ function DecisionLog({ entries }: { entries: DecisionLogEntryViewModel[] }) {
           <Button
             size="sm"
             variant={showModOnly ? "secondary" : "ghost"}
-            className="h-6 gap-1 px-2 text-[11px]"
+            className="h-6 gap-1 px-2 text-xs"
             onClick={() => setShowModOnly(!showModOnly)}
           >
             <Pencil className="h-3 w-3" />
@@ -344,7 +397,7 @@ function DecisionLog({ entries }: { entries: DecisionLogEntryViewModel[] }) {
               <TableHead className="w-[90px]">Severity</TableHead>
               <TableHead className="w-[100px]">Decision</TableHead>
               <TableHead className="w-[70px]">Conf.</TableHead>
-              <TableHead className="w-[110px]">Time</TableHead>
+              <TableHead className="w-[120px]">Time</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -363,17 +416,17 @@ function DecisionLog({ entries }: { entries: DecisionLogEntryViewModel[] }) {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                       {entry.type.replace(/_/g, " ")}
                     </span>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={severityBadge[entry.severity]} className="text-[10px]">
+                    <Badge variant={severityBadge[entry.severity]} className="text-xs">
                       {entry.severity}
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={responseBadge[entry.dispatcherResponse]} className="gap-1 text-[10px]">
+                    <Badge variant={responseBadge[entry.dispatcherResponse]} className="gap-1 text-xs">
                       <Icon className="h-3 w-3" />
                       {responseLabel[entry.dispatcherResponse]}
                     </Badge>
@@ -390,7 +443,7 @@ function DecisionLog({ entries }: { entries: DecisionLogEntryViewModel[] }) {
             {filtered.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
-                  No overrides to show
+                  No decisions to show
                 </TableCell>
               </TableRow>
             )}
@@ -401,36 +454,147 @@ function DecisionLog({ entries }: { entries: DecisionLogEntryViewModel[] }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/*  Page                                                               */
-/* ------------------------------------------------------------------ */
-
 export function CopilotPage() {
-  const data = useMockData();
+  const utils = trpc.useUtils();
+  const { tenantSettings } = useTenantSettings();
+  const timezone = tenantSettings?.timezone ?? null;
+  const defaultPlanningDate = useMemo(() => offsetDateStr(1, timezone), [timezone]);
+  const [planningDate, setPlanningDate] = useState("");
+
+  useEffect(() => {
+    if (!planningDate) {
+      setPlanningDate(defaultPlanningDate);
+    }
+  }, [defaultPlanningDate, planningDate]);
+
+  const pendingQuery = trpc.copilot.pendingSuggestions.useQuery();
+  const recentQuery = trpc.copilot.recentSuggestions.useQuery({ limit: 50 });
+
+  const copilotStream = useCopilotStream();
+
+  const refreshCopilot = () => Promise.all([
+    utils.copilot.pendingSuggestions.invalidate(),
+    utils.copilot.recentSuggestions.invalidate({ limit: 50 }),
+  ]);
+
+  const respondMutation = trpc.copilot.respondToSuggestion.useMutation({
+    onSuccess: async () => {
+      await refreshCopilot();
+    },
+    onError: (error) => {
+      toast.error(error.message ?? "Failed to respond to suggestion.");
+    },
+  });
+
+  const pendingSuggestions = useMemo(
+    () => (pendingQuery.data ?? []).map(mapSuggestionToViewModel),
+    [pendingQuery.data],
+  );
+
+  const metrics = useMemo(
+    () => buildMetrics(recentQuery.data ?? [], pendingSuggestions.length),
+    [recentQuery.data, pendingSuggestions.length],
+  );
+
+  const decisionEntries = useMemo(
+    () => mapDecisionEntries(recentQuery.data ?? []),
+    [recentQuery.data],
+  );
+
+  const isLoading = pendingQuery.isLoading || recentQuery.isLoading;
+
+  // Refresh tRPC data when stream completes
+  useEffect(() => {
+    if (copilotStream.isComplete && copilotStream.completion) {
+      refreshCopilot();
+      toast.success(
+        `Generated ${copilotStream.completion.totalSuggestions} suggestion(s) for ${copilotStream.completion.planningDate} in ${(copilotStream.completion.durationMs / 1000).toFixed(1)}s`,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copilotStream.isComplete]);
+
+  const handleGenerate = () => {
+    if (!planningDate) return;
+    copilotStream.generate(planningDate);
+  };
+
+  const handleRespond = (suggestionId: string, response: "accepted" | "ignored") => {
+    respondMutation.mutate({
+      suggestionId,
+      response,
+    });
+  };
 
   return (
     <AppShell>
       <div className="space-y-6">
-        {/* Page header */}
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Copilot</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Intelligence operations center — review suggestions, track decisions, measure accuracy.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">Copilot</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Generate live planning suggestions, review reasoning, and capture dispatcher decisions.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Planning Date
+              </p>
+              <Input
+                type="date"
+                value={planningDate}
+                onChange={(event) => setPlanningDate(event.target.value)}
+                className="w-[170px]"
+              />
+            </div>
+            <Button
+              className="gap-2"
+              onClick={handleGenerate}
+              disabled={!planningDate || copilotStream.isStreaming}
+            >
+              <Sparkles className="h-4 w-4" />
+              {copilotStream.isStreaming ? "Generating..." : "Generate Suggestions"}
+            </Button>
+          </div>
         </div>
 
-        {/* Metrics bar */}
-        <CopilotMetricsBar metrics={data.copilotMetrics} />
+        <CopilotMetricsBar metrics={metrics} />
 
-        {/* Two-column layout: feed + decision log */}
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <SuggestionFeed suggestions={data.suggestions} />
+        {(copilotStream.isStreaming || copilotStream.isComplete || copilotStream.error) && (
+          <GenerationTrace
+            phases={copilotStream.phases}
+            toolCalls={copilotStream.toolCalls}
+            reasoningText={copilotStream.reasoningText}
+            suggestions={copilotStream.suggestions}
+            isStreaming={copilotStream.isStreaming}
+            isComplete={copilotStream.isComplete}
+            completion={copilotStream.completion}
+            error={copilotStream.error}
+            onCancel={copilotStream.cancel}
+          />
+        )}
+
+        {isLoading ? (
+          <Card>
+            <CardContent className="py-12 text-center text-sm text-muted-foreground">
+              Loading copilot data...
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-5">
+            <div className="lg:col-span-2">
+              <SuggestionFeed
+                suggestions={pendingSuggestions}
+                isResponding={respondMutation.isPending}
+                onRespond={handleRespond}
+              />
+            </div>
+            <div className="lg:col-span-3">
+              <DecisionLog entries={decisionEntries} />
+            </div>
           </div>
-          <div className="lg:col-span-3">
-            <DecisionLog entries={data.decisionLog} />
-          </div>
-        </div>
+        )}
       </div>
     </AppShell>
   );

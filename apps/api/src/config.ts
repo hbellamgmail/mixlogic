@@ -10,6 +10,8 @@ const apiEnvSchema = {
   REDIS_URL: z.string().optional(),
   EVENT_QUEUE_URL: z.string().optional(),
   EVENT_ARCHIVE_BUCKET: z.string().optional(),
+  AI_GATEWAY_API_KEY: z.string().optional(),
+  AI_GATEWAY_MODEL: z.string().optional(),
   WORKOS_CLIENT_ID: z.string().optional(),
   WORKOS_API_KEY: z.string().optional(),
   WORKOS_REDIRECT_URI: z.string().optional(),
@@ -26,6 +28,8 @@ export interface ApiEnv {
   REDIS_URL?: string;
   EVENT_QUEUE_URL?: string;
   EVENT_ARCHIVE_BUCKET?: string;
+  AI_GATEWAY_API_KEY?: string;
+  AI_GATEWAY_MODEL?: string;
   WORKOS_CLIENT_ID?: string;
   WORKOS_API_KEY?: string;
   WORKOS_REDIRECT_URI?: string;

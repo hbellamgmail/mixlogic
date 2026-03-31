@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
 
 import type { CopilotSuggestion, Plant, Ticket, Truck } from "@dcop/types";
@@ -55,6 +55,25 @@ function mapSuggestion(row: typeof copilotSuggestions.$inferSelect): CopilotSugg
   };
 }
 
+function toSuggestionInsert(row: CopilotSuggestion): typeof copilotSuggestions.$inferInsert {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    timestamp: row.timestamp,
+    type: row.type,
+    severity: row.severity,
+    title: row.title,
+    description: row.description,
+    reasoning: row.reasoning,
+    confidence: row.confidence,
+    suggestedAction: row.suggestedAction,
+    relatedEntities: row.relatedEntities,
+    dispatcherResponse: row.dispatcherResponse,
+    dispatcherModification: row.dispatcherModification,
+    respondedAt: row.respondedAt,
+  };
+}
+
 export interface DispatcherRepository {
   listTodayTickets(tenantId: string, now?: Date): Promise<Ticket[]>;
   listTicketsByDateRange(tenantId: string, startDate: string, endDate: string): Promise<Ticket[]>;
@@ -62,6 +81,12 @@ export interface DispatcherRepository {
   listLiveTrucks(tenantId: string): Promise<Truck[]>;
   listPlantStatus(tenantId: string): Promise<Plant[]>;
   listPendingSuggestions(tenantId: string): Promise<CopilotSuggestion[]>;
+  listRecentSuggestions(tenantId: string, limit?: number): Promise<CopilotSuggestion[]>;
+  replaceScheduleSuggestionsForDate(
+    tenantId: string,
+    planningDate: string,
+    suggestions: CopilotSuggestion[],
+  ): Promise<CopilotSuggestion[]>;
   respondToSuggestion(args: {
     tenantId: string;
     suggestionId: string;
@@ -156,6 +181,44 @@ export function createDispatcherRepository(clients: DatabaseClients): Dispatcher
         .orderBy(desc(copilotSuggestions.timestamp));
 
       return rows.map(mapSuggestion);
+    },
+
+    async listRecentSuggestions(tenantId, limit = 50) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(copilotSuggestions)
+        .where(eq(copilotSuggestions.tenantId, tenantId))
+        .orderBy(desc(copilotSuggestions.timestamp))
+        .limit(limit);
+
+      return rows.map(mapSuggestion);
+    },
+
+    async replaceScheduleSuggestionsForDate(tenantId, planningDate, suggestions) {
+      const db = requireDatabase(clients);
+
+      return db.transaction(async (tx) => {
+        await tx
+          .delete(copilotSuggestions)
+          .where(and(
+            eq(copilotSuggestions.tenantId, tenantId),
+            eq(copilotSuggestions.type, "schedule_optimization"),
+            eq(copilotSuggestions.dispatcherResponse, "pending"),
+            sql`${copilotSuggestions.suggestedAction} ->> 'planningDate' = ${planningDate}`,
+          ));
+
+        if (suggestions.length === 0) {
+          return [];
+        }
+
+        const rows = await tx
+          .insert(copilotSuggestions)
+          .values(suggestions.map(toSuggestionInsert))
+          .returning();
+
+        return rows.map(mapSuggestion);
+      });
     },
 
     async respondToSuggestion({ tenantId, suggestionId, response, modification }) {

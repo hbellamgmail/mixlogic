@@ -14,8 +14,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["apple-touch-icon.svg"],
       manifest: {
-        name: "Dcop — ReadyMix Copilot",
-        short_name: "Dcop",
+        name: "DispatchIQ",
+        short_name: "DispatchIQ",
         description:
           "AI-native dispatch intelligence for ready-mix concrete operations",
         theme_color: "#1a1a2e",
@@ -100,6 +100,10 @@ export default defineConfig({
         ws: true,
       },
       "/auth": {
+        target: "http://127.0.0.1:3000",
+        changeOrigin: true,
+      },
+      "/api": {
         target: "http://127.0.0.1:3000",
         changeOrigin: true,
       },

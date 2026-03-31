@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router-dom";
-import { Bot, ArrowRight, Truck, Factory, BarChart3, Shield } from "lucide-react";
+import { ArrowRight, Truck, Factory, BarChart3, Shield } from "lucide-react";
 
 export function LandingPage() {
   const [searchParams] = useSearchParams();
@@ -10,10 +10,8 @@ export function LandingPage() {
       {/* Header */}
       <header className="flex items-center justify-between border-b px-6 py-4">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-foreground text-background">
-            <Bot className="h-4 w-4" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight">ReadyMix Copilot</span>
+          <img src="/dispatchiq-logo.png" alt="DispatchIQ" className="h-8 w-8 rounded-lg" />
+          <span className="text-lg font-semibold tracking-tight">DispatchIQ</span>
         </div>
         <a
           href={`/auth/login`}
@@ -77,7 +75,7 @@ export function LandingPage() {
 
       {/* Footer */}
       <footer className="border-t px-6 py-4 text-center text-xs text-muted-foreground">
-        ReadyMix Copilot &mdash; Built for concrete operations teams
+        DispatchIQ &mdash; Built for concrete operations teams
       </footer>
     </div>
   );
