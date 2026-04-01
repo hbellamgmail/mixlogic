@@ -2,8 +2,11 @@ import { generateObject, streamText, stepCountIs, tool } from "ai";
 import { z } from "zod";
 
 import type { CopilotStreamEvent } from "@dcop/types";
+import { createLogger } from "@dcop/shared";
 
 import type { Context } from "../../../context";
+
+const logger = createLogger("copilot:scheduler-helper");
 import { createCopilotProvider, getCopilotModelId } from "../ai-provider";
 import {
   type GeneratedSuggestion,
@@ -269,6 +272,55 @@ async function loadPlanningSnapshot(ctx: Context, planningDate: string): Promise
 }
 
 /* ------------------------------------------------------------------ */
+/*  Entity reference table for Pass 2                                  */
+/* ------------------------------------------------------------------ */
+
+function buildEntityReferenceTable(snapshot: PlanningSnapshot): string {
+  const lines: string[] = [];
+
+  lines.push("### Plants");
+  for (const p of snapshot.plants) {
+    lines.push(`- ID: ${p.id} | Name: ${p.name} | Status: ${p.status}`);
+  }
+
+  lines.push("");
+  lines.push("### Drivers");
+  for (const d of snapshot.drivers) {
+    const assignedTo = d.assignment?.isOff
+      ? "OFF"
+      : d.assignment?.assignedPlantId
+        ? `assigned to ${d.assignment.assignedPlantId}`
+        : "UNASSIGNED";
+    lines.push(`- ID: ${d.id} | Name: ${d.name} | Home: ${d.homePlantName} | Status: ${assignedTo}`);
+  }
+
+  lines.push("");
+  lines.push("### Trucks");
+  for (const t of snapshot.trucks) {
+    lines.push(`- ID: ${t.id} | Name: ${t.name} | Status: ${t.status} | Capacity: ${t.drumCapacityYd}yd`);
+  }
+
+  if (snapshot.orders.length > 0) {
+    lines.push("");
+    lines.push("### Orders");
+    for (const o of snapshot.orders.slice(0, 20)) {
+      lines.push(`- ID: ${o.id} | #${o.orderNumber} | Plant: ${o.plantId} | Qty: ${o.quantityOrdered}yd | Status: ${o.status}`);
+    }
+    if (snapshot.orders.length > 20) {
+      lines.push(`  ... and ${snapshot.orders.length - 20} more`);
+    }
+  }
+
+  lines.push("");
+  lines.push("### Coverage");
+  for (const c of snapshot.coverage) {
+    lines.push(`- Plant ${c.plantId} (${c.plantName}): ${c.workersAssigned}/${c.workersNeeded} drivers (gap: ${c.gap})`);
+  }
+
+  return lines.join("\n");
+}
+
+/* ------------------------------------------------------------------ */
 /*  Main generator                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -332,21 +384,32 @@ export async function* runSchedulerHelper(
   // ----- Pass 2: Structured output -----
   yield { type: "status", phase: "structuring", message: "Generating structured suggestions..." };
 
+  const entityRef = buildEntityReferenceTable(snapshot);
+
   const structuredResult = await generateObject({
     model: provider(modelId),
     schema: generatedResponseSchema,
     prompt: [
       "Based on the following analysis of a ready-mix concrete schedule, generate structured optimization suggestions.",
-      "Use only entity IDs that were mentioned in the analysis. Each suggestion needs a title, severity, description, reasoning, confidence score, and an action object.",
+      "",
+      "IMPORTANT: You MUST use the exact entity IDs from the reference table below. Do NOT invent IDs.",
+      "",
       `Planning date: ${planningDate}`,
       "",
-      "Analysis:",
+      "## Entity reference (use these exact IDs)",
+      entityRef,
+      "",
+      "## Analysis from Pass 1",
       accumulatedReasoning,
       "",
-      "Available entity IDs for reference:",
-      `Plants: ${snapshot.plants.map((p) => `${p.id} (${p.name})`).join(", ")}`,
-      `Drivers: ${snapshot.drivers.map((d) => `${d.id} (${d.name})`).join(", ")}`,
-      `Orders: ${snapshot.orders.slice(0, 20).map((o) => `${o.id} (${o.orderNumber})`).join(", ")}${snapshot.orders.length > 20 ? ` ... and ${snapshot.orders.length - 20} more` : ""}`,
+      "## Rules",
+      `- action.planningDate must be exactly "${planningDate}".`,
+      "- For reassign_driver: action must include workerId and toPlantId from the reference table.",
+      "- For change_driver_start_time: action must include workerId and toStartTime (HH:MM).",
+      "- For move_order_to_plant: action must include orderId and toPlantId.",
+      "- For flag_capacity_gap: action must include plantId.",
+      "- Prefer generating suggestions when the analysis identified risks, even if coverage is technically met.",
+      "- If the schedule is truly well-balanced with no actionable improvements, return an empty suggestions array.",
     ].join("\n"),
     temperature: 0.2,
   });
@@ -354,16 +417,33 @@ export async function* runSchedulerHelper(
   // ----- Validate and yield suggestions -----
   yield { type: "status", phase: "finalizing", message: "Validating suggestions against live data..." };
 
+  logger.info("Pass 2 generated suggestions", { count: structuredResult.object.suggestions.length });
+
   const validSuggestions: GeneratedSuggestion[] = [];
   for (const suggestion of structuredResult.object.suggestions) {
     if (validateSuggestionAgainstSnapshot(suggestion, snapshot)) {
       validSuggestions.push(suggestion);
+    } else {
+      logger.warn("Suggestion failed snapshot validation", {
+        title: suggestion.title,
+        actionType: suggestion.action.type,
+        planningDate: suggestion.action.planningDate,
+        snapshotPlanningDate: snapshot.planningDate,
+        workerId: suggestion.action.workerId,
+        plantId: suggestion.action.plantId ?? suggestion.action.toPlantId,
+      });
     }
   }
+
+  logger.info("Validation result", { total: structuredResult.object.suggestions.length, valid: validSuggestions.length });
 
   let finalSuggestions: Array<{ id: string; suggestion: GeneratedSuggestion }>;
 
   if (validSuggestions.length === 0) {
+    logger.info("No valid suggestions from Pass 2, trying deterministic fallback", {
+      coverageGaps: snapshot.coverage.filter((c) => c.gap < 0).length,
+      unassignedDrivers: snapshot.drivers.filter((d) => !d.assignment && d.status === "active").length,
+    });
     const fallback = buildDeterministicCoverageFallback(snapshot, ctx.tenantId, modelId);
     finalSuggestions = fallback.map((s) => ({
       id: s.id,

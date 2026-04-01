@@ -449,57 +449,115 @@ export function buildDeterministicCoverageFallback(
   tenantId: string,
   model: string | undefined,
 ): CopilotSuggestion[] {
-  const gap = snapshot.coverage.find((item) => item.gap < 0);
-  if (!gap) return [];
-
-  const availableDriver = snapshot.drivers.find((driver) => {
-    if (driver.assignment?.isOff) return false;
-    return !driver.assignment || driver.assignment.assignedPlantId !== gap.plantId;
-  });
-
   const suggestions: CopilotSuggestion[] = [];
+  const modelLabel = model ?? "deterministic-fallback";
 
-  if (availableDriver) {
-    const suggestion: GeneratedSuggestion = {
-      title: `reassign driver: ${availableDriver.name}`,
+  // --- Scenario 1: Coverage gap exists ---
+  const gap = snapshot.coverage.find((item) => item.gap < 0);
+  if (gap) {
+    const availableDriver = snapshot.drivers.find((driver) => {
+      if (driver.assignment?.isOff) return false;
+      return !driver.assignment || driver.assignment.assignedPlantId !== gap.plantId;
+    });
+
+    if (availableDriver) {
+      suggestions.push(mapGeneratedToCopilotSuggestion({
+        title: `Reassign driver: ${availableDriver.name}`,
+        severity: "warning",
+        description: `${gap.plantName} is short ${Math.abs(gap.gap)} driver(s). Reassign ${availableDriver.name} to cover the gap.`,
+        reasoning: `${gap.plantName} needs ${gap.workersNeeded} drivers and only has ${gap.workersAssigned}. ${availableDriver.name} is available for reassignment.`,
+        confidence: 0.88,
+        action: {
+          type: "reassign_driver",
+          summary: `Assign ${availableDriver.name} to ${gap.plantName} for ${snapshot.planningDate}.`,
+          planningDate: snapshot.planningDate,
+          workerId: availableDriver.id,
+          toPlantId: gap.plantId,
+          toStartTime: availableDriver.assignment?.startTime ?? availableDriver.defaultStartTime,
+        },
+        relatedEntities: { plantIds: [gap.plantId] },
+      }, snapshot.planningDate, tenantId, modelLabel));
+    }
+
+    suggestions.push(mapGeneratedToCopilotSuggestion({
+      title: `Flag capacity gap: ${gap.plantName}`,
       severity: "warning",
-      description: `${gap.plantName} is short ${Math.abs(gap.gap)} driver(s). Reassign ${availableDriver.name} to cover the gap.`,
-      reasoning: `${gap.plantName} needs ${gap.workersNeeded} drivers and only has ${gap.workersAssigned}. ${availableDriver.name} is the cleanest available reassignment for the live demo.`,
-      confidence: 0.88,
+      description: `${gap.plantName} is short ${Math.abs(gap.gap)} driver(s) for ${snapshot.planningDate}.`,
+      reasoning: `${gap.plantName} needs ${gap.workersNeeded} drivers and only has ${gap.workersAssigned} assigned. This should stay visible even if the dispatcher rejects the reassignment suggestion.`,
+      confidence: 0.9,
       action: {
-        type: "reassign_driver",
-        summary: `Assign ${availableDriver.name} to ${gap.plantName} for ${snapshot.planningDate}.`,
+        type: "flag_capacity_gap",
+        summary: `Review capacity gap at ${gap.plantName}.`,
         planningDate: snapshot.planningDate,
-        workerId: availableDriver.id,
-        toPlantId: gap.plantId,
-        toStartTime: availableDriver.assignment?.startTime ?? availableDriver.defaultStartTime,
+        plantId: gap.plantId,
       },
-      relatedEntities: {
-        plantIds: [gap.plantId],
-      },
-    };
-
-    suggestions.push(mapGeneratedToCopilotSuggestion(suggestion, snapshot.planningDate, tenantId, model ?? "deterministic-fallback"));
+      relatedEntities: { plantIds: [gap.plantId] },
+    }, snapshot.planningDate, tenantId, modelLabel));
   }
 
-  const gapSuggestion: GeneratedSuggestion = {
-    title: `flag capacity gap: ${gap.plantName}`,
-    severity: "warning",
-    description: `${gap.plantName} is short ${Math.abs(gap.gap)} driver(s) for ${snapshot.planningDate}.`,
-    reasoning: `${gap.plantName} needs ${gap.workersNeeded} drivers and only has ${gap.workersAssigned} assigned. This should stay visible even if the dispatcher rejects the reassignment suggestion.`,
-    confidence: 0.9,
-    action: {
-      type: "flag_capacity_gap",
-      summary: `Review capacity gap at ${gap.plantName}.`,
-      planningDate: snapshot.planningDate,
-      plantId: gap.plantId,
-    },
-    relatedEntities: {
-      plantIds: [gap.plantId],
-    },
-  };
+  // --- Scenario 2: Unassigned drivers available (even if coverage is met) ---
+  if (suggestions.length === 0) {
+    const unassignedDrivers = snapshot.drivers.filter(
+      (d) => !d.assignment && d.status === "active",
+    );
+    const coveredPlants = snapshot.coverage.filter((c) => c.gap >= 0 && c.workersNeeded > 0);
 
-  suggestions.push(mapGeneratedToCopilotSuggestion(gapSuggestion, snapshot.planningDate, tenantId, model ?? "deterministic-fallback"));
+    if (unassignedDrivers.length > 0 && coveredPlants.length > 0) {
+      const driver = unassignedDrivers[0];
+      // Suggest assigning to the plant with the tightest margin (gap closest to 0)
+      const tightestPlant = coveredPlants.sort((a, b) => a.gap - b.gap)[0];
+
+      suggestions.push(mapGeneratedToCopilotSuggestion({
+        title: `Assign idle driver: ${driver.name}`,
+        severity: "info",
+        description: `${driver.name} is unassigned. Consider assigning to ${tightestPlant.plantName} for additional coverage.`,
+        reasoning: `Coverage is met, but ${driver.name} has no assignment. ${tightestPlant.plantName} has the tightest driver margin (${tightestPlant.workersAssigned}/${tightestPlant.workersNeeded}). Adding a flex driver improves resilience.`,
+        confidence: 0.7,
+        action: {
+          type: "reassign_driver",
+          summary: `Assign ${driver.name} to ${tightestPlant.plantName} as flex coverage for ${snapshot.planningDate}.`,
+          planningDate: snapshot.planningDate,
+          workerId: driver.id,
+          toPlantId: tightestPlant.plantId,
+          toStartTime: driver.defaultStartTime,
+        },
+        relatedEntities: { plantIds: [tightestPlant.plantId] },
+      }, snapshot.planningDate, tenantId, modelLabel));
+    }
+  }
+
+  // --- Scenario 3: Low truck-to-demand ratio ---
+  if (snapshot.orders.length > 0) {
+    const totalRemainingYards = snapshot.orders.reduce((sum, o) => sum + o.remainingQuantity, 0);
+    const activeTrucks = snapshot.trucks.filter((t) => t.status !== "down");
+    const totalCapacity = activeTrucks.reduce((sum, t) => sum + t.drumCapacityYd, 0);
+
+    // Flag if active truck fleet requires 5+ trips per truck to fulfill demand
+    if (totalCapacity > 0 && totalRemainingYards / totalCapacity >= 5) {
+      const tripsNeeded = Math.ceil(totalRemainingYards / totalCapacity);
+      const plantId = snapshot.orders[0]?.plantId ?? snapshot.plants[0]?.id;
+      if (plantId) {
+        suggestions.push(mapGeneratedToCopilotSuggestion({
+          title: "Fleet capacity constraint",
+          severity: activeTrucks.length <= 1 ? "warning" : "info",
+          description: `${totalRemainingYards} yards remaining across ${snapshot.orders.length} order(s) with ${activeTrucks.length} active truck(s). Estimated ${tripsNeeded}+ trips needed.`,
+          reasoning: `Active fleet has ${totalCapacity} yards capacity per trip. Fulfilling ${totalRemainingYards} yards requires ~${tripsNeeded} trips. ${activeTrucks.length <= 1 ? "Single-truck fleet creates a delivery bottleneck with no backup." : "Consider whether delivery timeline is achievable."}`,
+          confidence: 0.75,
+          action: {
+            type: "flag_capacity_gap",
+            summary: `Review truck capacity for ${snapshot.planningDate} — ${tripsNeeded}+ trips needed.`,
+            planningDate: snapshot.planningDate,
+            plantId,
+          },
+          relatedEntities: {
+            plantIds: [plantId],
+            truckIds: activeTrucks.map((t) => t.id),
+            orderIds: snapshot.orders.map((o) => o.id),
+          },
+        }, snapshot.planningDate, tenantId, modelLabel));
+      }
+    }
+  }
 
   return suggestions;
 }
