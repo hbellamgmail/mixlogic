@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 
-import type { CopilotSuggestion } from "@dcop/types";
+import type { CopilotStreamEvent, CopilotSuggestion } from "@dcop/types";
 import { canAccess } from "@dcop/shared";
 
 import type { ApiEnv } from "../config";
@@ -43,8 +43,16 @@ export function createCopilotStreamRoutes(deps: {
       const collected: CopilotSuggestion[] = [];
       let eventId = 0;
 
+      let completeEvent: CopilotStreamEvent | null = null;
+
       try {
         for await (const event of runSchedulerHelper(ctx, planningDate)) {
+          // Hold back the "complete" event until after persistence
+          if (event.type === "complete") {
+            completeEvent = event;
+            continue;
+          }
+
           await stream.writeSSE({
             id: String(eventId++),
             event: event.type,
@@ -82,7 +90,8 @@ export function createCopilotStreamRoutes(deps: {
         });
       }
 
-      // Persist suggestions after streaming completes
+      // Persist suggestions BEFORE sending the "complete" event so the
+      // page refresh (triggered by "complete") finds them in the DB.
       if (collected.length > 0) {
         try {
           await ctx.repositories.dispatcher.replaceScheduleSuggestionsForDate(
@@ -91,8 +100,24 @@ export function createCopilotStreamRoutes(deps: {
             collected,
           );
         } catch {
-          // Suggestions already streamed to client; persistence failure is non-fatal
+          await stream.writeSSE({
+            id: String(eventId++),
+            event: "error",
+            data: JSON.stringify({
+              type: "error",
+              message: "Suggestions generated but failed to save. Please try again.",
+            }),
+          });
         }
+      }
+
+      // Now send the "complete" event so the client can safely refresh
+      if (completeEvent) {
+        await stream.writeSSE({
+          id: String(eventId++),
+          event: completeEvent.type,
+          data: JSON.stringify(completeEvent),
+        });
       }
     });
   });

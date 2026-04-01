@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { useAuth } from "@/hooks/use-auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -236,48 +237,91 @@ function SuggestionCard({
   suggestion,
   disabled,
   onApprove,
+  onModify,
   onDismiss,
 }: {
   suggestion: SuggestionViewModel;
   disabled: boolean;
   onApprove: () => void;
+  onModify: (modification: string) => void;
   onDismiss: () => void;
 }) {
+  const [isModifying, setIsModifying] = useState(false);
+  const [modificationText, setModificationText] = useState("");
+
+  const handleSubmitModification = () => {
+    if (modificationText.trim()) {
+      onModify(modificationText.trim());
+      setIsModifying(false);
+      setModificationText("");
+    }
+  };
+
   return (
     <div
       className={cn(
-        "flex items-start gap-3 rounded-lg border border-l-[3px] bg-card px-4 py-3 shadow-sm transition-colors hover:bg-muted/30",
+        "flex flex-col gap-2 rounded-lg border border-l-[3px] bg-card px-4 py-3 shadow-sm transition-colors hover:bg-muted/30",
         toneBorder[suggestion.priorityTone],
       )}
     >
-      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-foreground/5">
-        <Bot className="h-4 w-4 text-foreground" />
-      </div>
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-medium text-foreground">{suggestion.title}</p>
-          <Badge variant={severityBadge[suggestion.priorityTone] ?? "info"} className="h-5 text-xs capitalize">
-            {suggestion.category}
-          </Badge>
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-foreground/5">
+          <Bot className="h-4 w-4 text-foreground" />
         </div>
-        <p className="text-xs text-muted-foreground">{suggestion.reasoning}</p>
-        <p className="text-xs text-foreground/80">{suggestion.recommendedAction}</p>
-        <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <TrendingUp className="h-3 w-3" />
-            {suggestion.confidenceLabel} confidence
-          </span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium text-foreground">{suggestion.title}</p>
+            <Badge variant={severityBadge[suggestion.priorityTone] ?? "info"} className="h-5 text-xs capitalize">
+              {suggestion.category}
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">{suggestion.reasoning}</p>
+          <p className="text-xs text-foreground/80">{suggestion.recommendedAction}</p>
+          <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <TrendingUp className="h-3 w-3" />
+              {suggestion.confidenceLabel} confidence
+            </span>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" onClick={onApprove} disabled={disabled}>
+            <Check className="h-3 w-3" />
+            Approve
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 gap-1 px-2.5 text-xs"
+            onClick={() => setIsModifying(!isModifying)}
+            disabled={disabled}
+          >
+            <Pencil className="h-3 w-3" />
+            Modify
+          </Button>
+          <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs text-muted-foreground" onClick={onDismiss} disabled={disabled}>
+            Dismiss
+          </Button>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" onClick={onApprove} disabled={disabled}>
-          <Check className="h-3 w-3" />
-          Approve
-        </Button>
-        <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs text-muted-foreground" onClick={onDismiss} disabled={disabled}>
-          Dismiss
-        </Button>
-      </div>
+      {isModifying && (
+        <div className="ml-10 flex items-center gap-2">
+          <Input
+            placeholder="Describe your modification..."
+            value={modificationText}
+            onChange={(e) => setModificationText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") handleSubmitModification(); }}
+            className="h-8 text-xs"
+            autoFocus
+          />
+          <Button size="sm" className="h-8 px-3 text-xs" onClick={handleSubmitModification} disabled={!modificationText.trim()}>
+            Submit
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => { setIsModifying(false); setModificationText(""); }}>
+            Cancel
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -289,7 +333,7 @@ function SuggestionFeed({
 }: {
   suggestions: SuggestionViewModel[];
   isResponding: boolean;
-  onRespond: (suggestionId: string, response: "accepted" | "ignored") => void;
+  onRespond: (suggestionId: string, response: "accepted" | "modified" | "ignored", modification?: string) => void;
 }) {
   const [filter, setFilter] = useState<FeedFilter>("all");
 
@@ -355,6 +399,7 @@ function SuggestionFeed({
             suggestion={suggestion}
             disabled={isResponding}
             onApprove={() => onRespond(suggestion.id, "accepted")}
+            onModify={(modification) => onRespond(suggestion.id, "modified", modification)}
             onDismiss={() => onRespond(suggestion.id, "ignored")}
           />
         ))}
@@ -455,6 +500,8 @@ function DecisionLog({ entries }: { entries: DecisionLogEntryViewModel[] }) {
 }
 
 export function CopilotPage() {
+  const { can } = useAuth();
+  const canWrite = can("copilot", "write");
   const utils = trpc.useUtils();
   const { tenantSettings } = useTenantSettings();
   const timezone = tenantSettings?.timezone ?? null;
@@ -502,6 +549,7 @@ export function CopilotPage() {
   );
 
   const isLoading = pendingQuery.isLoading || recentQuery.isLoading;
+  const queryError = pendingQuery.error || recentQuery.error;
 
   // Refresh tRPC data when stream completes
   useEffect(() => {
@@ -519,10 +567,11 @@ export function CopilotPage() {
     copilotStream.generate(planningDate);
   };
 
-  const handleRespond = (suggestionId: string, response: "accepted" | "ignored") => {
+  const handleRespond = (suggestionId: string, response: "accepted" | "modified" | "ignored", modification?: string) => {
     respondMutation.mutate({
       suggestionId,
       response,
+      ...(modification ? { modification } : {}),
     });
   };
 
@@ -536,27 +585,29 @@ export function CopilotPage() {
               Generate live planning suggestions, review reasoning, and capture dispatcher decisions.
             </p>
           </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Planning Date
-              </p>
-              <Input
-                type="date"
-                value={planningDate}
-                onChange={(event) => setPlanningDate(event.target.value)}
-                className="w-[170px]"
-              />
+          {canWrite && (
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Planning Date
+                </p>
+                <Input
+                  type="date"
+                  value={planningDate}
+                  onChange={(event) => setPlanningDate(event.target.value)}
+                  className="w-[170px]"
+                />
+              </div>
+              <Button
+                className="gap-2"
+                onClick={handleGenerate}
+                disabled={!planningDate || copilotStream.isStreaming}
+              >
+                <Sparkles className="h-4 w-4" />
+                {copilotStream.isStreaming ? "Generating..." : "Generate Suggestions"}
+              </Button>
             </div>
-            <Button
-              className="gap-2"
-              onClick={handleGenerate}
-              disabled={!planningDate || copilotStream.isStreaming}
-            >
-              <Sparkles className="h-4 w-4" />
-              {copilotStream.isStreaming ? "Generating..." : "Generate Suggestions"}
-            </Button>
-          </div>
+          )}
         </div>
 
         <CopilotMetricsBar metrics={metrics} />
@@ -581,12 +632,27 @@ export function CopilotPage() {
               Loading copilot data...
             </CardContent>
           </Card>
+        ) : queryError ? (
+          <Card>
+            <CardContent className="py-12 text-center">
+              <p className="text-sm font-medium text-destructive">Failed to load copilot data</p>
+              <p className="mt-1 text-xs text-muted-foreground">{queryError.message}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => refreshCopilot()}
+              >
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
         ) : (
           <div className="grid gap-6 lg:grid-cols-5">
             <div className="lg:col-span-2">
               <SuggestionFeed
                 suggestions={pendingSuggestions}
-                isResponding={respondMutation.isPending}
+                isResponding={respondMutation.isPending || !canWrite}
                 onRespond={handleRespond}
               />
             </div>
