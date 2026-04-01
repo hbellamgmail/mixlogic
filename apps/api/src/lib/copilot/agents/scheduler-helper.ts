@@ -1,4 +1,4 @@
-import { generateObject, streamText, stepCountIs, tool } from "ai";
+import { generateText, streamText, stepCountIs, tool } from "ai";
 import { z } from "zod";
 
 import type { CopilotStreamEvent } from "@dcop/types";
@@ -11,6 +11,7 @@ import { createCopilotProvider, getCopilotModelId } from "../ai-provider";
 import {
   type GeneratedSuggestion,
   type PlanningSnapshot,
+  RESPONSE_JSON_SCHEMA,
   buildDeterministicCoverageFallback,
   buildDeterministicSuggestionId,
   generatedResponseSchema,
@@ -386,41 +387,69 @@ export async function* runSchedulerHelper(
 
   const entityRef = buildEntityReferenceTable(snapshot);
 
-  const structuredResult = await generateObject({
-    model: provider(modelId),
-    schema: generatedResponseSchema,
-    prompt: [
-      "Based on the following analysis of a ready-mix concrete schedule, generate structured optimization suggestions.",
-      "",
-      "IMPORTANT: You MUST use the exact entity IDs from the reference table below. Do NOT invent IDs.",
-      "",
-      `Planning date: ${planningDate}`,
-      "",
-      "## Entity reference (use these exact IDs)",
-      entityRef,
-      "",
-      "## Analysis from Pass 1",
-      accumulatedReasoning,
-      "",
-      "## Rules",
-      `- action.planningDate must be exactly "${planningDate}".`,
-      "- For reassign_driver: action must include workerId and toPlantId from the reference table.",
-      "- For change_driver_start_time: action must include workerId and toStartTime (HH:MM).",
-      "- For move_order_to_plant: action must include orderId and toPlantId.",
-      "- For flag_capacity_gap: action must include plantId.",
-      "- Prefer generating suggestions when the analysis identified risks, even if coverage is technically met.",
-      "- If the schedule is truly well-balanced with no actionable improvements, return an empty suggestions array.",
-    ].join("\n"),
-    temperature: 0.2,
-  });
+  const structuredPrompt = [
+    "Based on the following analysis of a ready-mix concrete schedule, generate structured optimization suggestions.",
+    "",
+    "IMPORTANT: You MUST use the exact entity IDs from the reference table below. Do NOT invent IDs.",
+    "",
+    `Planning date: ${planningDate}`,
+    "",
+    "## Entity reference (use these exact IDs)",
+    entityRef,
+    "",
+    "## Analysis from Pass 1",
+    accumulatedReasoning,
+    "",
+    "## Output schema",
+    JSON.stringify(RESPONSE_JSON_SCHEMA, null, 2),
+    "",
+    "## Rules",
+    "- Return ONLY a valid JSON object. No markdown fences, no explanation, no trailing text.",
+    `- action.planningDate must be exactly "${planningDate}".`,
+    "- For reassign_driver: action must include workerId and toPlantId from the reference table.",
+    "- For change_driver_start_time: action must include workerId and toStartTime (HH:MM).",
+    "- For move_order_to_plant: action must include orderId and toPlantId.",
+    "- For flag_capacity_gap: action must include plantId.",
+    "- Prefer generating suggestions when the analysis identified risks, even if coverage is technically met.",
+    "- If the schedule is truly well-balanced with no actionable improvements, return: {\"suggestions\":[]}",
+  ].join("\n");
+
+  let parsedResponse: { suggestions: GeneratedSuggestion[] } = { suggestions: [] };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const structuredResult = await generateText({
+      model: provider(modelId),
+      system: "You are a JSON generator. Return only valid JSON matching the requested schema. No markdown fences, no explanation, just the raw JSON object.",
+      prompt: attempt === 0
+        ? structuredPrompt
+        : `${structuredPrompt}\n\nIMPORTANT: Your previous response was not valid JSON. Return ONLY a raw JSON object with a "suggestions" array.`,
+      temperature: 0.2,
+    });
+
+    let rawText = structuredResult.text.trim();
+    if (rawText.startsWith("```")) {
+      rawText = rawText.replace(/^```(?:json)?\s*/, "").replace(/```\s*$/, "").trim();
+    }
+
+    logger.info(`Pass 2 attempt ${attempt + 1}`, { length: rawText.length, preview: rawText.slice(0, 500) });
+
+    try {
+      const parsed = JSON.parse(rawText);
+      parsedResponse = generatedResponseSchema.parse(parsed);
+      logger.info(`Pass 2 attempt ${attempt + 1} parsed OK`, { suggestionCount: parsedResponse.suggestions.length });
+      break;
+    } catch (err) {
+      logger.warn(`Pass 2 attempt ${attempt + 1} parse failed`, { error: String(err), preview: rawText.slice(0, 300) });
+    }
+  }
 
   // ----- Validate and yield suggestions -----
   yield { type: "status", phase: "finalizing", message: "Validating suggestions against live data..." };
 
-  logger.info("Pass 2 generated suggestions", { count: structuredResult.object.suggestions.length });
+  logger.info("Pass 2 suggestions to validate", { count: parsedResponse.suggestions.length });
 
   const validSuggestions: GeneratedSuggestion[] = [];
-  for (const suggestion of structuredResult.object.suggestions) {
+  for (const suggestion of parsedResponse.suggestions) {
     if (validateSuggestionAgainstSnapshot(suggestion, snapshot)) {
       validSuggestions.push(suggestion);
     } else {
@@ -435,7 +464,7 @@ export async function* runSchedulerHelper(
     }
   }
 
-  logger.info("Validation result", { total: structuredResult.object.suggestions.length, valid: validSuggestions.length });
+  logger.info("Validation result", { total: parsedResponse.suggestions.length, valid: validSuggestions.length });
 
   let finalSuggestions: Array<{ id: string; suggestion: GeneratedSuggestion }>;
 
