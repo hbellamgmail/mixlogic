@@ -4,12 +4,14 @@ import {
   Bot,
   Brain,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Database,
   Loader2,
   AlertCircle,
   Sparkles,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -88,35 +90,63 @@ function ToolCallLog({ toolCalls }: { toolCalls: StreamToolCall[] }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Reasoning stream                                                   */
+/*  Reasoning stream — collapsible                                     */
 /* ------------------------------------------------------------------ */
 
 function ReasoningStream({ text, isStreaming }: { text: string; isStreaming: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    if (containerRef.current) {
+    if (isStreaming && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [text]);
+  }, [text, isStreaming]);
 
   if (!text) return null;
 
   return (
     <div className="space-y-1.5">
-      <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        <Brain className="h-3 w-3" />
-        Agent Reasoning
-      </p>
+      <div className="flex items-center justify-between">
+        <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <Brain className="h-3 w-3" />
+          Agent Reasoning
+        </p>
+        {!isStreaming && (
+          <button
+            type="button"
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? (
+              <><ChevronUp className="h-3 w-3" /> Collapse</>
+            ) : (
+              <><ChevronDown className="h-3 w-3" /> Show full</>
+            )}
+          </button>
+        )}
+      </div>
       <div
         ref={containerRef}
-        className="max-h-60 overflow-y-auto rounded-md border bg-muted/30 p-3 font-mono text-xs leading-relaxed text-foreground/90 whitespace-pre-wrap"
+        className={cn(
+          "overflow-y-auto rounded-md border bg-muted/30 p-3 text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap transition-all",
+          isStreaming || expanded ? "max-h-[32rem]" : "max-h-32",
+        )}
       >
         {text}
         {isStreaming && (
           <span className="inline-block h-4 w-1.5 animate-pulse bg-primary ml-0.5 align-text-bottom" />
         )}
       </div>
+      {!isStreaming && !expanded && text.length > 400 && (
+        <button
+          type="button"
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+          onClick={() => setExpanded(true)}
+        >
+          Show full reasoning →
+        </button>
+      )}
     </div>
   );
 }
@@ -124,12 +154,6 @@ function ReasoningStream({ text, isStreaming }: { text: string; isStreaming: boo
 /* ------------------------------------------------------------------ */
 /*  Suggestion preview                                                 */
 /* ------------------------------------------------------------------ */
-
-const severityColor: Record<string, string> = {
-  critical: "text-danger",
-  warning: "text-warning",
-  info: "text-info",
-};
 
 function SuggestionPreviewList({ suggestions }: { suggestions: CopilotStreamEventSuggestion["suggestion"][] }) {
   if (suggestions.length === 0) return null;
@@ -150,7 +174,7 @@ function SuggestionPreviewList({ suggestions }: { suggestions: CopilotStreamEven
               </Badge>
               <span className="ml-auto text-xs text-muted-foreground">{Math.round(s.confidence * 100)}%</span>
             </div>
-            <p className="text-xs text-muted-foreground">{s.reasoning}</p>
+            <p className="text-sm text-muted-foreground">{s.reasoning}</p>
           </div>
         ))}
       </div>
@@ -207,6 +231,14 @@ export function GenerationTrace({
   error,
   onCancel,
 }: GenerationTraceProps) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  // Auto-open details while streaming, collapse on completion
+  useEffect(() => {
+    if (isStreaming) setDetailsOpen(true);
+    else if (isComplete) setDetailsOpen(false);
+  }, [isStreaming, isComplete]);
+
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -220,18 +252,30 @@ export function GenerationTrace({
               </Badge>
             )}
           </CardTitle>
-          {isStreaming && (
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onCancel}>
-              Cancel
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {isStreaming && (
+              <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onCancel}>
+                Cancel
+              </Button>
+            )}
+            {!isStreaming && (phases.length > 0 || reasoningText) && (
+              <button
+                type="button"
+                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                onClick={() => setDetailsOpen((v) => !v)}
+              >
+                {detailsOpen ? (
+                  <><ChevronUp className="h-3 w-3" /> Hide details</>
+                ) : (
+                  <><ChevronDown className="h-3 w-3" /> Show details</>
+                )}
+              </button>
+            )}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <PhaseTimeline phases={phases} isStreaming={isStreaming} />
-        <ToolCallLog toolCalls={toolCalls} />
-        <ReasoningStream text={reasoningText} isStreaming={isStreaming && suggestions.length === 0} />
-        <SuggestionPreviewList suggestions={suggestions} />
+        {/* Always show completion/error banners */}
         {isComplete && completion && (
           <CompletionBanner
             planningDate={completion.planningDate}
@@ -240,6 +284,16 @@ export function GenerationTrace({
           />
         )}
         {error && <ErrorBanner message={error} />}
+
+        {/* Collapsible detail: phases, tools, reasoning, suggestions */}
+        {(isStreaming || detailsOpen) && (
+          <div className="space-y-4">
+            <PhaseTimeline phases={phases} isStreaming={isStreaming} />
+            <ToolCallLog toolCalls={toolCalls} />
+            <ReasoningStream text={reasoningText} isStreaming={isStreaming && suggestions.length === 0} />
+            <SuggestionPreviewList suggestions={suggestions} />
+          </div>
+        )}
       </CardContent>
     </Card>
   );
