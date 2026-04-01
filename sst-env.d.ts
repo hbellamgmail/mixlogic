@@ -6,6 +6,14 @@
 
 declare module "sst" {
   export interface Resource {
+    "AiGatewayApiKey": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
+    "AiGatewayModel": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
     "ApiServer": {
       "service": string
       "type": "sst.aws.Service"

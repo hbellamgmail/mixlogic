@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@dcop/shared": "workspace:*",
-    "drizzle-orm": "*",
+    "drizzle-orm": "^0.45.1",
     "dotenv": "^16.0.0",
     "luxon": "^3.0.0",
     "pg": "^8.0.0",

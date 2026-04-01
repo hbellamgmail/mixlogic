@@ -254,7 +254,7 @@ importers:
         specifier: ^16.0.0
         version: 16.6.1
       drizzle-orm:
-        specifier: '*'
+        specifier: ^0.45.1
         version: 0.45.1(@opentelemetry/api@1.9.0)(@types/pg@8.18.0)(pg@8.20.0)
       luxon:
         specifier: ^3.0.0
