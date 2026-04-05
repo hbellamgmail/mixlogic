@@ -1,6 +1,7 @@
 import type { CopilotStreamEvent, CopilotStreamEventSuggestion } from "@dcop/types";
 import { useCallback, useRef, useState } from "react";
 
+import { getCurrentActiveTenant } from "@/lib/active-tenant";
 import { getDevEmail } from "@/lib/trpc";
 
 export interface StreamPhase {
@@ -42,8 +43,11 @@ const initialState: CopilotStreamState = {
 function getRequestHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "x-tenant-id": "demo-tenant",
   };
+  const tenantId = getCurrentActiveTenant();
+  if (tenantId) {
+    headers["x-tenant-id"] = tenantId;
+  }
   // In dev mode, include the dev user email for auth bypass
   if (import.meta.env.DEV) {
     headers["x-dev-user-email"] = getDevEmail();

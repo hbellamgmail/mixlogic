@@ -881,6 +881,7 @@ export const userRoles = pgTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
+    membershipId: text("membership_id").notNull(),
     roleId: text("role_id").notNull(),
     assignedBy: text("assigned_by"),
     assignedAt: timestamp("assigned_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -888,6 +889,8 @@ export const userRoles = pgTable(
   (table) => ({
     userRoleIdx: uniqueIndex("user_roles_user_role_idx").on(table.userId, table.roleId),
     userIdx: index("user_roles_user_idx").on(table.userId),
+    membershipRoleIdx: uniqueIndex("user_roles_membership_role_idx").on(table.membershipId, table.roleId),
+    membershipIdx: index("user_roles_membership_idx").on(table.membershipId),
     roleIdx: index("user_roles_role_idx").on(table.roleId),
   }),
 );
@@ -901,6 +904,7 @@ export const userPlantScope = pgTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
+    membershipId: text("membership_id").notNull(),
     plantId: text("plant_id").notNull(),
     assignedBy: text("assigned_by"),
     assignedAt: timestamp("assigned_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -908,6 +912,8 @@ export const userPlantScope = pgTable(
   (table) => ({
     userPlantIdx: uniqueIndex("user_plant_scope_user_plant_idx").on(table.userId, table.plantId),
     userIdx: index("user_plant_scope_user_idx").on(table.userId),
+    membershipPlantIdx: uniqueIndex("user_plant_scope_membership_plant_idx").on(table.membershipId, table.plantId),
+    membershipIdx: index("user_plant_scope_membership_idx").on(table.membershipId),
     plantIdx: index("user_plant_scope_plant_idx").on(table.plantId),
   }),
 );

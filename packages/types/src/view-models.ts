@@ -4,7 +4,7 @@ import type {
   Extra, ExtraCalcMethod, ExtraTrigger, ExtraType,
   FeatureFlags, FuelType, JobStatus, Material, MaterialStatus, MaterialType, MaxTruckSize, Mix, MixSpecs, MixStatus,
   OperationalDefaults, OrderPriority, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
-  PriorityTier, Segment, SpecType, Ticket, Truck,
+  PriorityTier, Segment, SpecType, TenantMembership, Ticket, Truck,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
 
@@ -89,6 +89,58 @@ export interface ActivityItemViewModel {
   title: string;
   detail: string;
   time: string;
+}
+
+export interface TenantMemberRoleSummary {
+  id: string;
+  slug: string;
+  name: string;
+  isSystem: boolean;
+}
+
+export type TenantMemberPlantScopeMode = "all" | "selected";
+
+export interface TenantMemberSummary {
+  membershipId: string;
+  userId: string;
+  name: string;
+  email: string;
+  status: TenantMembership["status"];
+  invitedAt: Date;
+  acceptedAt: Date | null;
+  roles: TenantMemberRoleSummary[];
+  plantScopeMode: TenantMemberPlantScopeMode;
+  plantIds: string[];
+  plantNames: string[];
+}
+
+export interface TenantMemberDetail extends TenantMemberSummary {
+  role: TenantMembership["role"];
+  invitedBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type InviteMemberResult =
+  | { outcome: "invited"; member: TenantMemberDetail }
+  | { outcome: "existing_member"; member: TenantMemberDetail };
+
+export interface TenantMemberViewModel extends TenantMemberSummary {
+  statusLabel: string;
+  statusTone: UiTone;
+  invitedAtLabel: string;
+  acceptedAtLabel: string | null;
+  rolesLabel: string;
+  plantScopeLabel: string;
+}
+
+export interface TenantMemberDetailViewModel extends TenantMemberDetail {
+  statusLabel: string;
+  statusTone: UiTone;
+  invitedAtLabel: string;
+  acceptedAtLabel: string | null;
+  rolesLabel: string;
+  plantScopeLabel: string;
 }
 
 export interface QuickLinkViewModel {

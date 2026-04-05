@@ -27,6 +27,16 @@ export function LandingPage() {
           Your account has not been set up yet. Please contact your administrator for access.
         </div>
       )}
+      {error === "no_active_membership" && (
+        <div className="border-b border-destructive/20 bg-destructive/10 px-6 py-3 text-center text-sm text-destructive">
+          Your account authenticated, but it does not have an active tenant membership.
+        </div>
+      )}
+      {error === "revoked_or_suspended" && (
+        <div className="border-b border-destructive/20 bg-destructive/10 px-6 py-3 text-center text-sm text-destructive">
+          Your tenant access is suspended or revoked. Contact your administrator.
+        </div>
+      )}
 
       {/* Hero */}
       <main className="flex flex-1 flex-col items-center justify-center px-6 py-20">

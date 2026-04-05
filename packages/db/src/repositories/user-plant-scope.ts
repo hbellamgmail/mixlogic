@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import type { UserPlantScope } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
-import { userPlantScope } from "../schema";
+import { tenantMemberships, userPlantScope } from "../schema";
 
 /* ------------------------------------------------------------------ */
 /*  Mapper                                                             */
@@ -12,11 +12,29 @@ import { userPlantScope } from "../schema";
 function mapUserPlantScope(row: typeof userPlantScope.$inferSelect): UserPlantScope {
   return {
     id: row.id,
-    userId: row.userId,
+    membershipId: row.membershipId,
     plantId: row.plantId,
     assignedBy: row.assignedBy,
     assignedAt: row.assignedAt,
   };
+}
+
+async function getMembershipUserId(
+  clients: DatabaseClients,
+  membershipId: string,
+): Promise<string> {
+  const db = requireDatabase(clients);
+  const [membership] = await db
+    .select({ userId: tenantMemberships.userId })
+    .from(tenantMemberships)
+    .where(eq(tenantMemberships.id, membershipId))
+    .limit(1);
+
+  if (!membership) {
+    throw new Error(`Membership ${membershipId} not found.`);
+  }
+
+  return membership.userId;
 }
 
 /* ------------------------------------------------------------------ */
@@ -24,14 +42,14 @@ function mapUserPlantScope(row: typeof userPlantScope.$inferSelect): UserPlantSc
 /* ------------------------------------------------------------------ */
 
 export interface UserPlantScopeRepository {
-  listByUser(userId: string): Promise<UserPlantScope[]>;
+  listByMembership(membershipId: string): Promise<UserPlantScope[]>;
   listByPlant(plantId: string): Promise<UserPlantScope[]>;
   /** Assign a plant to a user's scope. Idempotent (skips if already assigned). */
-  assign(id: string, userId: string, plantId: string, assignedBy: string | null): Promise<UserPlantScope | null>;
+  assign(id: string, membershipId: string, plantId: string, assignedBy: string | null): Promise<UserPlantScope | null>;
   /** Remove a plant from a user's scope. Hard delete. */
-  unassign(userId: string, plantId: string): Promise<boolean>;
+  unassign(membershipId: string, plantId: string): Promise<boolean>;
   /** Replace all plant scope entries for a user. */
-  replaceUserScope(userId: string, entries: { id: string; plantId: string }[], assignedBy: string | null): Promise<UserPlantScope[]>;
+  replaceMembershipScope(membershipId: string, entries: { id: string; plantId: string }[], assignedBy: string | null): Promise<UserPlantScope[]>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -40,12 +58,12 @@ export interface UserPlantScopeRepository {
 
 export function createUserPlantScopeRepository(clients: DatabaseClients): UserPlantScopeRepository {
   return {
-    async listByUser(userId) {
+    async listByMembership(membershipId) {
       const db = requireDatabase(clients);
       const rows = await db
         .select()
         .from(userPlantScope)
-        .where(eq(userPlantScope.userId, userId));
+        .where(eq(userPlantScope.membershipId, membershipId));
       return rows.map(mapUserPlantScope);
     },
 
@@ -58,34 +76,43 @@ export function createUserPlantScopeRepository(clients: DatabaseClients): UserPl
       return rows.map(mapUserPlantScope);
     },
 
-    async assign(id, userId, plantId, assignedBy) {
+    async assign(id, membershipId, plantId, assignedBy) {
       const db = requireDatabase(clients);
+      const userId = await getMembershipUserId(clients, membershipId);
       const rows = await db
         .insert(userPlantScope)
-        .values({ id, userId, plantId, assignedBy })
-        .onConflictDoNothing({ target: [userPlantScope.userId, userPlantScope.plantId] })
+        .values({ id, userId, membershipId, plantId, assignedBy })
+        .onConflictDoNothing({ target: [userPlantScope.membershipId, userPlantScope.plantId] })
         .returning();
       return rows.length > 0 ? mapUserPlantScope(rows[0]) : null;
     },
 
-    async unassign(userId, plantId) {
+    async unassign(membershipId, plantId) {
       const db = requireDatabase(clients);
       const rows = await db
         .delete(userPlantScope)
-        .where(and(eq(userPlantScope.userId, userId), eq(userPlantScope.plantId, plantId)))
+        .where(and(eq(userPlantScope.membershipId, membershipId), eq(userPlantScope.plantId, plantId)))
         .returning();
       return rows.length > 0;
     },
 
-    async replaceUserScope(userId, entries, assignedBy) {
+    async replaceMembershipScope(membershipId, entries, assignedBy) {
       const db = requireDatabase(clients);
+      const userId = await getMembershipUserId(clients, membershipId);
+
       await db
         .delete(userPlantScope)
-        .where(eq(userPlantScope.userId, userId));
+        .where(eq(userPlantScope.membershipId, membershipId));
       if (entries.length === 0) return [];
       const rows = await db
         .insert(userPlantScope)
-        .values(entries.map((e) => ({ id: e.id, userId, plantId: e.plantId, assignedBy })))
+        .values(entries.map((e) => ({
+          id: e.id,
+          userId,
+          membershipId,
+          plantId: e.plantId,
+          assignedBy,
+        })))
         .returning();
       return rows.map(mapUserPlantScope);
     },

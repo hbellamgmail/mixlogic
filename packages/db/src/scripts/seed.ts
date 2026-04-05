@@ -406,11 +406,11 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
 
   // --- User ↔ Role assignments ---
   const demoUserRoles = [
-    { id: "ur_demo_001", userId: "usr_demo_admin_001", roleId: "role_demo_admin" },
-    { id: "ur_demo_002", userId: "usr_demo_dispatch_001", roleId: "role_demo_dispatcher" },
-    { id: "ur_demo_003", userId: "usr_demo_plant_001", roleId: "role_demo_plant_manager" },
-    { id: "ur_demo_004", userId: "usr_demo_driver_001", roleId: "role_demo_driver" },
-    { id: "ur_demo_005", userId: "usr_demo_viewer_001", roleId: "role_demo_viewer" },
+    { id: "ur_demo_001", userId: "usr_demo_admin_001", membershipId: "mem_demo_001", roleId: "role_demo_admin" },
+    { id: "ur_demo_002", userId: "usr_demo_dispatch_001", membershipId: "mem_demo_002", roleId: "role_demo_dispatcher" },
+    { id: "ur_demo_003", userId: "usr_demo_plant_001", membershipId: "mem_demo_003", roleId: "role_demo_plant_manager" },
+    { id: "ur_demo_004", userId: "usr_demo_driver_001", membershipId: "mem_demo_004", roleId: "role_demo_driver" },
+    { id: "ur_demo_005", userId: "usr_demo_viewer_001", membershipId: "mem_demo_005", roleId: "role_demo_viewer" },
   ];
   await db.insert(userRoles).values(demoUserRoles);
 

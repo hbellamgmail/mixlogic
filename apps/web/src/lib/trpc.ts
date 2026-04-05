@@ -3,6 +3,7 @@ import { httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 
 import type { AppRouter } from "@dcop/api/routers";
+import { getCurrentActiveTenant } from "./active-tenant";
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -33,9 +34,11 @@ export function createTrpcClient() {
         url: "/trpc",
         transformer: superjson,
         headers() {
-          const h: Record<string, string> = {
-            "x-tenant-id": "demo-tenant",
-          };
+          const h: Record<string, string> = {};
+          const tenantId = getCurrentActiveTenant();
+          if (tenantId) {
+            h["x-tenant-id"] = tenantId;
+          }
           if (import.meta.env.DEV) {
             h["x-dev-user-email"] = currentDevEmail;
           }

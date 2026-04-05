@@ -113,11 +113,14 @@ app.get("/auth/callback", async (c) => {
     const { user: workosUser, sealedSession } = await exchangeCodeForSession(env, code);
     logger.info("Auth callback: code exchanged", { workosUserId: workosUser.id, email: workosUser.email, sealedSessionLength: sealedSession?.length ?? 0 });
 
-    const result = await provisionWorkOSUser(clients, workosUser);
+    const result = await provisionWorkOSUser(env, clients, workosUser, undefined, state.defaultTenantId);
 
-    if (!result) {
-      logger.warn("Auth callback: user not invited", { email: workosUser.email });
-      return c.redirect("/?error=not_invited");
+    if (result.status === "rejected") {
+      logger.warn("Auth callback: rejected authenticated user", {
+        email: workosUser.email,
+        reason: result.reason,
+      });
+      return c.redirect(`/?error=${result.reason}`);
     }
 
     logger.info("Auth callback: user provisioned, setting cookie", { userId: result.user.id });

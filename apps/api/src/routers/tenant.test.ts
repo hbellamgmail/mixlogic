@@ -173,7 +173,9 @@ function makeContext(overrides?: {
 
   return {
     env: {} as Context["env"],
+    requestedTenantId: "tenant_1",
     tenantId: "tenant_1",
+    tenantSelectionRequired: false,
     user: { id: "usr_1" } as Context["user"],
     membership: { role: "admin" } as Context["membership"],
     clients: {} as Context["clients"],
@@ -181,6 +183,7 @@ function makeContext(overrides?: {
     state: {} as Context["state"],
     session: {
       userId: "usr_1",
+      membershipId: "mem_1",
       tenantId: "tenant_1",
       email: "admin@demo.dcop.dev",
       name: "Admin User",
