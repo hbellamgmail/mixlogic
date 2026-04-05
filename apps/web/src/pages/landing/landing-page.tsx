@@ -37,6 +37,11 @@ export function LandingPage() {
           Your tenant access is suspended or revoked. Contact your administrator.
         </div>
       )}
+      {error === "session_expired" && (
+        <div className="border-b border-destructive/20 bg-destructive/10 px-6 py-3 text-center text-sm text-destructive">
+          Your session expired or became invalid. Sign in again to continue.
+        </div>
+      )}
 
       {/* Hero */}
       <main className="flex flex-1 flex-col items-center justify-center px-6 py-20">
