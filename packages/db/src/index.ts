@@ -5,6 +5,7 @@ export * from "./repositories/area";
 export * from "./repositories/dispatcher";
 export * from "./repositories/fleet-config";
 export * from "./repositories/membership";
+export * from "./repositories/member";
 export * from "./repositories/plant-config";
 export * from "./repositories/tenant";
 export * from "./repositories/user";

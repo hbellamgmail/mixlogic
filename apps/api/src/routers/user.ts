@@ -6,6 +6,7 @@ import { z } from "zod";
 import { router, authedProcedure, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
+import { inviteMember } from "../lib/member-management";
 
 export const userRouter = router({
   /** Self-service: any authenticated user can fetch their own session. */
@@ -13,10 +14,35 @@ export const userRouter = router({
     if (!ctx.user) {
       throw new TRPCError({ code: "UNAUTHORIZED", message: "No authenticated user." });
     }
+
+    const memberships = await ctx.repositories.membership.listByUser(ctx.user.id);
+    const membershipsWithTenant = (await Promise.all(
+      memberships.map(async (membership) => {
+        const tenant = await ctx.repositories.tenant.getById(membership.tenantId);
+        if (!tenant) return null;
+
+        return {
+          ...membership,
+          tenant: {
+            id: tenant.id,
+            slug: tenant.slug,
+            name: tenant.name,
+            status: tenant.status,
+          },
+        };
+      }),
+    )).filter((membership): membership is NonNullable<typeof membership> => membership !== null);
+
+    const activeMembership = ctx.membership
+      ? membershipsWithTenant.find((membership) => membership.id === ctx.membership?.id) ?? null
+      : null;
+
     return {
-      ...ctx.user,
-      membership: ctx.membership,
+      user: ctx.user,
+      memberships: membershipsWithTenant,
+      activeMembership,
       session: ctx.session,
+      tenantSelectionRequired: ctx.tenantSelectionRequired,
     };
   }),
 
@@ -61,114 +87,27 @@ export const userRouter = router({
       plantIds: z.array(z.string()).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      // 1. Validate all role IDs belong to this tenant
-      const roleChecks = await Promise.all(
-        input.roleIds.map((id) => ctx.repositories.role.getById(id, ctx.tenantId)),
-      );
-      const invalidRoles = input.roleIds.filter((_, i) => !roleChecks[i]);
-      if (invalidRoles.length > 0) {
+      const result = await inviteMember(ctx, {
+        email: input.email,
+        name: input.name,
+        roleIds: input.roleIds,
+        plantAccessMode: input.plantIds && input.plantIds.length > 0 ? "selected" : "all",
+        plantIds: input.plantIds ?? [],
+      }, { allowExistingMembership: false });
+
+      const member = await ctx.repositories.member.getById(result.membership.id, ctx.tenantId);
+      if (!member) {
         throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `Role(s) not found: ${invalidRoles.join(", ")}`,
+          code: "INTERNAL_SERVER_ERROR",
+          message: `Membership ${result.membership.id} not found after invite.`,
         });
       }
-
-      // 1b. Privilege escalation check — assigner must have all permissions being granted
-      const validRoles = roleChecks.filter((r): r is NonNullable<typeof r> => r !== null);
-      const assignedPermissions = mergePermissions(
-        validRoles.map((r) => ({ slug: r.slug, name: r.name, description: r.description ?? "", isSystem: r.isSystem, permissions: r.permissions })),
-      );
-      if (!canGrantPermissions(ctx.session, assignedPermissions)) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Cannot assign roles with permissions you don't have.",
-        });
-      }
-
-      // 2. Validate all plant IDs if provided
-      if (input.plantIds && input.plantIds.length > 0) {
-        const plantChecks = await Promise.all(
-          input.plantIds.map((id) => ctx.repositories.plant.getById(id, ctx.tenantId)),
-        );
-        const invalidPlants = input.plantIds.filter((_, i) => !plantChecks[i]);
-        if (invalidPlants.length > 0) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `Plant(s) not found: ${invalidPlants.join(", ")}`,
-          });
-        }
-      }
-
-      // 3. Find or create user
-      let user = await ctx.repositories.user.getByEmail(input.email);
-      if (!user) {
-        const userId = generateId("usr");
-        user = await ctx.repositories.user.create(userId, {
-          email: input.email,
-          name: input.name,
-        });
-      }
-
-      // 4. Create membership (idempotent — will fail if already exists)
-      let membership = await ctx.repositories.membership.getByTenantAndUser(ctx.tenantId, user.id);
-      if (!membership) {
-        try {
-          const memId = generateId("mem");
-          membership = await ctx.repositories.membership.create(memId, ctx.tenantId, {
-            userId: user.id,
-            role: "viewer",
-          }, ctx.user.id);
-        } catch (err) {
-          handleUniqueConstraint(err, `User ${input.email} is already a member of this tenant.`);
-        }
-      }
-
-      // 5. Assign roles
-      const roleEntries = input.roleIds.map((roleId) => ({
-        id: generateId("ur"),
-        roleId,
-      }));
-      const assignedRoles = await ctx.repositories.userRole.replaceUserRoles(
-        user.id, roleEntries, ctx.user.id,
-      );
-
-      // 6. Set plant scope (if provided)
-      let plantScope: string[] | "all" = "all";
-      if (input.plantIds && input.plantIds.length > 0) {
-        const scopeEntries = input.plantIds.map((plantId) => ({
-          id: generateId("ups"),
-          plantId,
-        }));
-        await ctx.repositories.userPlantScope.replaceUserScope(
-          user.id, scopeEntries, ctx.user.id,
-        );
-        plantScope = input.plantIds;
-      }
-
-      // 7. Audit log
-      await ctx.repositories.auditLog.append(generateId("aud"), {
-        tenantId: ctx.tenantId,
-        userId: ctx.user.id,
-        resource: "settings",
-        action: "write",
-        entityType: "user",
-        entityId: user.id,
-        detail: {
-          action: "invite",
-          email: input.email,
-          roleIds: input.roleIds,
-          plantIds: input.plantIds ?? null,
-        },
-      });
-
-      // Nudge connected clients to refetch auth session
-      ctx.publish(["auth"]);
 
       return {
-        user,
-        membership,
-        roles: assignedRoles,
-        plantScope,
+        user: result.user,
+        membership: result.membership,
+        roles: member.roles,
+        plantScope: member.plantScopeMode === "all" ? "all" : member.plantIds,
       };
     }),
 
@@ -205,8 +144,8 @@ export const userRouter = router({
 
       // Replace roles
       const roleEntries = input.roleIds.map((roleId) => ({ id: generateId("ur"), roleId }));
-      const assignedRoles = await ctx.repositories.userRole.replaceUserRoles(
-        input.userId, roleEntries, ctx.user.id,
+      const assignedRoles = await ctx.repositories.userRole.replaceMembershipRoles(
+        membership.id, roleEntries, ctx.user.id,
       );
 
       // Audit log

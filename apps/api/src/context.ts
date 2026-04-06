@@ -2,6 +2,7 @@ import {
   createAreaRepository,
   createDispatcherRepository,
   createFleetConfigRepository,
+  createMemberRepository,
   createMembershipRepository,
   createPlantConfigRepository,
   createTenantRepository,
@@ -32,6 +33,7 @@ import {
   type DatabaseClients,
   type DispatcherRepository,
   type FleetConfigRepository,
+  type MemberRepository,
   type PlantConfigRepository,
   type TenantMembershipRepository,
   type TenantRepository,
@@ -64,6 +66,7 @@ import { mergePermissions, PRESET_ROLES, createLogger } from "@dcop/shared";
 import type { TenantMembership, TenantRole, User, UserSession, PresetRoleSlug, RoleDefinition } from "@dcop/types";
 import type { ApiEnv } from "./config";
 import { type InvalidateResource, nudgeBus } from "./lib/event-bus";
+import { resolveMembershipSelection } from "./lib/membership-access";
 import { loadSession } from "./lib/workos";
 import type { ApiRuntimeState } from "./state";
 
@@ -94,7 +97,9 @@ const LEGACY_ROLE_MAP: Record<TenantRole, PresetRoleSlug | null> = {
 
 export interface Context {
   env: ApiEnv;
+  requestedTenantId: string | null;
   tenantId: string;
+  tenantSelectionRequired: boolean;
   user: User | null;
   membership: TenantMembership | null;
   /** RBAC session resolved from user_roles + user_plant_scope. Null if unauthenticated. */
@@ -104,6 +109,7 @@ export interface Context {
     area: AreaRepository;
     dispatcher: DispatcherRepository;
     truck: FleetConfigRepository;
+    member: MemberRepository;
     membership: TenantMembershipRepository;
     plant: PlantConfigRepository;
     tenant: TenantRepository;
@@ -144,12 +150,14 @@ export async function createContext(args: {
   /** Pre-resolved session cookie value from refresh middleware. */
   sessionCookie?: string;
 }): Promise<Context> {
-  let tenantId = args.request.headers.get("x-tenant-id") ?? args.state.defaultTenantId;
+  const requestedTenantId = args.request.headers.get("x-tenant-id");
+  let tenantId = requestedTenantId ?? args.state.defaultTenantId;
 
   const repositories = {
     area: createAreaRepository(args.clients),
     dispatcher: createDispatcherRepository(args.clients),
     truck: createFleetConfigRepository(args.clients),
+    member: createMemberRepository(args.clients),
     membership: createMembershipRepository(args.clients),
     plant: createPlantConfigRepository(args.clients),
     tenant: createTenantRepository(args.clients),
@@ -181,6 +189,18 @@ export async function createContext(args: {
   let user: User | null = null;
   let membership: TenantMembership | null = null;
   let session: UserSession | null = null;
+  let tenantSelectionRequired = false;
+
+  async function resolveMembershipForUser(authenticatedUser: User) {
+    const memberships = await repositories.membership.listByUser(authenticatedUser.id);
+    const resolution = resolveMembershipSelection(memberships, requestedTenantId);
+    membership = resolution.selectedMembership;
+    tenantSelectionRequired = resolution.tenantSelectionRequired;
+
+    if (membership) {
+      tenantId = membership.tenantId;
+    }
+  }
 
   // Production auth: WorkOS sealed session from cookie
   // If the refresh middleware already resolved a fresh cookie, use it directly.
@@ -192,13 +212,7 @@ export async function createContext(args: {
       if (authResult.authenticated) {
         user = await repositories.user.getByWorkosId(authResult.user.id);
         if (user) {
-          membership = await repositories.membership.getByTenantAndUser(tenantId, user.id);
-          // Fallback: if no membership for requested tenant, use the user's first active membership
-          if (!membership) {
-            const all = await repositories.membership.listByUser(user.id);
-            membership = all.find((m) => m.status === "active") ?? all[0] ?? null;
-            if (membership) tenantId = membership.tenantId;
-          }
+          await resolveMembershipForUser(user);
         } else {
           logger.warn("WorkOS user authenticated but not found in DB", { workosUserId: authResult.user.id });
         }
@@ -219,12 +233,7 @@ export async function createContext(args: {
     if (devEmail && args.clients.database.configured) {
       user = await repositories.user.getByEmail(devEmail);
       if (user) {
-        membership = await repositories.membership.getByTenantAndUser(tenantId, user.id);
-        if (!membership) {
-          const all = await repositories.membership.listByUser(user.id);
-          membership = all.find((m) => m.status === "active") ?? all[0] ?? null;
-          if (membership) tenantId = membership.tenantId;
-        }
+        await resolveMembershipForUser(user);
       }
     }
   }
@@ -236,7 +245,9 @@ export async function createContext(args: {
 
   return {
     env: args.env,
+    requestedTenantId,
     tenantId,
+    tenantSelectionRequired,
     user,
     membership,
     session,
@@ -258,7 +269,7 @@ async function resolveSession(
   repositories: Context["repositories"],
 ): Promise<UserSession> {
   // 1. Load RBAC roles from user_roles → roles
-  const userRoleRows = await repositories.userRole.listByUser(user.id);
+  const userRoleRows = await repositories.userRole.listByMembership(membership.id);
   let roleDefinitions: RoleDefinition[] = [];
 
   if (userRoleRows.length > 0) {
@@ -285,7 +296,7 @@ async function resolveSession(
   }
 
   // 3. Load plant scope
-  const scopeRows = await repositories.userPlantScope.listByUser(user.id);
+  const scopeRows = await repositories.userPlantScope.listByMembership(membership.id);
   const plantScope: string[] | "all" = scopeRows.length > 0
     ? scopeRows.map((s) => s.plantId)
     : "all";
@@ -295,6 +306,7 @@ async function resolveSession(
 
   return {
     userId: user.id,
+    membershipId: membership.id,
     tenantId,
     email: user.email,
     name: user.name,

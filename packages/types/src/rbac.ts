@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { Tenant, TenantMembership, User } from "./entities";
+
 /* ------------------------------------------------------------------ */
 /*  Resource & Action unions                                           */
 /* ------------------------------------------------------------------ */
@@ -87,7 +89,7 @@ export interface Role {
 
 export interface UserRole {
   id: string;
-  userId: string;
+  membershipId: string;
   roleId: string;
   assignedBy: string | null;
   assignedAt: Date;
@@ -95,7 +97,7 @@ export interface UserRole {
 
 export interface UserPlantScope {
   id: string;
-  userId: string;
+  membershipId: string;
   plantId: string;
   assignedBy: string | null;
   assignedAt: Date;
@@ -126,12 +128,32 @@ export interface AuditLogEntry {
  */
 export interface UserSession {
   userId: string;
+  membershipId: string;
   tenantId: string;
   email: string;
   name: string;
   roles: RoleDefinition[];
   plantScope: string[] | "all";
   effectivePermissions: PermissionMap;
+}
+
+export interface AuthTenantSummary {
+  id: string;
+  slug: string;
+  name: string;
+  status: Tenant["status"];
+}
+
+export interface AuthTenantMembership extends TenantMembership {
+  tenant: AuthTenantSummary;
+}
+
+export interface AuthBootstrapResponse {
+  user: User;
+  memberships: AuthTenantMembership[];
+  activeMembership: AuthTenantMembership | null;
+  session: UserSession | null;
+  tenantSelectionRequired: boolean;
 }
 
 /* ------------------------------------------------------------------ */

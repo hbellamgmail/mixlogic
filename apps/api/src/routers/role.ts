@@ -96,7 +96,7 @@ export const roleRouter = router({
         // Remove all user_role assignments pointing to this role first
         const assignments = await ctx.repositories.userRole.listByRole(input.roleId);
         for (const assignment of assignments) {
-          await ctx.repositories.userRole.unassign(assignment.userId, input.roleId);
+          await ctx.repositories.userRole.unassign(assignment.membershipId, input.roleId);
         }
 
         const deleted = await ctx.repositories.role.softDelete(input.roleId, ctx.tenantId);

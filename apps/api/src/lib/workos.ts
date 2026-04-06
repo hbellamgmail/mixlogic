@@ -4,11 +4,14 @@ import {
   createUserRepository,
   createMembershipRepository,
   type DatabaseClients,
+  type TenantMembershipRepository,
+  type UserRepository,
 } from "@dcop/db";
-import type { User, TenantMembership } from "@dcop/types";
+import type { User } from "@dcop/types";
 
 import type { ApiEnv } from "../config";
 import { createLogger } from "@dcop/shared";
+import { classifyMembershipAccess } from "./membership-access";
 
 const logger = createLogger("workos");
 
@@ -148,6 +151,10 @@ interface WorkOSUserProfile {
   profilePictureUrl: string | null;
 }
 
+export type ProvisionWorkOSUserResult =
+  | { status: "authorized"; user: User }
+  | { status: "rejected"; reason: "not_invited" | "no_active_membership" | "revoked_or_suspended" };
+
 /**
  * Strict invite-only provisioning (B2B).
  *
@@ -156,16 +163,22 @@ interface WorkOSUserProfile {
  *
  * - If the WorkOS user already has a linked account → update profile, allow login.
  * - If the email matches a pre-created (invited) user → link WorkOS ID, allow login.
- * - Otherwise → reject. No self-registration, ever.
+ * - Otherwise → reject in production. Non-production may auto-provision for local development.
  *
- * Returns null when the user is not authorized (not invited).
+ * Pending memberships are activated on the first successful sign-in.
  */
 export async function provisionWorkOSUser(
+  env: ApiEnv,
   clients: DatabaseClients,
   workosUser: WorkOSUserProfile,
-): Promise<{ user: User; membership: TenantMembership } | null> {
-  const userRepo = createUserRepository(clients);
-  const membershipRepo = createMembershipRepository(clients);
+  repositories?: {
+    user?: UserRepository;
+    membership?: TenantMembershipRepository;
+  },
+  defaultTenantId?: string,
+): Promise<ProvisionWorkOSUserResult> {
+  const userRepo = repositories?.user ?? createUserRepository(clients);
+  const membershipRepo = repositories?.membership ?? createMembershipRepository(clients);
 
   const displayName = [workosUser.firstName, workosUser.lastName].filter(Boolean).join(" ") || workosUser.email;
 
@@ -189,7 +202,11 @@ export async function provisionWorkOSUser(
         avatarUrl: workosUser.profilePictureUrl ?? null,
       }))!;
     } else {
-      // Auto-provision: create user for dev access
+      if (env.NODE_ENV === "production") {
+        return { status: "rejected", reason: "not_invited" };
+      }
+
+      // Auto-provision remains available in non-production environments only.
       const id = `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
       user = await userRepo.create(id, {
         email: workosUser.email,
@@ -197,20 +214,31 @@ export async function provisionWorkOSUser(
         workosUserId: workosUser.id,
         avatarUrl: workosUser.profilePictureUrl ?? null,
       });
+
+      if (defaultTenantId) {
+        await membershipRepo.create(
+          `mem_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+          defaultTenantId,
+          {
+            userId: user.id,
+            role: "admin",
+          },
+          null,
+        );
+      }
     }
   }
 
-  // Find the user's first active membership, or create one in the default tenant
-  const memberships = await membershipRepo.listByUser(user.id);
-  let membership = memberships.find((m) => m.status === "active") ?? memberships[0];
-  if (!membership) {
-    const DEFAULT_TENANT_ID = "tnt_prod_001";
-    const mbrId = `mbr_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-    membership = await membershipRepo.create(mbrId, DEFAULT_TENANT_ID, {
-      userId: user.id,
-      role: "admin",
-    }, null);
+  let memberships = await membershipRepo.listByUser(user.id);
+  if (memberships.some((membership) => membership.status === "pending")) {
+    await membershipRepo.activatePendingForUser(user.id);
+    memberships = await membershipRepo.listByUser(user.id);
   }
 
-  return { user, membership };
+  const accessIssue = classifyMembershipAccess(memberships);
+  if (accessIssue) {
+    return { status: "rejected", reason: accessIssue };
+  }
+
+  return { status: "authorized", user };
 }

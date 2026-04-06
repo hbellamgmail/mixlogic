@@ -31,6 +31,8 @@ export interface TenantMembershipRepository {
   listByTenant(tenantId: string): Promise<TenantMembership[]>;
   listByUser(userId: string): Promise<TenantMembership[]>;
   create(id: string, tenantId: string, data: MembershipCreateInput, invitedBy: string | null): Promise<TenantMembership>;
+  activatePendingForUser(userId: string): Promise<TenantMembership[]>;
+  reinvite(membershipId: string, tenantId: string, invitedBy: string | null): Promise<TenantMembership | null>;
   updateStatus(membershipId: string, tenantId: string, data: MembershipUpdateInput): Promise<TenantMembership | null>;
   changeRole(membershipId: string, tenantId: string, data: RoleChangeInput): Promise<TenantMembership | null>;
 }
@@ -88,11 +90,40 @@ export function createMembershipRepository(clients: DatabaseClients): TenantMemb
           userId: data.userId,
           role: data.role,
           invitedBy,
-          status: "active",
-          acceptedAt: new Date(),
+          status: "pending",
         })
         .returning();
       return mapMembership(row);
+    },
+
+    async activatePendingForUser(userId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .update(tenantMemberships)
+        .set({
+          status: "active",
+          acceptedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(tenantMemberships.userId, userId), eq(tenantMemberships.status, "pending")))
+        .returning();
+      return rows.map(mapMembership);
+    },
+
+    async reinvite(membershipId, tenantId, invitedBy) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .update(tenantMemberships)
+        .set({
+          status: "pending",
+          invitedBy,
+          invitedAt: new Date(),
+          acceptedAt: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(tenantMemberships.id, membershipId), eq(tenantMemberships.tenantId, tenantId)))
+        .returning();
+      return row ? mapMembership(row) : null;
     },
 
     async updateStatus(membershipId, tenantId, data) {

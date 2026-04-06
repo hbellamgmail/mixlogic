@@ -12,6 +12,7 @@ import { canAccess, canGrantPermissions, isPlantInScope, mergePermissions, PRESE
 function makeSession(overrides: Partial<UserSession> = {}): UserSession {
   return {
     userId: "usr_test",
+    membershipId: "mem_test",
     tenantId: "tnt_test",
     email: "test@example.com",
     name: "Test User",

@@ -9,6 +9,7 @@ import { OperationsTab } from "./components/operations-tab";
 import { BillingTab } from "./components/billing-tab";
 import { SecurityTab } from "./components/security-tab";
 import { FeaturesTab } from "./components/features-tab";
+import { PeopleTab } from "./components/people-tab";
 
 export function SettingsPage() {
   const {
@@ -74,7 +75,7 @@ export function SettingsPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage your organization, operations, billing, and security settings.
+            Manage people, organization, operations, billing, and security settings.
           </p>
         </div>
 
@@ -89,8 +90,9 @@ export function SettingsPage() {
         )}
 
         {tenantSettings && (
-          <Tabs defaultValue="organization">
+          <Tabs defaultValue="people">
             <TabsList>
+              <TabsTrigger value="people">People</TabsTrigger>
               <TabsTrigger value="organization">Organization</TabsTrigger>
               <TabsTrigger value="operations">Operations</TabsTrigger>
               <TabsTrigger value="billing">Billing</TabsTrigger>
@@ -98,6 +100,9 @@ export function SettingsPage() {
               <TabsTrigger value="features">Features</TabsTrigger>
             </TabsList>
 
+            <TabsContent value="people">
+              <PeopleTab timezone={tenantSettings.timezone} />
+            </TabsContent>
             <TabsContent value="organization">
               <OrganizationTab
                 data={tenantSettings}

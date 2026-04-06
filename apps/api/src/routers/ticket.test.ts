@@ -156,7 +156,9 @@ function makeContext(args?: {
 
   const ctx = {
     env: {} as Context["env"],
+    requestedTenantId: "tenant_1",
     tenantId: "tenant_1",
+    tenantSelectionRequired: false,
     user: { id: "usr_1" } as Context["user"],
     membership: { role: args?.role ?? "dispatcher" } as Context["membership"],
     clients: {} as Context["clients"],
@@ -164,6 +166,7 @@ function makeContext(args?: {
     state: {} as Context["state"],
     session: {
       userId: "usr_1",
+      membershipId: "mem_1",
       tenantId: "tenant_1",
       email: "test@test.dev",
       name: "Test User",

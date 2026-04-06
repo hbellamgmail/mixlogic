@@ -21,6 +21,7 @@ import { orderRouter } from "./order";
 import { scheduleRouter } from "./schedule";
 import { pricingRouter } from "./pricing";
 import { roleRouter } from "./role";
+import { memberRouter } from "./member";
 
 export const appRouter = router({
   system: systemRouter,
@@ -44,6 +45,7 @@ export const appRouter = router({
   schedule: scheduleRouter,
   pricing: pricingRouter,
   role: roleRouter,
+  member: memberRouter,
 });
 
 export type AppRouter = typeof appRouter;
