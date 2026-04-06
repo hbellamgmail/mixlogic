@@ -1,3 +1,4 @@
+export { and, desc, eq, inArray, isNull } from "drizzle-orm";
 export * from "./client";
 export * from "./env";
 export * from "./repositories/mappers";
@@ -6,6 +7,7 @@ export * from "./repositories/dispatcher";
 export * from "./repositories/fleet-config";
 export * from "./repositories/membership";
 export * from "./repositories/member";
+export * from "./repositories/platform-tenant";
 export * from "./repositories/plant-config";
 export * from "./repositories/tenant";
 export * from "./repositories/user";

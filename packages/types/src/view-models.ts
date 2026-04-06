@@ -4,7 +4,7 @@ import type {
   Extra, ExtraCalcMethod, ExtraTrigger, ExtraType,
   FeatureFlags, FuelType, JobStatus, Material, MaterialStatus, MaterialType, MaxTruckSize, Mix, MixSpecs, MixStatus,
   OperationalDefaults, OrderPriority, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
-  PriorityTier, Segment, SpecType, TenantMembership, Ticket, Truck,
+  PriorityTier, Segment, SpecType, Tenant, TenantMembership, Ticket, Truck,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
 } from "./entities";
 
@@ -141,6 +141,78 @@ export interface TenantMemberDetailViewModel extends TenantMemberDetail {
   acceptedAtLabel: string | null;
   rolesLabel: string;
   plantScopeLabel: string;
+}
+
+export type PlatformTenantStatus = Tenant["status"];
+
+export type PlatformTenantOnboardingState =
+  | "not_started"
+  | "in_progress"
+  | "completed"
+  | "owner_invite_pending";
+
+export interface PlatformOwnerAccessView {
+  membershipId: string;
+  userId: string;
+  name: string;
+  email: string;
+  status: TenantMembership["status"];
+  role: TenantMembership["role"];
+  invitedAt: Date;
+  acceptedAt: Date | null;
+}
+
+export interface PlatformTenantSummary {
+  tenantId: string;
+  slug: string;
+  name: string;
+  status: PlatformTenantStatus;
+  onboardingStep: string | null;
+  onboardingState: PlatformTenantOnboardingState;
+  onboardingCompletedAt: Date | null;
+  timezone: string;
+  planTier: Tenant["planTier"];
+  createdAt: Date;
+  updatedAt: Date;
+  memberCount: number;
+  owner: PlatformOwnerAccessView | null;
+  ownerInvitePending: boolean;
+  needsOwnerAction: boolean;
+  attentionReason: string | null;
+}
+
+export interface PlatformTenantDetail {
+  tenant: Tenant;
+  owner: PlatformOwnerAccessView | null;
+  memberCount: number;
+  ownerInvitePending: boolean;
+  needsOwnerAction: boolean;
+  attentionReason: string | null;
+  onboardingState: PlatformTenantOnboardingState;
+  members: TenantMemberSummary[];
+}
+
+export interface PlatformTenantSummaryViewModel extends PlatformTenantSummary {
+  statusLabel: string;
+  statusTone: UiTone;
+  onboardingLabel: string;
+  onboardingTone: UiTone;
+  createdAtLabel: string;
+  updatedAtLabel: string;
+  ownerLabel: string;
+  ownerStatusLabel: string;
+  ownerStatusTone: UiTone;
+}
+
+export interface PlatformTenantDetailViewModel extends PlatformTenantDetail {
+  statusLabel: string;
+  statusTone: UiTone;
+  onboardingLabel: string;
+  onboardingTone: UiTone;
+  createdAtLabel: string;
+  updatedAtLabel: string;
+  ownerStatusLabel: string;
+  ownerStatusTone: UiTone;
 }
 
 export interface QuickLinkViewModel {

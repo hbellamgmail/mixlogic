@@ -55,6 +55,22 @@ const isAuthed = t.middleware(({ ctx, next }) => {
   });
 });
 
+const isPlatformAdmin = t.middleware(({ ctx, next }) => {
+  if (!ctx.user) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required." });
+  }
+  if (ctx.user.platformRole !== "platform_admin") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Platform admin access required." });
+  }
+
+  return next({
+    ctx: {
+      ...ctx,
+      user: ctx.user,
+    },
+  });
+});
+
 /* ------------------------------------------------------------------ */
 /*  Permission middleware (Phase 2 RBAC)                                */
 /* ------------------------------------------------------------------ */
@@ -153,6 +169,7 @@ export function requireRole(minimumRole: TenantRole) {
 export const router = t.router;
 export const publicProcedure = t.procedure;
 export const authedProcedure = t.procedure.use(isAuthed);
+export const platformProcedure = t.procedure.use(isPlatformAdmin);
 
 /** @deprecated Use permissionProcedure("dispatch", "write") instead. */
 export const dispatcherProcedure = t.procedure.use(requireRole("dispatcher"));

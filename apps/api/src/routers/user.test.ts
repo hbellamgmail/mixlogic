@@ -20,6 +20,7 @@ function makeUser(overrides: Partial<User> = {}): User {
     name: "Dispatch User",
     avatarUrl: null,
     status: "active",
+    platformRole: "member",
     lastLoginAt: null,
     createdAt: new Date("2026-04-01T00:00:00.000Z"),
     updatedAt: new Date("2026-04-01T00:00:00.000Z"),

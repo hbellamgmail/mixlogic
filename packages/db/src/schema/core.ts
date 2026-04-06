@@ -809,6 +809,7 @@ export const users = pgTable(
     name: text("name").notNull(),
     avatarUrl: text("avatar_url"),
     status: text("status").notNull().default("active"),
+    platformRole: text("platform_role").notNull().default("member"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -818,6 +819,7 @@ export const users = pgTable(
     emailIdx: uniqueIndex("users_email_idx").on(table.email),
     workosIdx: uniqueIndex("users_workos_idx").on(table.workosUserId),
     statusIdx: index("users_status_idx").on(table.status),
+    platformRoleIdx: index("users_platform_role_idx").on(table.platformRole),
   }),
 );
 

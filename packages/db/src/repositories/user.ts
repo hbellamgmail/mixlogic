@@ -13,6 +13,7 @@ function mapUser(row: typeof users.$inferSelect): User {
     name: row.name,
     avatarUrl: row.avatarUrl,
     status: row.status as User["status"],
+    platformRole: row.platformRole as User["platformRole"],
     lastLoginAt: row.lastLoginAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
