@@ -5,6 +5,7 @@ import { z } from "zod";
 /* ------------------------------------------------------------------ */
 
 export const userStatusSchema = z.enum(["active", "suspended", "deactivated"]);
+export const platformRoleSchema = z.enum(["member", "platform_admin", "platform_support"]);
 
 export const membershipStatusSchema = z.enum(["pending", "active", "suspended", "revoked"]);
 

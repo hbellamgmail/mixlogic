@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequirePermission } from "@/components/require-permission";
+import { RequirePlatformAdmin } from "@/components/require-platform-admin";
 
 import { CopilotPage } from "@/pages/copilot/copilot-page";
 import { DispatchPage } from "@/pages/dispatch/dispatch-page";
@@ -39,6 +40,8 @@ import { PricingPage } from "@/pages/pricing/pricing-page";
 import { ConnectorsPage } from "@/pages/connectors/connectors-page";
 import { DataSourcesPage } from "@/pages/data-flow/data-sources-page";
 import { DataExportsPage } from "@/pages/data-flow/data-exports-page";
+import { PlatformTenantsPage } from "@/pages/platform-tenants/platform-tenants-page";
+import { PlatformTenantDetailPage } from "@/pages/platform-tenant-detail/platform-tenant-detail-page";
 
 export function App() {
   return (
@@ -46,6 +49,9 @@ export function App() {
       {/* Public — always accessible */}
       <Route path="/" element={<OverviewPage />} />
       <Route path="/track/:trackingCode" element={<TrackingPage />} />
+      <Route path="/platform" element={<RequirePlatformAdmin><Navigate replace to="/platform/tenants" /></RequirePlatformAdmin>} />
+      <Route path="/platform/tenants" element={<RequirePlatformAdmin><PlatformTenantsPage /></RequirePlatformAdmin>} />
+      <Route path="/platform/tenants/:tenantId" element={<RequirePlatformAdmin><PlatformTenantDetailPage /></RequirePlatformAdmin>} />
 
       {/* Operations */}
       <Route path="/dispatch" element={<RequirePermission resource="dispatch" action="read" redirect><DispatchPage /></RequirePermission>} />

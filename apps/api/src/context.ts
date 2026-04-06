@@ -5,6 +5,7 @@ import {
   createMemberRepository,
   createMembershipRepository,
   createPlantConfigRepository,
+  createPlatformTenantRepository,
   createTenantRepository,
   createUserRepository,
   createWorkerConfigRepository,
@@ -35,6 +36,7 @@ import {
   type FleetConfigRepository,
   type MemberRepository,
   type PlantConfigRepository,
+  type PlatformTenantRepository,
   type TenantMembershipRepository,
   type TenantRepository,
   type UserRepository,
@@ -112,6 +114,7 @@ export interface Context {
     member: MemberRepository;
     membership: TenantMembershipRepository;
     plant: PlantConfigRepository;
+    platformTenant: PlatformTenantRepository;
     tenant: TenantRepository;
     user: UserRepository;
     worker: WorkerConfigRepository;
@@ -160,6 +163,7 @@ export async function createContext(args: {
     member: createMemberRepository(args.clients),
     membership: createMembershipRepository(args.clients),
     plant: createPlantConfigRepository(args.clients),
+    platformTenant: createPlatformTenantRepository(args.clients),
     tenant: createTenantRepository(args.clients),
     user: createUserRepository(args.clients),
     worker: createWorkerConfigRepository(args.clients),

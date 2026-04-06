@@ -135,9 +135,30 @@ export const tenantStatusSchema = z.enum([
   "archived",
 ]);
 
+export const platformTenantActionSchema = z.enum(["suspend", "reactivate"]);
+
 /* ------------------------------------------------------------------ */
 /*  Tenant update schema (partial patch)                               */
 /* ------------------------------------------------------------------ */
+
+export const createPlatformTenantSchema = z.object({
+  name: z.string().trim().min(1, "Company name is required.").max(255),
+  slug: z.string().trim().min(3).max(64).regex(/^[a-z0-9-]+$/, "Slug must be lowercase alphanumeric with hyphens."),
+  timezone: z.string().trim().min(1, "Timezone is required."),
+  ownerName: z.string().trim().min(1, "Owner name is required.").max(255),
+  ownerEmail: z.string().trim().email("Enter a valid owner email.").max(320),
+  planTier: planTierSchema.optional(),
+  trialDays: z.number().int().min(1).max(365).optional(),
+});
+
+export const platformTenantStatusUpdateSchema = z.object({
+  tenantId: z.string().min(1),
+  action: platformTenantActionSchema,
+});
+
+export const platformTenantReinviteOwnerSchema = z.object({
+  tenantId: z.string().min(1),
+});
 
 export const tenantOrganizationSchema = z.object({
   // A. Identity
@@ -197,3 +218,6 @@ export type TenantOperationsInput = z.infer<typeof tenantOperationsSchema>;
 export type TenantSecurityInput = z.infer<typeof tenantSecuritySchema>;
 export type FeatureFlagsInput = z.infer<typeof featureFlagsSchema>;
 export type OperationalDefaultsInput = z.infer<typeof operationalDefaultsSchema>;
+export type CreatePlatformTenantInput = z.infer<typeof createPlatformTenantSchema>;
+export type PlatformTenantActionInput = z.infer<typeof platformTenantStatusUpdateSchema>;
+export type PlatformTenantReinviteOwnerInput = z.infer<typeof platformTenantReinviteOwnerSchema>;

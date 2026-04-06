@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Navigate, useLocation } from "react-router-dom";
 import type {
   Action,
   AuthBootstrapResponse,
@@ -31,6 +32,9 @@ interface AuthContextValue {
   session: UserSession | null;
   isLoading: boolean;
   tenantSelectionRequired: boolean;
+  platformRole: User["platformRole"] | null;
+  hasPlatformAccess: boolean;
+  isPlatformAdmin: boolean;
   /** Check a specific permission. Returns false while loading or unauthenticated. */
   can: (resource: Resource, action: Action) => boolean;
   /** The current plant scope. "all" or array of plant IDs. */
@@ -52,6 +56,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 /* ------------------------------------------------------------------ */
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const location = useLocation();
   const [devEmail, setDevEmailState] = useState(getDevEmail);
   const [bootstrapAttempt, setBootstrapAttempt] = useState<string | null>(null);
   const [isApplyingStoredTenant, setIsApplyingStoredTenant] = useState(false);
@@ -68,6 +73,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const memberships = bootstrap?.memberships ?? [];
   const session = bootstrap?.session ?? null;
   const tenantSelectionRequired = bootstrap?.tenantSelectionRequired ?? false;
+  const platformRole = user?.platformRole ?? null;
+  const hasPlatformAccess = platformRole === "platform_admin" || platformRole === "platform_support";
+  const isPlatformAdmin = platformRole === "platform_admin";
+  const isPlatformRoute = location.pathname === "/platform" || location.pathname.startsWith("/platform/");
 
   useEffect(() => {
     if (!user) {
@@ -171,7 +180,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return <LandingPage />;
   }
 
-  if (user && !membership && tenantSelectionRequired) {
+  if (user && !membership && hasPlatformAccess && !isPlatformRoute && !tenantSelectionRequired) {
+    return <Navigate replace to="/platform/tenants" />;
+  }
+
+  if (user && !membership && tenantSelectionRequired && !(hasPlatformAccess && isPlatformRoute)) {
     return (
       <TenantSelectionScreen
         memberships={activeMemberships}
@@ -181,7 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  if (user && !membership) {
+  if (user && !membership && !hasPlatformAccess) {
     return <MembershipAccessScreen message={accessMessage} onLogout={logout} />;
   }
 
@@ -194,6 +207,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         isLoading: meQuery.isLoading,
         tenantSelectionRequired,
+        platformRole,
+        hasPlatformAccess,
+        isPlatformAdmin,
         can,
         plantScope,
         switchDevUser,

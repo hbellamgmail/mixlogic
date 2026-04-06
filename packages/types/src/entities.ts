@@ -1135,6 +1135,7 @@ export interface Tenant {
 /* ------------------------------------------------------------------ */
 
 export type UserStatus = "active" | "suspended" | "deactivated";
+export type PlatformRole = "member" | "platform_admin" | "platform_support";
 
 export type MembershipStatus = "pending" | "active" | "suspended" | "revoked";
 
@@ -1157,6 +1158,7 @@ export interface User {
   name: string;
   avatarUrl: string | null;
   status: UserStatus;
+  platformRole: PlatformRole;
   lastLoginAt: Date | null;
   createdAt: Date;
   updatedAt: Date;

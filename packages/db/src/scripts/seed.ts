@@ -355,7 +355,7 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
 
   // --- Demo Users ---
   const demoUsers = [
-    { id: "usr_demo_admin_001", email: "admin@demo.dcop.dev", name: "Maria Santos", status: "active" },
+    { id: "usr_demo_admin_001", email: "admin@demo.dcop.dev", name: "Maria Santos", status: "active", platformRole: "platform_admin" },
     { id: "usr_demo_dispatch_001", email: "dispatch@demo.dcop.dev", name: "Jake Morrison", status: "active" },
     { id: "usr_demo_plant_001", email: "plant@demo.dcop.dev", name: "Ray Chen", status: "active" },
     { id: "usr_demo_driver_001", email: "driver@demo.dcop.dev", name: "Carlos Rivera", status: "active" },

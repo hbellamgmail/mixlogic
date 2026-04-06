@@ -25,6 +25,7 @@ import {
   Receipt,
   Search,
   Settings,
+  ShieldCheck,
   Sun,
   Truck,
   LogOut,
@@ -257,10 +258,14 @@ interface AppShellProps {
 
 export function AppShell({ children, flush }: AppShellProps) {
   const { theme, toggle } = useTheme();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(getInitialCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const resolvedBottomNav = user?.platformRole === "platform_admin"
+    ? [...bottomNav, { label: "Platform Admin", to: "/platform/tenants", icon: ShieldCheck }]
+    : bottomNav;
 
   // Filter nav items by permission
   const filteredNavGroups = navGroups
@@ -272,7 +277,7 @@ export function AppShell({ children, flush }: AppShellProps) {
     }))
     .filter((group) => group.items.length > 0);
 
-  const filteredBottomNav = bottomNav.filter(
+  const filteredBottomNav = resolvedBottomNav.filter(
     (item) => !item.permission || can(item.permission.resource, item.permission.action),
   );
 
