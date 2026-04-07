@@ -7,7 +7,6 @@ import { truckRouter } from "./truck";
 import { workerRouter } from "./worker";
 import { tenantRouter } from "./tenant";
 import { userRouter } from "./user";
-import { membershipRouter } from "./membership";
 import { ticketRouter } from "./ticket";
 import { copilotRouter } from "./copilot";
 import { trackingRouter } from "./tracking";
@@ -32,7 +31,6 @@ export const appRouter = router({
   worker: workerRouter,
   tenant: tenantRouter,
   user: userRouter,
-  membership: membershipRouter,
   ticket: ticketRouter,
   copilot: copilotRouter,
   tracking: trackingRouter,
