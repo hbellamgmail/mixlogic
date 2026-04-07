@@ -9,6 +9,21 @@ const DRUM_TIME_WARNING_RATIO = 0.85;
 const LOW_MATERIAL_THRESHOLD_PCT = 20;
 const IDLE_ALERT_AFTER_MINUTES = 20;
 
+/* ------------------------------------------------------------------ */
+/*  Plant ops view-model tone thresholds                               */
+/* ------------------------------------------------------------------ */
+/* Used by the plant ops mappers (apps/api/src/lib/mappers/plant-ops). */
+/* Lives here so all operational thresholds stay in one file per      */
+/* CLAUDE.md harness-first guidance.                                   */
+
+export const PLANT_OPS_UTILIZATION_WARNING_PCT = 80;
+export const PLANT_OPS_UTILIZATION_DANGER_PCT = 95;
+export const TURN_TIME_WARNING_MIN = 25;
+export const TURN_TIME_DANGER_MIN = 40;
+export const SILO_RUNWAY_WARNING_HOURS = 4;
+export const SILO_RUNWAY_DANGER_HOURS = 2;
+export const LANE_CYCLE_SLOW_MIN = 12;
+
 function getNow(input: RulesEvaluationInput) {
   return input.now ?? new Date();
 }

@@ -1,7 +1,7 @@
 import { useParams } from "react-router-dom";
 
 import { AppShell } from "@/components/app-shell";
-import { useMockData } from "@/hooks/use-mock-data";
+import { usePlantDashboard } from "@/hooks/use-plant-ops";
 import { CopilotInline } from "@/pages/dispatch/components/copilot-inline";
 
 import { CapacityStrip } from "./components/capacity-strip";
@@ -12,15 +12,26 @@ import { TrucksSection } from "./components/trucks-section";
 
 export function PlantDashboardPage() {
   const { id } = useParams();
-  const data = useMockData();
-  const dashboard = id ? data.plantDashboards[id] : undefined;
+  const { dashboard, isLoading, error } = usePlantDashboard(id);
 
-  if (!dashboard) {
+  if (isLoading && !dashboard) {
+    return (
+      <AppShell>
+        <div className="flex flex-col items-center justify-center gap-3 py-20 text-muted-foreground">
+          <p className="text-sm">Loading plant dashboard…</p>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (error || !dashboard) {
     return (
       <AppShell>
         <div className="flex flex-col items-center justify-center gap-3 py-20 text-muted-foreground">
           <p className="text-lg font-medium">Plant not found</p>
-          <p className="text-sm">No dashboard data available for this plant.</p>
+          <p className="text-sm">
+            {error ? error.message : "No dashboard data available for this plant."}
+          </p>
         </div>
       </AppShell>
     );

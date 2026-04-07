@@ -6,6 +6,11 @@ import { router, permissionProcedure, assertPlantInScope } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
+import {
+  buildPlantDashboardViewModel,
+  buildPlantOpsCardViewModel,
+  filterSuggestionsForPlant,
+} from "../lib/mappers/plant-ops";
 
 export const plantRouter = router({
   list: permissionProcedure("plant_ops", "read").query(({ ctx }) =>
@@ -24,6 +29,47 @@ export const plantRouter = router({
 
   listStatus: permissionProcedure("plant_ops", "read").query(({ ctx }) =>
     ctx.repositories.dispatcher.listPlantStatus(ctx.tenantId)),
+
+  /**
+   * Plant ops listing — one card per plant in the tenant. Real plant rows
+   * + real copilot suggestions; aggregate metrics SYNTHESIZED from existing
+   * plant columns until ticket-based aggregation lands.
+   */
+  listOpsCards: permissionProcedure("plant_ops", "read").query(async ({ ctx }) => {
+    const [plants, allSuggestions] = await Promise.all([
+      ctx.repositories.plant.listByTenant(ctx.tenantId),
+      ctx.repositories.dispatcher.listPendingSuggestions(ctx.tenantId),
+    ]);
+    const now = new Date();
+    return plants.map((plant) =>
+      buildPlantOpsCardViewModel(
+        plant,
+        filterSuggestionsForPlant(allSuggestions, plant.id),
+        now,
+      ),
+    );
+  }),
+
+  /**
+   * Plant ops dashboard for a single plant. Real plant row + real
+   * copilot suggestions; aggregate metrics SYNTHESIZED until
+   * ticket-based aggregation lands.
+   */
+  getDashboard: permissionProcedure("plant_ops", "read")
+    .input(z.object({ plantId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      assertPlantInScope(ctx.session, input.plantId);
+      const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
+      if (!plant) throwNotFound("Plant", input.plantId);
+      const allSuggestions = await ctx.repositories.dispatcher.listPendingSuggestions(
+        ctx.tenantId,
+      );
+      return buildPlantDashboardViewModel(
+        plant,
+        filterSuggestionsForPlant(allSuggestions, input.plantId),
+        new Date(),
+      );
+    }),
 
   getById: permissionProcedure("plant_ops", "read")
     .input(z.object({ plantId: z.string() }))

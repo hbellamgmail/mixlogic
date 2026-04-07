@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
 import { AppShell } from "@/components/app-shell";
-import { useMockData } from "@/hooks/use-mock-data";
+import { usePlantOpsCards } from "@/hooks/use-plant-ops";
 
 import { PlantOpsAggregateBar } from "./components/plant-ops-aggregate-bar";
 import { PlantOpsCard } from "./components/plant-ops-card";
@@ -16,16 +16,16 @@ const tonePriority: Record<string, number> = {
 };
 
 export function PlantOpsPage() {
-  const data = useMockData();
+  const { cards, isLoading, error } = usePlantOpsCards();
 
   const sorted = useMemo(() => {
-    return [...data.plantOpsCards].sort((a, b) => {
+    return [...cards].sort((a, b) => {
       const pa = tonePriority[a.plant.tone] ?? 4;
       const pb = tonePriority[b.plant.tone] ?? 4;
       if (pa !== pb) return pa - pb;
       return a.plant.name.localeCompare(b.plant.name);
     });
-  }, [data.plantOpsCards]);
+  }, [cards]);
 
   return (
     <AppShell>
@@ -37,13 +37,30 @@ export function PlantOpsPage() {
           </p>
         </div>
 
-        <PlantOpsAggregateBar cards={data.plantOpsCards} />
+        {error && (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+            Failed to load plant operations: {error.message}
+          </div>
+        )}
 
-        <div className="space-y-4">
-          {sorted.map((card) => (
-            <PlantOpsCard key={card.plant.id} card={card} />
-          ))}
-        </div>
+        {isLoading && cards.length === 0 ? (
+          <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
+            Loading plant operations…
+          </div>
+        ) : cards.length === 0 ? (
+          <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
+            No plants configured for this tenant.
+          </div>
+        ) : (
+          <>
+            <PlantOpsAggregateBar cards={cards} />
+            <div className="space-y-4">
+              {sorted.map((card) => (
+                <PlantOpsCard key={card.plant.id} card={card} />
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </AppShell>
   );
