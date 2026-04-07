@@ -166,95 +166,96 @@ export function PlatformTenantsPage() {
 
   return (
     <PlatformShell>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Platform Admin</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Create tenants, monitor onboarding, and recover account access.
-            </p>
-          </div>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create Tenant
-          </Button>
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Platform Admin</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Create tenants, monitor onboarding, and recover account access.
+          </p>
         </div>
-
-        {/* Summary metrics */}
-        <MetricCardGrid
-          items={[
-            { label: "Total", value: totalTenants },
-            { label: "Active", value: activeTenants },
-            { label: "Trialing", value: trialingTenants },
-            { label: "Pending Setup", value: pendingSetupTenants },
-            { label: "Needs Owner Action", value: needsOwnerActionTenants },
-            { label: "Suspended", value: suspendedTenants },
-          ]}
-        />
-
-        {/* Attention queue (platform-admin specific) */}
-        <PlatformAttentionQueue
-          tenants={tenants}
-          onOpenTenant={openTenant}
-          onCopyLoginUrl={() => {
-            void handleCopyLoginUrl();
-          }}
-          onReinviteOwner={(tenantId) => {
-            void handleReinviteOwner(tenantId);
-          }}
-        />
-
-        {/* Filters */}
-        <FilterBar
-          dimensions={FILTER_DIMENSIONS}
-          filters={filters}
-          onFiltersChange={setFilters}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          searchPlaceholder="Search by tenant, slug, or owner email"
-        />
-
-        {/* Empty state */}
-        {totalTenants === 0 && (
-          <Card className="flex flex-col items-center justify-center py-16 text-center">
-            <Building2 className="mb-3 h-10 w-10 text-muted-foreground/50" />
-            <p className="text-sm font-medium">No tenants yet</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Create your first tenant to begin onboarding.
-            </p>
-          </Card>
-        )}
-
-        {/* Table */}
-        {filteredTenants.length > 0 && (
-          <div className="overflow-hidden rounded-lg border bg-card">
-            <PlatformTenantTable
-              tenants={filteredTenants}
-              onOpenTenant={openTenant}
-              onCopyLoginUrl={() => {
-                void handleCopyLoginUrl();
-              }}
-              onReinviteOwner={(tenantId) => {
-                void handleReinviteOwner(tenantId);
-              }}
-              onUpdateStatus={(tenantId, action) => {
-                void handleUpdateStatus(tenantId, action);
-              }}
-            />
-          </div>
-        )}
-
-        {/* Filtered empty state */}
-        {totalTenants > 0 && filteredTenants.length === 0 && (
-          <Card className="flex flex-col items-center justify-center py-12 text-center">
-            <p className="text-sm font-medium">No matching tenants</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Try adjusting your filters or search query.
-            </p>
-          </Card>
-        )}
+        <Button onClick={() => setCreateOpen(true)}>
+          <Plus className="mr-2 h-4 w-4" />
+          Create Tenant
+        </Button>
       </div>
+
+      {/* Summary metrics */}
+      <MetricCardGrid
+        items={[
+          { label: "Total", value: totalTenants },
+          { label: "Active", value: activeTenants },
+          { label: "Trialing", value: trialingTenants },
+          { label: "Pending Setup", value: pendingSetupTenants },
+          { label: "Needs Owner Action", value: needsOwnerActionTenants },
+          { label: "Suspended", value: suspendedTenants },
+        ]}
+      />
+
+      {/* Attention queue (platform-admin specific) */}
+      <PlatformAttentionQueue
+        tenants={tenants}
+        onOpenTenant={openTenant}
+        onCopyLoginUrl={() => {
+          void handleCopyLoginUrl();
+        }}
+        onReinviteOwner={(tenantId) => {
+          void handleReinviteOwner(tenantId);
+        }}
+      />
+
+      {/* Filters */}
+      <FilterBar
+        dimensions={FILTER_DIMENSIONS}
+        filters={filters}
+        onFiltersChange={setFilters}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search by tenant, slug, or owner email"
+      />
+
+      {/* Empty state */}
+      {totalTenants === 0 && (
+        <Card className="flex flex-col items-center justify-center py-16 text-center">
+          <Building2 className="mb-3 h-10 w-10 text-muted-foreground/50" />
+          <p className="text-sm font-medium">No tenants yet</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Create your first tenant to begin onboarding.
+          </p>
+        </Card>
+      )}
+
+      {/* Table */}
+      {filteredTenants.length > 0 && (
+        <div className="overflow-hidden rounded-lg border bg-card">
+          <PlatformTenantTable
+            tenants={filteredTenants}
+            onOpenTenant={openTenant}
+            onCopyLoginUrl={() => {
+              void handleCopyLoginUrl();
+            }}
+            onReinviteOwner={(tenantId) => {
+              void handleReinviteOwner(tenantId);
+            }}
+            onUpdateStatus={(tenantId, action) => {
+              void handleUpdateStatus(tenantId, action);
+            }}
+          />
+          <div className="border-t px-4 py-3 text-sm text-muted-foreground">
+            Showing {filteredTenants.length} of {totalTenants} tenants
+          </div>
+        </div>
+      )}
+
+      {/* Filtered empty state */}
+      {totalTenants > 0 && filteredTenants.length === 0 && (
+        <Card className="flex flex-col items-center justify-center py-12 text-center">
+          <p className="text-sm font-medium">No matching tenants</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Try adjusting your filters or search query.
+          </p>
+        </Card>
+      )}
 
       <CreateTenantSheet
         open={createOpen}

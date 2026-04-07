@@ -1,4 +1,5 @@
 import { MoreHorizontal } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import type { PlatformTenantSummaryViewModel } from "@dcop/types";
 
@@ -34,28 +35,17 @@ export function PlatformTenantTable({
   onReinviteOwner,
   onUpdateStatus,
 }: PlatformTenantTableProps) {
-  if (tenants.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed p-8 text-center">
-        <h3 className="text-base font-semibold">No tenants yet</h3>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Create your first tenant to seed roles and prepare the owner invite.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Tenant</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Owner</TableHead>
+          <TableHead className="hidden md:table-cell">Owner</TableHead>
           <TableHead>Onboarding</TableHead>
-          <TableHead>Members</TableHead>
-          <TableHead>Created</TableHead>
-          <TableHead>Updated</TableHead>
+          <TableHead className="hidden lg:table-cell text-right">Members</TableHead>
+          <TableHead className="hidden lg:table-cell">Created</TableHead>
+          <TableHead className="hidden xl:table-cell">Updated</TableHead>
           <TableHead className="w-[56px]" />
         </TableRow>
       </TableHeader>
@@ -64,14 +54,19 @@ export function PlatformTenantTable({
           <TableRow key={tenant.tenantId}>
             <TableCell>
               <div className="space-y-1">
-                <p className="font-medium">{tenant.name}</p>
+                <Link
+                  to={`/platform/tenants/${tenant.tenantId}`}
+                  className="font-medium hover:underline"
+                >
+                  {tenant.name}
+                </Link>
                 <p className="text-xs text-muted-foreground">{tenant.slug}</p>
               </div>
             </TableCell>
             <TableCell>
               <PlatformTenantStatusBadge label={tenant.statusLabel} tone={tenant.statusTone} />
             </TableCell>
-            <TableCell>
+            <TableCell className="hidden md:table-cell">
               <div className="space-y-1">
                 <p className="text-sm">{tenant.ownerLabel}</p>
                 <PlatformTenantStatusBadge label={tenant.ownerStatusLabel} tone={tenant.ownerStatusTone} />
@@ -85,9 +80,9 @@ export function PlatformTenantTable({
                 )}
               </div>
             </TableCell>
-            <TableCell className="text-sm text-muted-foreground">{tenant.memberCount}</TableCell>
-            <TableCell className="text-sm text-muted-foreground">{tenant.createdAtLabel}</TableCell>
-            <TableCell className="text-sm text-muted-foreground">{tenant.updatedAtLabel}</TableCell>
+            <TableCell className="hidden lg:table-cell text-right text-sm text-muted-foreground">{tenant.memberCount}</TableCell>
+            <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">{tenant.createdAtLabel}</TableCell>
+            <TableCell className="hidden xl:table-cell text-sm text-muted-foreground">{tenant.updatedAtLabel}</TableCell>
             <TableCell className="text-right">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
