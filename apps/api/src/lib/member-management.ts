@@ -122,6 +122,57 @@ async function loadMembershipOrThrow(
   return membership;
 }
 
+/**
+ * Refuses to suspend or revoke the last active member who can administer settings.
+ *
+ * Without this guard a self-revoke (or suspending the only admin) would lock the
+ * tenant out of every settings surface, including the People tab itself, with
+ * recovery only via platform admin. The check is intentionally narrow:
+ * - It only fires when the target is currently `active` AND has at least one
+ *   role granting `settings:write`. Pending members have no effective
+ *   permissions; suspended members cannot sign in so they aren't reducing the
+ *   active admin pool.
+ * - "Other active admin" means a different active membership that holds at
+ *   least one role with `settings:write`.
+ */
+async function assertNotLastSettingsAdmin(
+  ctx: MemberManagementContext,
+  targetMembership: TenantMembership,
+): Promise<void> {
+  if (targetMembership.status !== "active") {
+    return;
+  }
+
+  const [allMembers, allRoles] = await Promise.all([
+    ctx.repositories.member.listByTenant(ctx.tenantId),
+    ctx.repositories.role.listByTenant(ctx.tenantId),
+  ]);
+
+  const adminRoleIds = new Set(
+    allRoles.filter((role) => role.permissions.settings?.includes("write")).map((role) => role.id),
+  );
+
+  const targetMember = allMembers.find((member) => member.membershipId === targetMembership.id);
+  const targetIsAdmin = targetMember?.roles.some((role) => adminRoleIds.has(role.id)) ?? false;
+  if (!targetIsAdmin) {
+    return;
+  }
+
+  const otherActiveAdmins = allMembers.filter((member) =>
+    member.membershipId !== targetMembership.id
+    && member.status === "active"
+    && member.roles.some((role) => adminRoleIds.has(role.id)),
+  );
+
+  if (otherActiveAdmins.length === 0) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "Cannot suspend or revoke the last member with settings access. Assign the role to another member first.",
+    });
+  }
+}
+
 async function appendMemberAudit(
   ctx: MemberManagementContext,
   entityId: string,
@@ -262,6 +313,7 @@ export async function updateMemberStatus(
           message: "Only active memberships can be suspended.",
         });
       }
+      await assertNotLastSettingsAdmin(ctx, currentMembership);
       updatedMembership = await ctx.repositories.membership.updateStatus(currentMembership.id, ctx.tenantId, {
         status: "suspended",
       });
@@ -284,6 +336,7 @@ export async function updateMemberStatus(
           message: "Membership is already revoked.",
         });
       }
+      await assertNotLastSettingsAdmin(ctx, currentMembership);
       updatedMembership = await ctx.repositories.membership.updateStatus(currentMembership.id, ctx.tenantId, {
         status: "revoked",
       });

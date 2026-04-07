@@ -137,11 +137,20 @@ function makeSecurityInput(overrides: Partial<TenantSecurityInput> = {}): Tenant
   };
 }
 
+interface AuditAppendCall {
+  resource: string;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  detail: Record<string, unknown> | null;
+}
+
 function makeContext(overrides?: {
   tenant?: Tenant;
   onUpdate?: (input: Record<string, unknown>) => void;
   onUpdateOperations?: (input: TenantOperationsInput) => void;
   onUpdateOperationalDefaults?: () => void;
+  auditCalls?: AuditAppendCall[];
 }) {
   let currentTenant = overrides?.tenant ?? makeTenant();
 
@@ -167,6 +176,27 @@ function makeContext(overrides?: {
       updateOperationalDefaults: async () => {
         overrides?.onUpdateOperationalDefaults?.();
         return currentTenant;
+      },
+    },
+    auditLog: {
+      append: async (
+        _id: string,
+        entry: {
+          resource: string;
+          action: string;
+          entityType: string | null;
+          entityId: string | null;
+          detail: Record<string, unknown> | null;
+        },
+      ) => {
+        overrides?.auditCalls?.push({
+          resource: entry.resource,
+          action: entry.action,
+          entityType: entry.entityType,
+          entityId: entry.entityId,
+          detail: entry.detail,
+        });
+        return undefined as never;
       },
     },
   } as unknown as Context["repositories"];
@@ -261,4 +291,85 @@ test("tenant.updateSecurity persists when SSO is configured", async () => {
   await caller.updateSecurity(makeSecurityInput({ ssoEnabled: true }));
 
   assert.deepEqual(updatedPayload, makeSecurityInput({ ssoEnabled: true }));
+});
+
+/* ------------------------------------------------------------------ */
+/*  Audit logging                                                      */
+/* ------------------------------------------------------------------ */
+
+test("tenant.updateOrganization writes an audit log entry with the input", async () => {
+  const auditCalls: AuditAppendCall[] = [];
+  const caller = tenantRouter.createCaller(makeContext({ auditCalls }));
+
+  await caller.updateOrganization({
+    name: "Acme Ready Mix",
+    legalName: "Acme Ready Mix LLC",
+    logoUrl: null,
+    brandColor: null,
+    companyType: "producer",
+    businessLines: ["ready_mix"],
+    primaryEmail: "ops@acme.test",
+    billingEmail: null,
+    phone: null,
+    website: null,
+    address: null,
+    dotNumber: null,
+    mcNumber: null,
+    nrmcaMemberId: null,
+    taxId: null,
+    naicsCode: null,
+  });
+
+  assert.equal(auditCalls.length, 1);
+  assert.equal(auditCalls[0]?.resource, "settings");
+  assert.equal(auditCalls[0]?.action, "write");
+  assert.equal(auditCalls[0]?.entityType, "tenant");
+  assert.equal(auditCalls[0]?.entityId, "tenant_1");
+  assert.equal((auditCalls[0]?.detail as { action: string }).action, "updateOrganization");
+});
+
+test("tenant.updateSecurity does NOT write an audit log entry when the SSO precondition fails", async () => {
+  const auditCalls: AuditAppendCall[] = [];
+  const caller = tenantRouter.createCaller(
+    makeContext({
+      auditCalls,
+      tenant: makeTenant({
+        ssoProvider: null,
+        ssoConnectionId: null,
+        ssoDomain: null,
+      }),
+    }),
+  );
+
+  await assert.rejects(
+    () => caller.updateSecurity(makeSecurityInput({ ssoEnabled: true })),
+    (error: unknown) =>
+      error instanceof TRPCError
+      && error.code === "BAD_REQUEST"
+      && error.message === "SSO must be configured before it can be enabled.",
+  );
+
+  assert.equal(auditCalls.length, 0);
+});
+
+test("tenant.updateSecurity writes an audit log entry when SSO is enabled successfully", async () => {
+  const auditCalls: AuditAppendCall[] = [];
+  const caller = tenantRouter.createCaller(
+    makeContext({
+      auditCalls,
+      tenant: makeTenant({
+        ssoProvider: "okta",
+        ssoConnectionId: "conn_123",
+        ssoDomain: "acmeready.com",
+      }),
+    }),
+  );
+
+  await caller.updateSecurity(makeSecurityInput({ ssoEnabled: true }));
+
+  assert.equal(auditCalls.length, 1);
+  assert.equal(auditCalls[0]?.resource, "settings");
+  assert.equal(auditCalls[0]?.entityType, "tenant");
+  assert.equal((auditCalls[0]?.detail as { action: string }).action, "updateSecurity");
+  assert.equal(((auditCalls[0]?.detail as { changes: { ssoEnabled: boolean } }).changes).ssoEnabled, true);
 });

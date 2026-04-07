@@ -408,3 +408,206 @@ test("member.updateStatus re-invites a revoked membership", async () => {
   assert.equal(result.status, "pending");
   assert.equal(result.acceptedAt, null);
 });
+
+/* ------------------------------------------------------------------ */
+/*  Last-admin guard                                                   */
+/* ------------------------------------------------------------------ */
+
+const ADMIN_ROLE = {
+  id: "role_admin",
+  tenantId: "tenant_1",
+  slug: "admin",
+  name: "Admin",
+  description: null,
+  isSystem: true,
+  permissions: { settings: ["read", "write", "delete"] },
+  createdAt: new Date("2026-04-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-04-01T00:00:00.000Z"),
+  deletedAt: null,
+} as const;
+
+const VIEWER_ROLE = {
+  id: "role_viewer",
+  tenantId: "tenant_1",
+  slug: "viewer",
+  name: "Viewer",
+  description: null,
+  isSystem: true,
+  permissions: { dispatch: ["read"] },
+  createdAt: new Date("2026-04-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-04-01T00:00:00.000Z"),
+  deletedAt: null,
+} as const;
+
+function makeLastAdminCaller(args: {
+  targetMembership: TenantMembership;
+  members: TenantMemberDetail[];
+  updateStatusCalls?: { membershipId: string; status: string }[];
+}) {
+  return memberRouter.createCaller({
+    env: {} as Context["env"],
+    requestedTenantId: "tenant_1",
+    tenantId: "tenant_1",
+    tenantSelectionRequired: false,
+    user: makeUser(),
+    membership: makeMembership({ id: "mem_admin", userId: "usr_admin", status: "active", acceptedAt: new Date("2026-04-01T00:00:00.000Z") }),
+    session: makeSession(),
+    clients: {} as Context["clients"],
+    repositories: {
+      membership: {
+        getById: async () => args.targetMembership,
+        updateStatus: async (membershipId: string, _tenantId: string, data: { status: string }) => {
+          args.updateStatusCalls?.push({ membershipId, status: data.status });
+          return makeMembership({ id: membershipId, status: data.status as TenantMembership["status"] });
+        },
+      },
+      member: {
+        listByTenant: async () => args.members,
+        getById: async (membershipId: string) => {
+          const found = args.members.find((m) => m.membershipId === membershipId);
+          if (!found) return makeMemberDetail({ membershipId });
+          // Reflect the most recent updateStatus call so the router's post-update fetch sees fresh state.
+          let latestStatus: string | null = null;
+          if (args.updateStatusCalls) {
+            for (let i = args.updateStatusCalls.length - 1; i >= 0; i -= 1) {
+              if (args.updateStatusCalls[i]?.membershipId === membershipId) {
+                latestStatus = args.updateStatusCalls[i]?.status ?? null;
+                break;
+              }
+            }
+          }
+          return latestStatus ? { ...found, status: latestStatus as TenantMemberDetail["status"] } : found;
+        },
+      },
+      role: {
+        listByTenant: async () => [ADMIN_ROLE, VIEWER_ROLE],
+      },
+      auditLog: {
+        append: async () => undefined as never,
+      },
+    } as unknown as Context["repositories"],
+    state: {} as Context["state"],
+    publish: () => undefined,
+  } satisfies Context);
+}
+
+test("member.updateStatus(suspend) blocks the only active settings admin", async () => {
+  const target = makeMembership({ id: "mem_admin_only", status: "active", acceptedAt: new Date("2026-04-02T00:00:00.000Z") });
+  const caller = makeLastAdminCaller({
+    targetMembership: target,
+    members: [
+      makeMemberDetail({
+        membershipId: target.id,
+        status: "active",
+        roles: [{ id: ADMIN_ROLE.id, slug: "admin", name: "Admin", isSystem: true }],
+      }),
+      makeMemberDetail({
+        membershipId: "mem_viewer",
+        status: "active",
+        roles: [{ id: VIEWER_ROLE.id, slug: "viewer", name: "Viewer", isSystem: true }],
+      }),
+    ],
+  });
+
+  await assert.rejects(
+    () => caller.updateStatus({ membershipId: target.id, action: "suspend" }),
+    (error: unknown) =>
+      error instanceof TRPCError
+      && error.code === "BAD_REQUEST"
+      && error.message.includes("last member with settings access"),
+  );
+});
+
+test("member.updateStatus(revoke) blocks the only active settings admin", async () => {
+  const target = makeMembership({ id: "mem_admin_only", status: "active", acceptedAt: new Date("2026-04-02T00:00:00.000Z") });
+  const caller = makeLastAdminCaller({
+    targetMembership: target,
+    members: [
+      makeMemberDetail({
+        membershipId: target.id,
+        status: "active",
+        roles: [{ id: ADMIN_ROLE.id, slug: "admin", name: "Admin", isSystem: true }],
+      }),
+    ],
+  });
+
+  await assert.rejects(
+    () => caller.updateStatus({ membershipId: target.id, action: "revoke" }),
+    (error: unknown) =>
+      error instanceof TRPCError
+      && error.code === "BAD_REQUEST"
+      && error.message.includes("last member with settings access"),
+  );
+});
+
+test("member.updateStatus(suspend) succeeds when a second active admin exists", async () => {
+  const target = makeMembership({ id: "mem_admin_a", status: "active", acceptedAt: new Date("2026-04-02T00:00:00.000Z") });
+  const updateStatusCalls: { membershipId: string; status: string }[] = [];
+  const caller = makeLastAdminCaller({
+    targetMembership: target,
+    updateStatusCalls,
+    members: [
+      makeMemberDetail({
+        membershipId: target.id,
+        status: "active",
+        roles: [{ id: ADMIN_ROLE.id, slug: "admin", name: "Admin", isSystem: true }],
+      }),
+      makeMemberDetail({
+        membershipId: "mem_admin_b",
+        status: "active",
+        roles: [{ id: ADMIN_ROLE.id, slug: "admin", name: "Admin", isSystem: true }],
+      }),
+    ],
+  });
+
+  const result = await caller.updateStatus({ membershipId: target.id, action: "suspend" });
+  assert.equal(result.status, "suspended");
+  assert.deepEqual(updateStatusCalls, [{ membershipId: target.id, status: "suspended" }]);
+});
+
+test("member.updateStatus(revoke) succeeds on a non-admin even when only one admin remains", async () => {
+  const target = makeMembership({ id: "mem_viewer", status: "active", acceptedAt: new Date("2026-04-02T00:00:00.000Z") });
+  const updateStatusCalls: { membershipId: string; status: string }[] = [];
+  const caller = makeLastAdminCaller({
+    targetMembership: target,
+    updateStatusCalls,
+    members: [
+      makeMemberDetail({
+        membershipId: "mem_admin_only",
+        status: "active",
+        roles: [{ id: ADMIN_ROLE.id, slug: "admin", name: "Admin", isSystem: true }],
+      }),
+      makeMemberDetail({
+        membershipId: target.id,
+        status: "active",
+        roles: [{ id: VIEWER_ROLE.id, slug: "viewer", name: "Viewer", isSystem: true }],
+      }),
+    ],
+  });
+
+  const result = await caller.updateStatus({ membershipId: target.id, action: "revoke" });
+  assert.equal(result.status, "revoked");
+  assert.deepEqual(updateStatusCalls, [{ membershipId: target.id, status: "revoked" }]);
+});
+
+test("member.updateStatus(suspend) on a pending membership surfaces the existing state error before the guard runs", async () => {
+  const target = makeMembership({ id: "mem_pending", status: "pending" });
+  const caller = makeLastAdminCaller({
+    targetMembership: target,
+    members: [
+      makeMemberDetail({
+        membershipId: target.id,
+        status: "pending",
+        roles: [{ id: ADMIN_ROLE.id, slug: "admin", name: "Admin", isSystem: true }],
+      }),
+    ],
+  });
+
+  await assert.rejects(
+    () => caller.updateStatus({ membershipId: target.id, action: "suspend" }),
+    (error: unknown) =>
+      error instanceof TRPCError
+      && error.code === "BAD_REQUEST"
+      && error.message.includes("Only active memberships can be suspended"),
+  );
+});

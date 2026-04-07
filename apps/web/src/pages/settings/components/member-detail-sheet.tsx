@@ -15,6 +15,14 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -60,6 +68,13 @@ export function MemberDetailSheet({
   isUpdatingStatus,
 }: MemberDetailSheetProps) {
   const [isEditingAccess, setIsEditingAccess] = useState(false);
+  const [pendingAction, setPendingAction] = useState<{
+    action: UpdateMemberActionInput["action"];
+    title: string;
+    description: string;
+    confirmLabel: string;
+    successMessage: string;
+  } | null>(null);
   const detailQuery = trpc.member.get.useQuery(
     { membershipId: membershipId ?? "" },
     { enabled: open && membershipId !== null },
@@ -93,6 +108,7 @@ export function MemberDetailSheet({
   useEffect(() => {
     if (!open) {
       setIsEditingAccess(false);
+      setPendingAction(null);
       return;
     }
 
@@ -140,6 +156,13 @@ export function MemberDetailSheet({
         description: formatMutationError(error),
       });
     }
+  }
+
+  async function confirmPendingAction() {
+    if (!pendingAction) return;
+    const { action, successMessage } = pendingAction;
+    setPendingAction(null);
+    await handleStatusAction(action, successMessage);
   }
 
   return (
@@ -302,7 +325,13 @@ export function MemberDetailSheet({
                 type="button"
                 variant="destructive"
                 disabled={isUpdatingStatus}
-                onClick={() => handleStatusAction("revoke", "Pending invite revoked.")}
+                onClick={() => setPendingAction({
+                  action: "revoke",
+                  title: "Revoke pending invite?",
+                  description: `${member.name} has not yet accepted this invite. Revoking it cancels the invite. They can be re-invited later.`,
+                  confirmLabel: "Revoke invite",
+                  successMessage: "Pending invite revoked.",
+                })}
               >
                 Revoke
               </Button>
@@ -313,7 +342,13 @@ export function MemberDetailSheet({
                   type="button"
                   variant="outline"
                   disabled={isUpdatingStatus}
-                  onClick={() => handleStatusAction("suspend", "Member suspended.")}
+                  onClick={() => setPendingAction({
+                    action: "suspend",
+                    title: "Suspend this member?",
+                    description: `${member.name} will lose access to this tenant immediately. You can reactivate them at any time.`,
+                    confirmLabel: "Suspend member",
+                    successMessage: "Member suspended.",
+                  })}
                 >
                   Suspend
                 </Button>
@@ -321,7 +356,13 @@ export function MemberDetailSheet({
                   type="button"
                   variant="destructive"
                   disabled={isUpdatingStatus}
-                  onClick={() => handleStatusAction("revoke", "Member revoked.")}
+                  onClick={() => setPendingAction({
+                    action: "revoke",
+                    title: "Revoke this member?",
+                    description: `${member.name} will be removed from this tenant. To restore access you'll need to re-invite them.`,
+                    confirmLabel: "Revoke member",
+                    successMessage: "Member revoked.",
+                  })}
                 >
                   Revoke
                 </Button>
@@ -341,7 +382,13 @@ export function MemberDetailSheet({
                   type="button"
                   variant="destructive"
                   disabled={isUpdatingStatus}
-                  onClick={() => handleStatusAction("revoke", "Member revoked.")}
+                  onClick={() => setPendingAction({
+                    action: "revoke",
+                    title: "Revoke this member?",
+                    description: `${member.name} is currently suspended. Revoking removes them from this tenant. To restore access you'll need to re-invite them.`,
+                    confirmLabel: "Revoke member",
+                    successMessage: "Member revoked.",
+                  })}
                 >
                   Revoke
                 </Button>
@@ -359,6 +406,38 @@ export function MemberDetailSheet({
           </div>
         </SheetFooter>
       </SheetContent>
+
+      <Dialog
+        open={pendingAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingAction(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{pendingAction?.title}</DialogTitle>
+            <DialogDescription>{pendingAction?.description}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setPendingAction(null)}
+              disabled={isUpdatingStatus}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => { void confirmPendingAction(); }}
+              disabled={isUpdatingStatus}
+            >
+              {isUpdatingStatus ? "Working..." : pendingAction?.confirmLabel}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Sheet>
   );
 }

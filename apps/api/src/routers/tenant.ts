@@ -10,6 +10,7 @@ import { TRPCError } from "@trpc/server";
 
 import { router, permissionProcedure } from "../lib/trpc";
 import { throwNotFound } from "../lib/errors";
+import { generateId } from "../lib/id";
 
 export const tenantRouter = router({
   get: permissionProcedure("settings", "read").query(async ({ ctx }) => {
@@ -23,6 +24,15 @@ export const tenantRouter = router({
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.tenant.update(ctx.tenantId, input);
       if (!updated) throwNotFound("Tenant", ctx.tenantId);
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        resource: "settings",
+        action: "write",
+        entityType: "tenant",
+        entityId: ctx.tenantId,
+        detail: { action: "updateGeneric", changes: input },
+      });
       return updated;
     }),
 
@@ -31,6 +41,15 @@ export const tenantRouter = router({
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.tenant.update(ctx.tenantId, input);
       if (!updated) throwNotFound("Tenant", ctx.tenantId);
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        resource: "settings",
+        action: "write",
+        entityType: "tenant",
+        entityId: ctx.tenantId,
+        detail: { action: "updateOrganization", changes: input },
+      });
       return updated;
     }),
 
@@ -39,6 +58,15 @@ export const tenantRouter = router({
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.tenant.updateOperations(ctx.tenantId, input);
       if (!updated) throwNotFound("Tenant", ctx.tenantId);
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        resource: "settings",
+        action: "write",
+        entityType: "tenant",
+        entityId: ctx.tenantId,
+        detail: { action: "updateOperations", changes: input },
+      });
       return updated;
     }),
 
@@ -60,6 +88,15 @@ export const tenantRouter = router({
 
       const updated = await ctx.repositories.tenant.update(ctx.tenantId, input);
       if (!updated) throwNotFound("Tenant", ctx.tenantId);
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        resource: "settings",
+        action: "write",
+        entityType: "tenant",
+        entityId: ctx.tenantId,
+        detail: { action: "updateSecurity", changes: input },
+      });
       return updated;
     }),
 
@@ -68,6 +105,15 @@ export const tenantRouter = router({
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.tenant.updateFeatures(ctx.tenantId, input);
       if (!updated) throwNotFound("Tenant", ctx.tenantId);
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        resource: "settings",
+        action: "write",
+        entityType: "tenant",
+        entityId: ctx.tenantId,
+        detail: { action: "updateFeatures", changes: input },
+      });
       return updated;
     }),
 
@@ -76,6 +122,15 @@ export const tenantRouter = router({
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.repositories.tenant.updateOperationalDefaults(ctx.tenantId, input);
       if (!updated) throwNotFound("Tenant", ctx.tenantId);
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user.id,
+        resource: "settings",
+        action: "write",
+        entityType: "tenant",
+        entityId: ctx.tenantId,
+        detail: { action: "updateOperationalDefaults", changes: input },
+      });
       return updated;
     }),
 });
