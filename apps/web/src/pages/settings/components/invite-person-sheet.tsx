@@ -14,16 +14,15 @@ import { Copy, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { applyValidationIssues, formatMutationError } from "@/lib/form-utils";
 import { MembershipStatusBadge } from "./membership-status-badge";
 import { PlantScopePicker } from "./plant-scope-picker";
@@ -37,7 +36,7 @@ const defaultValues: InviteMemberInput = {
   plantIds: [],
 };
 
-interface InvitePersonDialogProps {
+interface InvitePersonSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   roles: Role[];
@@ -51,7 +50,7 @@ interface InvitePersonDialogProps {
   onCopyLoginUrl: () => void;
 }
 
-export function InvitePersonDialog({
+export function InvitePersonSheet({
   open,
   onOpenChange,
   roles,
@@ -63,7 +62,7 @@ export function InvitePersonDialog({
   onInvite,
   onOpenMemberDetail,
   onCopyLoginUrl,
-}: InvitePersonDialogProps) {
+}: InvitePersonSheetProps) {
   const [invitedMember, setInvitedMember] = useState<TenantMemberDetail | null>(null);
   const {
     register,
@@ -79,9 +78,7 @@ export function InvitePersonDialog({
     defaultValues,
   });
 
-  const plantAccessMode = watch("plantAccessMode");
   const plantIds = watch("plantIds");
-  const roleIds = watch("roleIds");
 
   useEffect(() => {
     if (!open) {
@@ -119,17 +116,19 @@ export function InvitePersonDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
-        {invitedMember ? (
-          <div className="space-y-6">
-            <DialogHeader>
-              <DialogTitle>Invite Ready</DialogTitle>
-              <DialogDescription>
-                The membership is pending until the invited person signs in for the first time.
-              </DialogDescription>
-            </DialogHeader>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full sm:max-w-2xl">
+        <SheetHeader>
+          <SheetTitle>{invitedMember ? "Invite Ready" : "Invite Person"}</SheetTitle>
+          <SheetDescription>
+            {invitedMember
+              ? "The membership is pending until the invited person signs in for the first time."
+              : "Create a pending membership, then copy the login URL and share it manually."}
+          </SheetDescription>
+        </SheetHeader>
 
+        {invitedMember ? (
+          <div className="mt-6 space-y-6">
             <div className="rounded-lg border bg-card p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-1">
@@ -145,7 +144,7 @@ export function InvitePersonDialog({
               <div className="flex flex-col gap-3 sm:flex-row">
                 <Input id="invite-login-url" value={loginUrl} readOnly />
                 <Button type="button" variant="outline" onClick={onCopyLoginUrl}>
-                  <Copy className="h-4 w-4" />
+                  <Copy className="mr-2 h-4 w-4" />
                   Copy URL
                 </Button>
               </div>
@@ -154,24 +153,17 @@ export function InvitePersonDialog({
               </p>
             </div>
 
-            <DialogFooter className="gap-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={resetForAnotherInvite}>
                 Invite Another
               </Button>
               <Button type="button" onClick={() => onOpenChange(false)}>
                 Done
               </Button>
-            </DialogFooter>
+            </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            <DialogHeader>
-              <DialogTitle>Invite Person</DialogTitle>
-              <DialogDescription>
-                Create a pending membership, then copy the login URL and share it manually.
-              </DialogDescription>
-            </DialogHeader>
-
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="invite-name">Full Name</Label>
@@ -226,18 +218,18 @@ export function InvitePersonDialog({
               <p className="text-sm text-muted-foreground">{optionsError}</p>
             )}
 
-            <DialogFooter className="gap-2">
+            <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                <UserPlus className="h-4 w-4" />
+                <UserPlus className="mr-2 h-4 w-4" />
                 {isSubmitting ? "Creating invite..." : "Create Invite"}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         )}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

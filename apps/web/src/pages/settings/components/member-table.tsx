@@ -24,8 +24,6 @@ interface MemberTableProps {
   canManagePeople: boolean;
   onSelectMember: (membershipId: string) => void;
   onCopyLoginUrl: (member: TenantMemberViewModel) => void;
-  emptyTitle: string;
-  emptyMessage: string;
 }
 
 export function MemberTable({
@@ -33,28 +31,17 @@ export function MemberTable({
   canManagePeople,
   onSelectMember,
   onCopyLoginUrl,
-  emptyTitle,
-  emptyMessage,
 }: MemberTableProps) {
-  if (members.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed p-8 text-center">
-        <h3 className="text-base font-semibold">{emptyTitle}</h3>
-        <p className="mt-2 text-sm text-muted-foreground">{emptyMessage}</p>
-      </div>
-    );
-  }
-
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Person</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Roles</TableHead>
-          <TableHead>Plant Access</TableHead>
-          <TableHead>Invited</TableHead>
-          <TableHead>Accepted</TableHead>
+          <TableHead className="hidden md:table-cell">Roles</TableHead>
+          <TableHead className="hidden lg:table-cell">Plant Access</TableHead>
+          <TableHead className="hidden lg:table-cell">Invited</TableHead>
+          <TableHead className="hidden xl:table-cell">Accepted</TableHead>
           <TableHead className="w-[56px]" />
         </TableRow>
       </TableHeader>
@@ -63,21 +50,27 @@ export function MemberTable({
           <TableRow key={member.membershipId}>
             <TableCell>
               <div className="space-y-1">
-                <p className="font-medium">{member.name}</p>
+                <button
+                  type="button"
+                  onClick={() => onSelectMember(member.membershipId)}
+                  className="text-left font-medium hover:underline"
+                >
+                  {member.name}
+                </button>
                 <p className="text-xs text-muted-foreground">{member.email}</p>
               </div>
             </TableCell>
             <TableCell>
               <MembershipStatusBadge label={member.statusLabel} tone={member.statusTone} />
             </TableCell>
-            <TableCell className="max-w-[240px] text-sm text-muted-foreground">
+            <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
               {member.rolesLabel}
             </TableCell>
-            <TableCell className="max-w-[260px] text-sm text-muted-foreground">
+            <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">
               {member.plantScopeLabel}
             </TableCell>
-            <TableCell className="text-sm text-muted-foreground">{member.invitedAtLabel}</TableCell>
-            <TableCell className="text-sm text-muted-foreground">
+            <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">{member.invitedAtLabel}</TableCell>
+            <TableCell className="hidden xl:table-cell text-sm text-muted-foreground">
               {member.acceptedAtLabel ?? "Not yet"}
             </TableCell>
             <TableCell className="text-right">
