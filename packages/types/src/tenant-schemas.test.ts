@@ -97,13 +97,16 @@ test("tenantOperationsSchema treats blank numeric service radius as null", () =>
   assert.equal(parsed.serviceRadiusMiles, null);
 });
 
-test("tenantSecuritySchema clears an empty residency region", () => {
+test("tenantSecuritySchema strips removed dataResidencyRegion field if a client still sends it", () => {
+  // dataResidencyRegion was removed from tenantSecuritySchema. Zod's default is to
+  // strip unknown fields on z.object, so old clients that still send it just get
+  // their value silently dropped — they don't get a validation error.
   const parsed = tenantSecuritySchema.parse({
     ssoEnabled: false,
     mfaRequired: true,
     dataRetentionDays: 365,
-    dataResidencyRegion: "",
-  });
+    dataResidencyRegion: "us-east-1",
+  } as never);
 
-  assert.equal(parsed.dataResidencyRegion, null);
+  assert.equal((parsed as { dataResidencyRegion?: string }).dataResidencyRegion, undefined);
 });

@@ -4,10 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, Controller } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { applyValidationIssues, emptyToNull } from "@/lib/form-utils";
+import { applyValidationIssues } from "@/lib/form-utils";
 
 interface SecurityTabProps {
   data: TenantSettingsViewModel;
@@ -24,16 +23,9 @@ function ReadOnlyStat({ label, value }: { label: string; value: string | number 
   );
 }
 
-const residencyRegions = [
-  { value: "us-east-1", label: "US East" },
-  { value: "us-west-2", label: "US West" },
-  { value: "eu-west-1", label: "EU West" },
-  { value: "ca-central-1", label: "Canada Central" },
-];
-
 type SecurityFormValues = Pick<
   TenantSecurityInput,
-  "ssoEnabled" | "mfaRequired" | "dataRetentionDays" | "dataResidencyRegion"
+  "ssoEnabled" | "mfaRequired" | "dataRetentionDays"
 >;
 
 export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
@@ -43,7 +35,6 @@ export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
       ssoEnabled: data.ssoEnabled,
       mfaRequired: data.mfaRequired,
       dataRetentionDays: data.dataRetentionDays,
-      dataResidencyRegion: data.dataResidencyRegion,
     },
   });
 
@@ -55,7 +46,6 @@ export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
       ssoEnabled: values.ssoEnabled,
       mfaRequired: values.mfaRequired,
       dataRetentionDays: values.dataRetentionDays,
-      dataResidencyRegion: emptyToNull(values.dataResidencyRegion),
     };
 
     try {
@@ -135,46 +125,20 @@ export function SecurityTab({ data, onSave, isSaving }: SecurityTabProps) {
         <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Data Governance
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="dataRetentionDays">Data Retention (days)</Label>
-            <Input
-              id="dataRetentionDays"
-              type="number"
-              min={180}
-              max={3650}
-              {...register("dataRetentionDays", { valueAsNumber: true })}
-            />
-            {errors.dataRetentionDays ? (
-              <p className="text-xs text-destructive">{errors.dataRetentionDays.message}</p>
-            ) : (
-              <p className="text-xs text-muted-foreground">180 to 3,650 days (6 months to 10 years).</p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="dataResidencyRegion">Data Residency Region</Label>
-            <Controller
-              name="dataResidencyRegion"
-              control={control}
-              render={({ field }) => (
-                <Select
-                  value={field.value ?? "__none__"}
-                  onValueChange={(v) => field.onChange(v === "__none__" ? null : v)}
-                >
-                  <SelectTrigger id="dataResidencyRegion">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Not specified</SelectItem>
-                    {residencyRegions.map((r) => (
-                      <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            {errors.dataResidencyRegion && <p className="text-xs text-destructive">{errors.dataResidencyRegion.message}</p>}
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="dataRetentionDays">Data Retention (days)</Label>
+          <Input
+            id="dataRetentionDays"
+            type="number"
+            min={180}
+            max={3650}
+            {...register("dataRetentionDays", { valueAsNumber: true })}
+          />
+          {errors.dataRetentionDays ? (
+            <p className="text-xs text-destructive">{errors.dataRetentionDays.message}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">180 to 3,650 days (6 months to 10 years).</p>
+          )}
         </div>
       </div>
 

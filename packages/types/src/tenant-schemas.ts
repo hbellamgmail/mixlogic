@@ -91,6 +91,35 @@ export const featureFlagsSchema = z.object({
   advancedAnalytics: z.boolean(),
 });
 
+/* ------------------------------------------------------------------ */
+/*  Plan tier ranking + per-feature requirements                       */
+/* ------------------------------------------------------------------ */
+
+/** Numeric ordering of plan tiers. Higher rank = more permissive plan. */
+export const TIER_RANK = {
+  trial: 0,
+  starter: 1,
+  professional: 2,
+  enterprise: 3,
+} as const;
+
+/**
+ * Minimum plan tier required to enable each feature flag. Used by both
+ * the Features tab (to disable toggles) and tenant.updateFeatures (to
+ * reject server-side). The single source of truth lives here so the two
+ * sides cannot drift.
+ */
+export const FEATURE_TIER_REQUIREMENTS: Record<keyof z.infer<typeof featureFlagsSchema>, keyof typeof TIER_RANK> = {
+  qcModule: "starter",
+  gpsTracking: "starter",
+  creditCheck: "professional",
+  driverHos: "starter",
+  asphaltModule: "professional",
+  pumpScheduling: "professional",
+  customerPortal: "professional",
+  advancedAnalytics: "enterprise",
+};
+
 export const operationalDefaultsSchema = z.object({
   defaultDrumTimeLimitMin: z.number().int().min(30).max(180),
   shortLoadThresholdYd: z.number().min(0).max(12),
@@ -120,6 +149,25 @@ export const businessLineSchema = z.enum([
 export const unitSystemSchema = z.enum(["imperial", "metric"]);
 
 export const dispatchModeSchema = z.enum(["manual", "copilot_suggest", "copilot_auto"]);
+
+/**
+ * Supported tenant timezones. Single source of truth shared by the
+ * Operations tab Select and the backend `supportedTimezoneSchema` so the
+ * frontend list and the backend enum can never drift.
+ */
+export const SUPPORTED_TIMEZONES = [
+  { value: "America/New_York",    label: "Eastern (US)" },
+  { value: "America/Chicago",     label: "Central (US)" },
+  { value: "America/Denver",      label: "Mountain (US)" },
+  { value: "America/Los_Angeles", label: "Pacific (US)" },
+  { value: "America/Phoenix",     label: "Arizona (US)" },
+  { value: "America/Anchorage",   label: "Alaska (US)" },
+  { value: "Pacific/Honolulu",    label: "Hawaii (US)" },
+] as const;
+
+export const supportedTimezoneSchema = z.enum(
+  SUPPORTED_TIMEZONES.map((tz) => tz.value) as [string, ...string[]],
+);
 
 export const billingProviderSchema = z.enum(["stripe", "manual", "enterprise"]);
 
@@ -167,9 +215,7 @@ export const tenantOrganizationSchema = z.object({
   logoUrl: nullableUrl(),
   brandColor: nullableHexColor(),
 
-  // B. Business Profile — General
-  companyType: companyTypeSchema,
-  businessLines: z.array(businessLineSchema).min(1, "Select at least one business line."),
+  // B. Contact
   primaryEmail: z.string().trim().min(1, "Primary email is required.").email("Enter a valid email address."),
   billingEmail: nullableEmail(),
   phone: nullableStr(30),
@@ -185,7 +231,7 @@ export const tenantOrganizationSchema = z.object({
 });
 
 export const tenantOperationsSchema = z.object({
-  timezone: z.string().trim().min(1, "Timezone is required."),
+  timezone: supportedTimezoneSchema,
   locale: z.string().trim().min(2).max(10),
   unitSystem: unitSystemSchema,
   currency: z.string().trim().length(3, "Currency must be a 3-letter code."),
@@ -202,10 +248,6 @@ export const tenantSecuritySchema = z.object({
   ssoEnabled: z.boolean(),
   mfaRequired: z.boolean(),
   dataRetentionDays: z.number().int().min(180).max(3650),
-  dataResidencyRegion: z.preprocess((value) => {
-    const trimmed = trimIfString(value);
-    return trimmed === "" ? null : trimmed;
-  }, z.string().nullable().optional()),
 });
 
 export const tenantUpdateSchema = tenantOrganizationSchema.partial()

@@ -1,10 +1,14 @@
 import {
+  FEATURE_TIER_REQUIREMENTS,
+  TIER_RANK,
   featureFlagsSchema,
   operationalDefaultsSchema,
   tenantOperationsSchema,
   tenantOrganizationSchema,
   tenantSecuritySchema,
   tenantUpdateSchema,
+  type FeatureFlagsInput,
+  type PlanTier,
 } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 
@@ -103,6 +107,23 @@ export const tenantRouter = router({
   updateFeatures: permissionProcedure("settings", "write")
     .input(featureFlagsSchema)
     .mutation(async ({ ctx, input }) => {
+      const tenant = await ctx.repositories.tenant.getById(ctx.tenantId);
+      if (!tenant) throwNotFound("Tenant", ctx.tenantId);
+
+      const tenantRank = TIER_RANK[tenant.planTier as PlanTier];
+      const violations = (Object.entries(input) as [keyof FeatureFlagsInput, boolean][])
+        .filter(([key, enabled]) =>
+          enabled && TIER_RANK[FEATURE_TIER_REQUIREMENTS[key]] > tenantRank,
+        )
+        .map(([key]) => key);
+
+      if (violations.length > 0) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `Plan ${tenant.planTier} does not include: ${violations.join(", ")}.`,
+        });
+      }
+
       const updated = await ctx.repositories.tenant.updateFeatures(ctx.tenantId, input);
       if (!updated) throwNotFound("Tenant", ctx.tenantId);
       await ctx.repositories.auditLog.append(generateId("aud"), {

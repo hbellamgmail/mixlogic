@@ -132,7 +132,6 @@ function makeSecurityInput(overrides: Partial<TenantSecurityInput> = {}): Tenant
     ssoEnabled: false,
     mfaRequired: true,
     dataRetentionDays: 365,
-    dataResidencyRegion: "us-east-1",
     ...overrides,
   };
 }
@@ -172,7 +171,7 @@ function makeContext(overrides?: {
         };
         return currentTenant;
       },
-      updateFeatures: async () => currentTenant,
+      updateFeatures: async (_tenantId: string, _input: unknown) => currentTenant,
       updateOperationalDefaults: async () => {
         overrides?.onUpdateOperationalDefaults?.();
         return currentTenant;
@@ -306,8 +305,6 @@ test("tenant.updateOrganization writes an audit log entry with the input", async
     legalName: "Acme Ready Mix LLC",
     logoUrl: null,
     brandColor: null,
-    companyType: "producer",
-    businessLines: ["ready_mix"],
     primaryEmail: "ops@acme.test",
     billingEmail: null,
     phone: null,
@@ -372,4 +369,43 @@ test("tenant.updateSecurity writes an audit log entry when SSO is enabled succes
   assert.equal(auditCalls[0]?.entityType, "tenant");
   assert.equal((auditCalls[0]?.detail as { action: string }).action, "updateSecurity");
   assert.equal(((auditCalls[0]?.detail as { changes: { ssoEnabled: boolean } }).changes).ssoEnabled, true);
+});
+
+/* ------------------------------------------------------------------ */
+/*  Feature flag plan-tier gating                                      */
+/* ------------------------------------------------------------------ */
+
+const ALL_FEATURES_OFF = {
+  qcModule: false,
+  gpsTracking: false,
+  creditCheck: false,
+  driverHos: false,
+  asphaltModule: false,
+  pumpScheduling: false,
+  customerPortal: false,
+  advancedAnalytics: false,
+} as const;
+
+test("tenant.updateFeatures rejects an enterprise-only feature on a trial tenant", async () => {
+  const caller = tenantRouter.createCaller(
+    makeContext({ tenant: makeTenant({ planTier: "trial" }) }),
+  );
+
+  await assert.rejects(
+    () => caller.updateFeatures({ ...ALL_FEATURES_OFF, advancedAnalytics: true }),
+    (error: unknown) =>
+      error instanceof TRPCError
+      && error.code === "FORBIDDEN"
+      && error.message.includes("advancedAnalytics")
+      && error.message.includes("trial"),
+  );
+});
+
+test("tenant.updateFeatures allows a professional-tier feature on a professional tenant", async () => {
+  const caller = tenantRouter.createCaller(
+    makeContext({ tenant: makeTenant({ planTier: "professional" }) }),
+  );
+
+  // Should not throw
+  await caller.updateFeatures({ ...ALL_FEATURES_OFF, creditCheck: true });
 });

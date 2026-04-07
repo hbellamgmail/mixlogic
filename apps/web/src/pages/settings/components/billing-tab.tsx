@@ -24,6 +24,22 @@ function tierVariant(tier: string) {
   }
 }
 
+function UsageBar({ used, limit, label }: { used: number; limit: number; label: string }) {
+  const pct = limit > 0 ? Math.min((used / limit) * 100, 100) : 0;
+  const tone = pct >= 100 ? "bg-destructive" : pct >= 80 ? "bg-warning" : "bg-primary";
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between">
+        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="text-sm font-medium">{used} / {limit}</p>
+      </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+        <div className={`h-full transition-all ${tone}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export function BillingTab({ data }: BillingTabProps) {
   const maskedStripe = data.stripeCustomerId
     ? `${data.stripeCustomerId.slice(0, 4)}${"*".repeat(8)}${data.stripeCustomerId.slice(-4)}`
@@ -49,20 +65,14 @@ export function BillingTab({ data }: BillingTabProps) {
       </div>
 
       {/* Usage */}
-      <div className="rounded-lg border bg-card p-4 space-y-3">
+      <div className="rounded-lg border bg-card p-4 space-y-4">
         <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Current Usage
         </h2>
         <div className="grid gap-6 sm:grid-cols-3">
-          <div className="space-y-1">
-            <p className="text-sm text-muted-foreground">Plants</p>
-            <p className="text-sm font-medium">{data.plantCount} / {data.planPlantLimit}</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm text-muted-foreground">Fleet Size</p>
-            <p className="text-sm font-medium">{data.fleetSize} / {data.planTruckLimit}</p>
-          </div>
-          <Stat label="Drivers" value={data.driverCount} />
+          <UsageBar label="Plants" used={data.plantCount} limit={data.planPlantLimit} />
+          <UsageBar label="Trucks" used={data.fleetSize} limit={data.planTruckLimit} />
+          <UsageBar label="Drivers" used={data.driverCount} limit={data.planSeats} />
         </div>
       </div>
 
@@ -76,10 +86,13 @@ export function BillingTab({ data }: BillingTabProps) {
           <Stat label="Currency" value={data.billingCurrency} />
           <Stat label="Stripe Customer ID" value={maskedStripe} />
         </div>
-        <div className="pt-2">
-          <Button variant="outline" disabled>
+        <div className="space-y-1 pt-2">
+          <Button variant="outline" disabled title="Contact support to change your plan.">
             Manage Subscription
           </Button>
+          <p className="text-xs text-muted-foreground">
+            Self-serve plan changes are coming soon. Contact support to upgrade.
+          </p>
         </div>
       </div>
     </div>

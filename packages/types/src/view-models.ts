@@ -870,8 +870,6 @@ export interface TenantSettingsViewModel {
   legalName: string | null;
   logoUrl: string | null;
   brandColor: string | null;
-  companyType: string;
-  businessLines: string[];
   primaryEmail: string;
   billingEmail: string | null;
   phone: string | null;
@@ -915,7 +913,6 @@ export interface TenantSettingsViewModel {
   ssoDomain: string | null;
   mfaRequired: boolean;
   dataRetentionDays: number;
-  dataResidencyRegion: string | null;
 
   // Features
   features: FeatureFlags;

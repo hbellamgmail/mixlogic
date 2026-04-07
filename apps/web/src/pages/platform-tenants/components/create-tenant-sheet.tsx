@@ -8,13 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -38,8 +31,6 @@ const defaultValues: CreatePlatformTenantInput = {
   timezone: "America/Chicago",
   ownerName: "",
   ownerEmail: "",
-  planTier: "trial",
-  trialDays: 14,
 };
 
 function slugify(value: string) {
@@ -199,42 +190,6 @@ export function CreateTenantSheet({
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="plan-tier">Plan Tier</Label>
-                <Select
-                  value={values.planTier ?? "trial"}
-                  onValueChange={(value) => setValues((current) => ({ ...current, planTier: value as CreatePlatformTenantInput["planTier"] }))}
-                >
-                  <SelectTrigger id="plan-tier">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="trial">Trial</SelectItem>
-                    <SelectItem value="starter">Starter</SelectItem>
-                    <SelectItem value="professional">Professional</SelectItem>
-                    <SelectItem value="enterprise">Enterprise</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="trial-days">Trial Days</Label>
-                <Input
-                  id="trial-days"
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={values.trialDays ?? 14}
-                  onChange={(event) => {
-                    const nextValue = Number(event.target.value);
-                    setValues((current) => ({
-                      ...current,
-                      trialDays: Number.isFinite(nextValue) ? nextValue : 14,
-                    }));
-                  }}
-                  disabled={values.planTier !== "trial"}
-                />
-              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

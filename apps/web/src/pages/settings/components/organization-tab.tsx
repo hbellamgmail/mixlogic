@@ -1,10 +1,9 @@
 import type { TenantOrganizationInput, TenantSettingsViewModel } from "@dcop/types";
 import { tenantOrganizationSchema } from "@dcop/types";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { applyValidationIssues, emptyToNull } from "@/lib/form-utils";
 import { cn } from "@/lib/utils";
@@ -20,8 +19,6 @@ interface OrganizationFormValues {
   legalName: string;
   logoUrl: string;
   brandColor: string;
-  companyType: TenantOrganizationInput["companyType"];
-  businessLines: TenantOrganizationInput["businessLines"];
   primaryEmail: string;
   billingEmail: string;
   phone: string;
@@ -40,27 +37,10 @@ interface OrganizationFormValues {
   naicsCode: string;
 }
 
-const companyTypes = [
-  { value: "producer", label: "Producer" },
-  { value: "contractor", label: "Contractor" },
-  { value: "supplier", label: "Supplier" },
-  { value: "broker", label: "Broker" },
-];
-
-const businessLineOptions = [
-  { value: "ready_mix", label: "Ready-Mix Concrete" },
-  { value: "aggregates", label: "Aggregates" },
-  { value: "asphalt", label: "Asphalt" },
-  { value: "precast", label: "Precast" },
-  { value: "block", label: "Block" },
-  { value: "sand_gravel", label: "Sand & Gravel" },
-];
-
 export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps) {
   const {
     register,
     handleSubmit,
-    control,
     watch,
     setError,
     formState: { errors },
@@ -71,8 +51,6 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
       legalName: data.legalName ?? "",
       logoUrl: data.logoUrl ?? "",
       brandColor: data.brandColor ?? "",
-      companyType: data.companyType as TenantOrganizationInput["companyType"],
-      businessLines: data.businessLines as TenantOrganizationInput["businessLines"],
       primaryEmail: data.primaryEmail,
       billingEmail: data.billingEmail ?? "",
       phone: data.phone ?? "",
@@ -108,8 +86,6 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
       legalName: emptyToNull(values.legalName),
       logoUrl: emptyToNull(values.logoUrl),
       brandColor: emptyToNull(values.brandColor),
-      companyType: values.companyType,
-      businessLines: values.businessLines,
       primaryEmail: values.primaryEmail.trim(),
       billingEmail: emptyToNull(values.billingEmail),
       phone: emptyToNull(values.phone),
@@ -150,60 +126,9 @@ export function OrganizationTab({ data, onSave, isSaving }: OrganizationTabProps
             <Input id="legalName" {...register("legalName")} />
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="slug">Slug</Label>
-            <Input id="slug" value={data.slug} disabled className="text-muted-foreground" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="companyType">Company Type</Label>
-            <Controller
-              name="companyType"
-              control={control}
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="companyType">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {companyTypes.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </div>
-        </div>
         <div className="space-y-2">
-          <Label>Business Lines</Label>
-          <Controller
-            name="businessLines"
-            control={control}
-            render={({ field }) => (
-              <div className="flex flex-wrap gap-3">
-                {businessLineOptions.map((bl) => (
-                  <label key={bl.value} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={field.value?.includes(bl.value as never) ?? false}
-                      onChange={(e) => {
-                        const current = field.value ?? [];
-                        field.onChange(
-                          e.target.checked
-                            ? [...current, bl.value]
-                            : current.filter((v: string) => v !== bl.value),
-                        );
-                      }}
-                      className="h-4 w-4 rounded border-input"
-                    />
-                    {bl.label}
-                  </label>
-                ))}
-              </div>
-            )}
-          />
-          {errors.businessLines && <p className="text-sm text-destructive">{errors.businessLines.message}</p>}
+          <Label htmlFor="slug">Slug</Label>
+          <Input id="slug" value={data.slug} disabled className="text-muted-foreground" />
         </div>
       </div>
 

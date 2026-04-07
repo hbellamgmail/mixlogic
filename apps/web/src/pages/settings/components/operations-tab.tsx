@@ -1,5 +1,5 @@
 import type { TenantOperationsInput, TenantSettingsViewModel } from "@dcop/types";
-import { tenantOperationsSchema } from "@dcop/types";
+import { SUPPORTED_TIMEZONES, tenantOperationsSchema } from "@dcop/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, Controller } from "react-hook-form";
 import { Input } from "@/components/ui/input";
@@ -28,16 +28,6 @@ interface OperationsFormValues {
   hasCentralDispatch: boolean;
   operationalDefaults: TenantOperationsInput["operationalDefaults"];
 }
-
-const timezones = [
-  "America/New_York",
-  "America/Chicago",
-  "America/Denver",
-  "America/Los_Angeles",
-  "America/Phoenix",
-  "America/Anchorage",
-  "Pacific/Honolulu",
-];
 
 const unitSystems = [
   { value: "imperial", label: "Imperial (yd\u00B3, mi, \u00B0F)" },
@@ -117,8 +107,8 @@ export function OperationsTab({ data, onSave, isSaving }: OperationsTabProps) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {timezones.map((tz) => (
-                      <SelectItem key={tz} value={tz}>{tz.replace("_", " ")}</SelectItem>
+                    {SUPPORTED_TIMEZONES.map((tz) => (
+                      <SelectItem key={tz.value} value={tz.value}>{tz.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

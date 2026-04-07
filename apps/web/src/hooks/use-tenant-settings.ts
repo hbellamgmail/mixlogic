@@ -10,8 +10,6 @@ function mapTenantToSettings(tenant: Tenant): TenantSettingsViewModel {
     legalName: tenant.legalName,
     logoUrl: tenant.logoUrl,
     brandColor: tenant.brandColor,
-    companyType: tenant.companyType,
-    businessLines: tenant.businessLines,
     primaryEmail: tenant.primaryEmail ?? "",
     billingEmail: tenant.billingEmail,
     phone: tenant.phone,
@@ -52,7 +50,6 @@ function mapTenantToSettings(tenant: Tenant): TenantSettingsViewModel {
     ssoDomain: tenant.ssoDomain,
     mfaRequired: tenant.mfaRequired,
     dataRetentionDays: tenant.dataRetentionDays,
-    dataResidencyRegion: tenant.dataResidencyRegion,
 
     features: tenant.features,
 
