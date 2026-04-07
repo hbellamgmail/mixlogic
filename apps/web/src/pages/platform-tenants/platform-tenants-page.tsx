@@ -1,38 +1,44 @@
-import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Building2, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
-import type { PlatformTenantOnboardingState, PlatformTenantSummaryViewModel } from "@dcop/types";
-
 import { PlatformShell } from "@/components/platform-shell";
+import { type FilterDimension, type FilterState } from "@/components/faceted-filter";
+import { FilterBar } from "@/components/filter-bar";
+import { MetricCardGrid } from "@/components/metric-card";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
 import { usePlatformTenants } from "@/hooks/use-platform-tenants";
 import { formatMutationError } from "@/lib/form-utils";
 import { PlatformAttentionQueue } from "./components/platform-attention-queue";
-import { CreateTenantDialog } from "./components/create-tenant-dialog";
-import { PlatformKpiStrip } from "./components/platform-kpi-strip";
+import { CreateTenantSheet } from "./components/create-tenant-sheet";
 import { PlatformTenantTable } from "./components/platform-tenant-table";
 
-type StatusFilter = "all" | "pending_setup" | "trialing" | "active" | "suspended";
-type OnboardingFilter = "all" | PlatformTenantOnboardingState;
-
-const statusFilters: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "pending_setup", label: "Pending Setup" },
-  { value: "trialing", label: "Trialing" },
-  { value: "active", label: "Active" },
-  { value: "suspended", label: "Suspended" },
-];
-
-const onboardingFilters: { value: OnboardingFilter; label: string }[] = [
-  { value: "all", label: "All stages" },
-  { value: "not_started", label: "Not started" },
-  { value: "in_progress", label: "In progress" },
-  { value: "completed", label: "Completed" },
-  { value: "owner_invite_pending", label: "Owner invite pending" },
+const FILTER_DIMENSIONS: FilterDimension[] = [
+  {
+    key: "status",
+    label: "Status",
+    options: [
+      { value: "pending_setup", label: "Pending Setup" },
+      { value: "trialing", label: "Trialing" },
+      { value: "active", label: "Active" },
+      { value: "past_due", label: "Past Due" },
+      { value: "suspended", label: "Suspended" },
+      { value: "churned", label: "Churned" },
+      { value: "archived", label: "Archived" },
+    ],
+  },
+  {
+    key: "onboardingState",
+    label: "Onboarding",
+    options: [
+      { value: "not_started", label: "Not started" },
+      { value: "in_progress", label: "In progress" },
+      { value: "completed", label: "Completed" },
+      { value: "owner_invite_pending", label: "Owner invite pending" },
+    ],
+  },
 ];
 
 function getLoginUrl() {
@@ -51,19 +57,27 @@ export function PlatformTenantsPage() {
     updateTenantStatus,
     reinviteOwner,
     createTenantMutation,
-    updateStatusMutation,
-    reinviteOwnerMutation,
   } = usePlatformTenants();
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [onboardingFilter, setOnboardingFilter] = useState<OnboardingFilter>("all");
+  const [filters, setFilters] = useState<FilterState>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
 
-  const loginUrl = getLoginUrl();
+  const loginUrl = useMemo(() => getLoginUrl(), []);
+
+  // Debounce search (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const filteredTenants = useMemo(() => {
-    const normalizedSearch = search.trim().toLowerCase();
+    const normalizedSearch = debouncedSearchQuery.toLowerCase();
+    const statusFilter = filters.status;
+    const onboardingFilter = filters.onboardingState;
 
     return tenants.filter((tenant) => {
       const matchesSearch = normalizedSearch.length === 0
@@ -72,23 +86,32 @@ export function PlatformTenantsPage() {
         || tenant.owner?.email.toLowerCase().includes(normalizedSearch)
         || tenant.owner?.name.toLowerCase().includes(normalizedSearch);
 
-      const matchesStatus = statusFilter === "all" || tenant.status === statusFilter;
-      const matchesOnboarding = onboardingFilter === "all" || tenant.onboardingState === onboardingFilter;
+      const matchesStatus = !statusFilter?.size || statusFilter.has(tenant.status);
+      const matchesOnboarding = !onboardingFilter?.size
+        || onboardingFilter.has(tenant.onboardingState);
 
       return matchesSearch && matchesStatus && matchesOnboarding;
     });
-  }, [onboardingFilter, search, statusFilter, tenants]);
+  }, [debouncedSearchQuery, filters.onboardingState, filters.status, tenants]);
+
+  // Summary metrics
+  const totalTenants = tenants.length;
+  const activeTenants = tenants.filter((t) => t.status === "active").length;
+  const trialingTenants = tenants.filter((t) => t.status === "trialing").length;
+  const pendingSetupTenants = tenants.filter((t) => t.status === "pending_setup").length;
+  const needsOwnerActionTenants = tenants.filter((t) => t.needsOwnerAction).length;
+  const suspendedTenants = tenants.filter((t) => t.status === "suspended").length;
 
   async function handleCreateTenant(input: Parameters<typeof createTenant>[0]) {
     try {
       const created = await createTenant(input);
       toast.success("Tenant created.");
       return created;
-    } catch (error) {
+    } catch (err) {
       toast.error("Couldn't create tenant.", {
-        description: formatMutationError(error),
+        description: formatMutationError(err),
       });
-      throw error;
+      throw err;
     }
   }
 
@@ -96,9 +119,9 @@ export function PlatformTenantsPage() {
     try {
       await updateTenantStatus({ tenantId, action });
       toast.success(action === "suspend" ? "Tenant suspended." : "Tenant reactivated.");
-    } catch (error) {
+    } catch (err) {
       toast.error("Couldn't update tenant status.", {
-        description: formatMutationError(error),
+        description: formatMutationError(err),
       });
     }
   }
@@ -107,9 +130,9 @@ export function PlatformTenantsPage() {
     try {
       await reinviteOwner(tenantId);
       toast.success("Owner invite reopened.");
-    } catch (error) {
+    } catch (err) {
       toast.error("Couldn't re-invite the owner.", {
-        description: formatMutationError(error),
+        description: formatMutationError(err),
       });
     }
   }
@@ -123,87 +146,89 @@ export function PlatformTenantsPage() {
     navigate(`/platform/tenants/${tenantId}`);
   }
 
+  if (isLoading) {
+    return (
+      <PlatformShell>
+        <p className="py-12 text-center text-sm text-muted-foreground">Loading tenants...</p>
+      </PlatformShell>
+    );
+  }
+
+  if (error) {
+    return (
+      <PlatformShell>
+        <p className="py-12 text-center text-sm text-destructive">
+          Failed to load tenants: {error.message}
+        </p>
+      </PlatformShell>
+    );
+  }
+
   return (
     <PlatformShell>
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Platform Admin</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Create tenants, monitor onboarding, and recover account access.
-        </p>
-      </div>
-
-      <PlatformKpiStrip tenants={tenants} />
-
-      <PlatformAttentionQueue
-        tenants={tenants}
-        onOpenTenant={openTenant}
-        onCopyLoginUrl={() => {
-          void handleCopyLoginUrl();
-        }}
-        onReinviteOwner={(tenantId) => {
-          void handleReinviteOwner(tenantId);
-        }}
-      />
-
-      <Card>
-        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
           <div>
-            <CardTitle>Tenant Queue</CardTitle>
-            <CardDescription>
-              Review onboarding progress, owner access, and tenant lifecycle from one control surface.
-            </CardDescription>
+            <h1 className="text-xl font-semibold tracking-tight">Platform Admin</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Create tenants, monitor onboarding, and recover account access.
+            </p>
           </div>
-          <Button type="button" onClick={() => setCreateOpen(true)}>
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
             Create Tenant
           </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-4">
-            <div className="relative w-full max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search by tenant, slug, or owner email"
-                className="pl-9"
-              />
-            </div>
+        </div>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap gap-2">
-                {statusFilters.map((filter) => (
-                  <Button
-                    key={filter.value}
-                    type="button"
-                    size="sm"
-                    variant={statusFilter === filter.value ? "secondary" : "outline"}
-                    onClick={() => setStatusFilter(filter.value)}
-                  >
-                    {filter.label}
-                  </Button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {onboardingFilters.map((filter) => (
-                  <Button
-                    key={filter.value}
-                    type="button"
-                    size="sm"
-                    variant={onboardingFilter === filter.value ? "secondary" : "outline"}
-                    onClick={() => setOnboardingFilter(filter.value)}
-                  >
-                    {filter.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          </div>
+        {/* Summary metrics */}
+        <MetricCardGrid
+          items={[
+            { label: "Total", value: totalTenants },
+            { label: "Active", value: activeTenants },
+            { label: "Trialing", value: trialingTenants },
+            { label: "Pending Setup", value: pendingSetupTenants },
+            { label: "Needs Owner Action", value: needsOwnerActionTenants },
+            { label: "Suspended", value: suspendedTenants },
+          ]}
+        />
 
-          {isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading tenants...</p>
-          ) : error ? (
-            <p className="text-sm text-destructive">Failed to load tenants: {error.message}</p>
-          ) : (
+        {/* Attention queue (platform-admin specific) */}
+        <PlatformAttentionQueue
+          tenants={tenants}
+          onOpenTenant={openTenant}
+          onCopyLoginUrl={() => {
+            void handleCopyLoginUrl();
+          }}
+          onReinviteOwner={(tenantId) => {
+            void handleReinviteOwner(tenantId);
+          }}
+        />
+
+        {/* Filters */}
+        <FilterBar
+          dimensions={FILTER_DIMENSIONS}
+          filters={filters}
+          onFiltersChange={setFilters}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search by tenant, slug, or owner email"
+        />
+
+        {/* Empty state */}
+        {totalTenants === 0 && (
+          <Card className="flex flex-col items-center justify-center py-16 text-center">
+            <Building2 className="mb-3 h-10 w-10 text-muted-foreground/50" />
+            <p className="text-sm font-medium">No tenants yet</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Create your first tenant to begin onboarding.
+            </p>
+          </Card>
+        )}
+
+        {/* Table */}
+        {filteredTenants.length > 0 && (
+          <div className="overflow-hidden rounded-lg border bg-card">
             <PlatformTenantTable
               tenants={filteredTenants}
               onOpenTenant={openTenant}
@@ -217,11 +242,21 @@ export function PlatformTenantsPage() {
                 void handleUpdateStatus(tenantId, action);
               }}
             />
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        )}
 
-      <CreateTenantDialog
+        {/* Filtered empty state */}
+        {totalTenants > 0 && filteredTenants.length === 0 && (
+          <Card className="flex flex-col items-center justify-center py-12 text-center">
+            <p className="text-sm font-medium">No matching tenants</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try adjusting your filters or search query.
+            </p>
+          </Card>
+        )}
+      </div>
+
+      <CreateTenantSheet
         open={createOpen}
         onOpenChange={setCreateOpen}
         isSubmitting={createTenantMutation.isPending}
@@ -232,12 +267,6 @@ export function PlatformTenantsPage() {
           void handleCopyLoginUrl();
         }}
       />
-
-      {(updateStatusMutation.isPending || reinviteOwnerMutation.isPending) && (
-        <p className="text-sm text-muted-foreground">
-          Updating tenant state...
-        </p>
-      )}
     </PlatformShell>
   );
 }

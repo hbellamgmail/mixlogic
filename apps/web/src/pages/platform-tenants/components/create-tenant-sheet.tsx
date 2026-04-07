@@ -5,13 +5,6 @@ import type { CreatePlatformTenantInput, PlatformTenantDetail } from "@dcop/type
 
 import { PlatformTenantStatusBadge } from "@/components/platform-tenant-status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -21,8 +14,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 
-interface CreateTenantDialogProps {
+interface CreateTenantSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isSubmitting: boolean;
@@ -51,7 +51,7 @@ function slugify(value: string) {
     .slice(0, 64);
 }
 
-export function CreateTenantDialog({
+export function CreateTenantSheet({
   open,
   onOpenChange,
   isSubmitting,
@@ -59,7 +59,7 @@ export function CreateTenantDialog({
   onCreateTenant,
   onOpenTenant,
   onCopyLoginUrl,
-}: CreateTenantDialogProps) {
+}: CreateTenantSheetProps) {
   const [values, setValues] = useState<CreatePlatformTenantInput>(defaultValues);
   const [slugEdited, setSlugEdited] = useState(false);
   const [createdTenant, setCreatedTenant] = useState<PlatformTenantDetail | null>(null);
@@ -92,17 +92,19 @@ export function CreateTenantDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[640px]">
-        <DialogHeader>
-          <DialogTitle>Create Tenant</DialogTitle>
-          <DialogDescription>
-            Create a tenant, seed the default roles, and prepare the first owner invite for manual sharing.
-          </DialogDescription>
-        </DialogHeader>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full sm:max-w-2xl">
+        <SheetHeader>
+          <SheetTitle>{createdTenant ? "Tenant Created" : "Create Tenant"}</SheetTitle>
+          <SheetDescription>
+            {createdTenant
+              ? "Share the login URL with the owner to complete first sign-in."
+              : "Create a tenant, seed the default roles, and prepare the first owner invite for manual sharing."}
+          </SheetDescription>
+        </SheetHeader>
 
         {createdTenant ? (
-          <div className="space-y-4">
+          <div className="mt-6 space-y-4">
             <div className="rounded-lg border bg-card p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -125,7 +127,7 @@ export function CreateTenantDialog({
 
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={onCopyLoginUrl}>
-                <Copy className="h-4 w-4" />
+                <Copy className="mr-2 h-4 w-4" />
                 Copy Login URL
               </Button>
               <Button
@@ -135,13 +137,13 @@ export function CreateTenantDialog({
                   onOpenTenant(createdTenant.tenant.id);
                 }}
               >
-                <ExternalLink className="h-4 w-4" />
+                <ExternalLink className="mr-2 h-4 w-4" />
                 Open Tenant
               </Button>
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="mt-6 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="tenant-name">Company Name</Label>
@@ -235,17 +237,17 @@ export function CreateTenantDialog({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
               <Button type="button" disabled={!isValid || isSubmitting} onClick={() => void handleSubmit()}>
-                Create Tenant
+                {isSubmitting ? "Creating..." : "Create Tenant"}
               </Button>
             </div>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
