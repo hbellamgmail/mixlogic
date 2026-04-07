@@ -75,16 +75,8 @@ export function useTenantSettings() {
     onSuccess: invalidateTenant,
   });
 
-  const updateTenant = trpc.tenant.update.useMutation({
-    onSuccess: () => utils.tenant.get.invalidate(),
-  });
-
-  const updateOperationalDefaults = trpc.tenant.updateOperationalDefaults.useMutation({
-    onSuccess: () => utils.tenant.get.invalidate(),
-  });
-
   const updateFeatures = trpc.tenant.updateFeatures.useMutation({
-    onSuccess: () => utils.tenant.get.invalidate(),
+    onSuccess: invalidateTenant,
   });
 
   return {
@@ -95,8 +87,6 @@ export function useTenantSettings() {
     updateOrganization,
     updateOperations,
     updateSecurity,
-    updateTenant,
-    updateOperationalDefaults,
     updateFeatures,
   };
 }
