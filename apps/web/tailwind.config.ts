@@ -81,6 +81,8 @@ export default {
       boxShadow: {
         app: "var(--shadow-app)",
         card: "var(--shadow-card)",
+        "landing-card": "var(--shadow-landing-card)",
+        "landing-card-hover": "var(--shadow-landing-card-hover)",
       },
       letterSpacing: {
         eyebrow: "0.22em",

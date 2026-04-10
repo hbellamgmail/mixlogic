@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequirePermission } from "@/components/require-permission";
 import { RequirePlatformAdmin } from "@/components/require-platform-admin";
+import { LandingPage } from "@/pages/landing/landing-page";
 
 import { CopilotPage } from "@/pages/copilot/copilot-page";
 import { DispatchPage } from "@/pages/dispatch/dispatch-page";
@@ -46,6 +47,8 @@ import { PlatformTenantDetailPage } from "@/pages/platform-tenant-detail/platfor
 export function App() {
   return (
     <Routes>
+      {/* Public — landing page preview (also served by auth provider on failure) */}
+      <Route path="/landing" element={<LandingPage />} />
       {/* Public — always accessible */}
       <Route path="/" element={<OverviewPage />} />
       <Route path="/track/:trackingCode" element={<TrackingPage />} />
