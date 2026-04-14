@@ -2,18 +2,18 @@ import { DEMO_URL } from "./landing-header";
 
 const footerLinks = {
   Product: [
-    { label: "Platform", href: "#platform" },
-    { label: "How It Works", href: "#how-it-works" },
-    { label: "Integrations", href: "#platform" },
-    { label: "Request Demo", href: DEMO_URL },
+    { label: "Platform", href: "#platform", soon: false },
+    { label: "How It Works", href: "#how-it-works", soon: false },
+    { label: "Integrations", href: "#platform", soon: false },
+    { label: "Request Demo", href: DEMO_URL, soon: false },
   ],
   Company: [
-    { label: "About", href: "#" },
-    { label: "Contact", href: "mailto:hello@dispatchiq.com" },
+    { label: "About", href: "#", soon: true },
+    { label: "Contact", href: "mailto:hello@dispatchiq.com", soon: false },
   ],
   Legal: [
-    { label: "Privacy", href: "#" },
-    { label: "Terms", href: "#" },
+    { label: "Privacy", href: "#", soon: true },
+    { label: "Terms", href: "#", soon: true },
   ],
 };
 
@@ -46,12 +46,24 @@ export function LandingFooter() {
               <ul className="mt-3 space-y-2">
                 {links.map((link) => (
                   <li key={link.label}>
-                    <a
-                      href={link.href}
-                      className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      {link.label}
-                    </a>
+                    {link.soon ? (
+                      <span
+                        className="cursor-default text-sm text-muted-foreground/50"
+                        title="Coming soon"
+                      >
+                        {link.label}
+                        <span className="ml-1.5 text-[10px] uppercase tracking-wider">
+                          Soon
+                        </span>
+                      </span>
+                    ) : (
+                      <a
+                        href={link.href}
+                        className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {link.label}
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>

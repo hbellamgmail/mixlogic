@@ -4,7 +4,7 @@ import { DEMO_URL } from "./landing-header";
 
 export function FinalCta() {
   return (
-    <section className="bg-gradient-to-b from-background via-info/5 to-info/10 py-14 sm:py-20 lg:py-28">
+    <section id="book-demo" className="bg-gradient-to-b from-background via-info/5 to-info/10 py-14 sm:py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-16">
         <ScrollReveal>
           <div className="mx-auto max-w-3xl rounded-2xl border bg-card p-8 text-center shadow-landing-card sm:p-14">

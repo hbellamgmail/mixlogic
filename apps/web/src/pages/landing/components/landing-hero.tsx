@@ -43,13 +43,13 @@ function FloatingCard({
 
 function ProductMockup() {
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border bg-muted/30">
+    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-border/60 bg-muted/40 shadow-sm">
       {/* Dot grid background */}
       <div
         className="absolute inset-0"
         style={{
           backgroundImage:
-            "radial-gradient(circle, hsl(var(--border)) 1px, transparent 1px)",
+            "radial-gradient(circle, hsl(var(--border) / 0.6) 1px, transparent 1px)",
           backgroundSize: "20px 20px",
         }}
       />
@@ -59,19 +59,19 @@ function ProductMockup() {
         delay={0}
         className="absolute left-[8%] top-[12%] w-[55%]"
       >
-        <div className="rounded-lg border bg-card p-3 shadow-card">
+        <div className="rounded-lg border border-border/80 bg-card p-3 shadow-md">
           <div className="mb-2 flex items-center gap-2">
             <div className="h-2 w-2 rounded-full bg-success" />
-            <div className="h-2 w-20 rounded bg-muted" />
+            <div className="h-2 w-20 rounded bg-muted-foreground/15" />
           </div>
           <div className="space-y-1.5">
-            <div className="h-2 w-full rounded bg-muted" />
-            <div className="h-2 w-4/5 rounded bg-muted" />
-            <div className="h-2 w-3/5 rounded bg-muted" />
+            <div className="h-2 w-full rounded bg-muted-foreground/12" />
+            <div className="h-2 w-4/5 rounded bg-muted-foreground/10" />
+            <div className="h-2 w-3/5 rounded bg-muted-foreground/8" />
           </div>
           <div className="mt-3 flex gap-2">
-            <div className="h-6 w-16 rounded bg-info/15" />
-            <div className="h-6 w-16 rounded bg-muted" />
+            <div className="h-6 w-16 rounded bg-info/25" />
+            <div className="h-6 w-16 rounded bg-muted-foreground/10" />
           </div>
         </div>
       </FloatingCard>
@@ -80,16 +80,16 @@ function ProductMockup() {
         delay={0.2}
         className="absolute right-[6%] top-[8%] w-[40%]"
       >
-        <div className="rounded-lg border bg-card p-3 shadow-card">
+        <div className="rounded-lg border border-border/80 bg-card p-3 shadow-md">
           <div className="mb-2 flex items-center gap-2">
             <div className="h-2 w-2 rounded-full bg-info" />
-            <div className="h-2 w-14 rounded bg-muted" />
+            <div className="h-2 w-14 rounded bg-muted-foreground/15" />
           </div>
           <div className="flex items-end gap-1.5">
             {[40, 65, 45, 80, 55, 70, 90].map((h, i) => (
               <div
                 key={i}
-                className="flex-1 rounded-sm bg-info/20"
+                className="flex-1 rounded-sm bg-info/30"
                 style={{ height: `${h}%`, maxHeight: "40px" }}
               />
             ))}
@@ -101,20 +101,20 @@ function ProductMockup() {
         delay={0.4}
         className="absolute bottom-[10%] left-[15%] w-[70%]"
       >
-        <div className="rounded-lg border bg-card p-3 shadow-card">
+        <div className="rounded-lg border border-border/80 bg-card p-3 shadow-md">
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="h-2 w-2 rounded-full bg-warning" />
-              <div className="h-2 w-24 rounded bg-muted" />
+              <div className="h-2 w-24 rounded bg-muted-foreground/15" />
             </div>
-            <div className="h-5 w-14 rounded-full bg-warning/15" />
+            <div className="h-5 w-14 rounded-full bg-warning/25" />
           </div>
           <div className="flex gap-3">
             <div className="flex-1 space-y-1">
-              <div className="h-2 w-full rounded bg-muted" />
-              <div className="h-2 w-2/3 rounded bg-muted" />
+              <div className="h-2 w-full rounded bg-muted-foreground/12" />
+              <div className="h-2 w-2/3 rounded bg-muted-foreground/10" />
             </div>
-            <div className="h-8 w-20 rounded bg-info/15" />
+            <div className="h-8 w-20 rounded bg-info/25" />
           </div>
         </div>
       </FloatingCard>

@@ -11,9 +11,9 @@ import { ScrollReveal } from "./scroll-reveal";
 
 /* Replace with real metrics once available */
 const metrics = [
-  { value: 5, suffix: "+", label: "Systems unified into one view" },
-  { value: 2, suffix: " weeks", label: "Average time to go live" },
-  { value: 24, suffix: "/7", label: "Copilot monitoring" },
+  { value: 5, suffix: "+", unit: null, label: "Systems unified into one view" },
+  { value: 2, suffix: "", unit: "weeks", label: "Average time to go live" },
+  { value: 24, suffix: "/7", unit: null, label: "Copilot monitoring" },
 ];
 
 function CountUp({
@@ -55,6 +55,11 @@ export function MetricsCallout() {
           <ScrollReveal key={m.label} delay={i * 0.1}>
             <div className="sm:px-8">
               <CountUp target={m.value} suffix={m.suffix} inView={isInView} />
+              {m.unit && (
+                <span className="ml-1 text-2xl font-semibold text-info sm:text-3xl">
+                  {m.unit}
+                </span>
+              )}
               <p className="mt-3 text-sm text-muted-foreground">{m.label}</p>
             </div>
           </ScrollReveal>
