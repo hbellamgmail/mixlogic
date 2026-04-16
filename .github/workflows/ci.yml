@@ -29,9 +29,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install SST platform
-        run: npx sst install
-
       - name: Typecheck
         run: pnpm typecheck
 
