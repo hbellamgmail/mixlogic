@@ -3,13 +3,10 @@ name: Teardown
 on:
   workflow_dispatch:
     inputs:
-      stage:
-        description: Stage to tear down
+      confirm:
+        description: Type "teardown-prod" to confirm you want to destroy prod
         required: true
-        type: choice
-        options:
-          - dev
-          - prod
+        type: string
 
 permissions:
   id-token: write
@@ -17,10 +14,11 @@ permissions:
 
 jobs:
   teardown:
-    name: Teardown ${{ inputs.stage }}
+    name: Teardown prod
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    if: ${{ inputs.confirm == 'teardown-prod' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -42,4 +40,4 @@ jobs:
           aws-region: us-east-1
 
       - name: Remove SST stage
-        run: npx sst remove --stage ${{ inputs.stage }}
+        run: npx sst remove --stage prod

@@ -2,14 +2,6 @@ name: Deploy
 
 on:
   workflow_dispatch:
-    inputs:
-      stage:
-        description: Deployment stage
-        required: true
-        type: choice
-        options:
-          - dev
-          - prod
 
 permissions:
   id-token: write
@@ -17,7 +9,7 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy to ${{ inputs.stage || 'prod' }}
+    name: Deploy to prod
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -35,9 +27,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build
-        run: pnpm build
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -52,12 +41,14 @@ jobs:
 
       - name: Set SST secrets
         run: |
-          npx sst secret set InternalApiSecret "${{ secrets.INTERNAL_API_SECRET }}" --stage ${{ inputs.stage || 'prod' }}
-          npx sst secret set WorkosClientId "${{ secrets.WORKOS_CLIENT_ID }}" --stage ${{ inputs.stage || 'prod' }}
-          npx sst secret set WorkosApiKey "${{ secrets.WORKOS_API_KEY }}" --stage ${{ inputs.stage || 'prod' }}
-          npx sst secret set WorkosCookiePassword "${{ secrets.WORKOS_COOKIE_PASSWORD }}" --stage ${{ inputs.stage || 'prod' }}
-          npx sst secret set WorkosRedirectUri "${{ secrets.WORKOS_REDIRECT_URI }}" --stage ${{ inputs.stage || 'prod' }}
-          npx sst secret set WorkosLogoutRedirectUri "${{ secrets.WORKOS_LOGOUT_REDIRECT_URI }}" --stage ${{ inputs.stage || 'prod' }}
+          npx sst secret set InternalApiSecret "${{ secrets.INTERNAL_API_SECRET }}" --stage prod
+          npx sst secret set WorkosClientId "${{ secrets.WORKOS_CLIENT_ID }}" --stage prod
+          npx sst secret set WorkosApiKey "${{ secrets.WORKOS_API_KEY }}" --stage prod
+          npx sst secret set WorkosCookiePassword "${{ secrets.WORKOS_COOKIE_PASSWORD }}" --stage prod
+          npx sst secret set WorkosRedirectUri "${{ secrets.WORKOS_REDIRECT_URI }}" --stage prod
+          npx sst secret set WorkosLogoutRedirectUri "${{ secrets.WORKOS_LOGOUT_REDIRECT_URI }}" --stage prod
+          npx sst secret set AiGatewayApiKey "${{ secrets.AI_GATEWAY_API_KEY }}" --stage prod
+          npx sst secret set AiGatewayModel "${{ secrets.AI_GATEWAY_MODEL }}" --stage prod
 
       - name: Deploy with SST
-        run: npx sst deploy --stage ${{ inputs.stage || 'prod' }}
+        run: npx sst deploy --stage prod
