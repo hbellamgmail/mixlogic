@@ -16,7 +16,7 @@ export const DEMO_URL = "https://calendly.com/dispatchiq/demo";
 const navLinks = [
   { label: "Platform", href: "#platform" },
   { label: "How It Works", href: "#how-it-works" },
-  { label: "Pricing", href: "#book-demo" },
+  { label: "Get Started", href: "#book-demo" },
 ];
 
 function scrollTo(href: string) {
@@ -37,9 +37,14 @@ export function LandingHeader() {
             alt="DispatchIQ"
             className="h-8 w-8 rounded-lg"
           />
-          <span className="text-lg font-semibold tracking-tight">
-            DispatchIQ
-          </span>
+          <div>
+            <span className="text-lg font-semibold tracking-tight">
+              DispatchIQ
+            </span>
+            <span className="ml-2 hidden text-[11px] font-medium tracking-wide text-muted-foreground/70 lg:inline">
+              Dispatch Intelligence
+            </span>
+          </div>
         </div>
 
         {/* Center nav (desktop) */}
@@ -64,7 +69,7 @@ export function LandingHeader() {
           >
             Sign In
           </a>
-          <Button size="sm" className="hidden bg-info text-info-foreground shadow-md shadow-info/20 hover:bg-info/90 hover:shadow-lg hover:shadow-info/25 sm:inline-flex" asChild>
+          <Button size="sm" className="hidden bg-slate-800 text-white shadow-md shadow-slate-800/20 hover:bg-slate-700 hover:shadow-lg hover:shadow-slate-800/25 sm:inline-flex" asChild>
             <a href={DEMO_URL}>
               Request Demo
             </a>
@@ -110,7 +115,7 @@ export function LandingHeader() {
                 >
                   Sign In
                 </a>
-                <Button size="sm" className="mt-2 bg-info text-info-foreground shadow-md shadow-info/20 hover:bg-info/90" asChild>
+                <Button size="sm" className="mt-2 bg-slate-800 text-white shadow-md shadow-slate-800/20 hover:bg-slate-700" asChild>
                   <a href={DEMO_URL}>
                     Request Demo
                   </a>

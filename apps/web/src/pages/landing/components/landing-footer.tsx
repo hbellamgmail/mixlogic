@@ -19,7 +19,7 @@ const footerLinks = {
 
 export function LandingFooter() {
   return (
-    <footer className="border-t">
+    <footer className="border-t bg-gradient-to-b from-muted/30 to-background">
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-12 lg:px-16">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {/* Brand */}
@@ -33,7 +33,7 @@ export function LandingFooter() {
               <span className="text-sm font-semibold">DispatchIQ</span>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              AI-native dispatch intelligence for ready-mix concrete operations.
+              AI-native dispatch intelligence for ready-mix and asphalt operations.
             </p>
           </div>
 
@@ -72,8 +72,8 @@ export function LandingFooter() {
         </div>
 
         <div className="mt-10 border-t pt-6 text-xs text-muted-foreground">
-          &copy; {new Date().getFullYear()} DispatchIQ. Built for concrete
-          operations teams.
+          &copy; {new Date().getFullYear()} DispatchIQ. Built for ready-mix
+          and asphalt operations teams.
         </div>
       </div>
     </footer>
