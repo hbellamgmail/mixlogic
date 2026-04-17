@@ -21,7 +21,10 @@ const navLinks = [
 
 function scrollTo(href: string) {
   const id = href.replace("#", "");
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
 }
 
 export function LandingHeader() {

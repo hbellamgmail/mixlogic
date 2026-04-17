@@ -29,7 +29,7 @@ function StickyDemoPill() {
 
   useEffect(() => {
     function handleScroll() {
-      const heroBottom = document.querySelector("section")?.getBoundingClientRect().bottom ?? 0;
+      const heroBottom = document.getElementById("hero")?.getBoundingClientRect().bottom ?? 0;
       const ctaSection = document.getElementById("book-demo");
       const ctaTop = ctaSection?.getBoundingClientRect().top ?? Infinity;
       const windowHeight = window.innerHeight;

@@ -40,7 +40,7 @@ export function FinalCta() {
               </Button>
             </div>
             <p className="mt-4 text-xs text-slate-500">
-              No commitment. No credit card. Just a conversation.
+              No commitment. Just a conversation.
             </p>
           </div>
         </ScrollReveal>

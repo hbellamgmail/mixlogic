@@ -38,7 +38,6 @@
   --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-landing-card: 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 4px 8px -1px rgb(0 0 0 / 0.06), 0 12px 24px -2px rgb(0 0 0 / 0.04);
   --shadow-landing-card-hover: 0 2px 4px 0 rgb(0 0 0 / 0.05), 0 8px 16px -2px rgb(0 0 0 / 0.08), 0 20px 40px -4px rgb(0 0 0 / 0.06);
-  --shadow-landing-glow: 0 0 60px 10px rgb(30 41 59 / 0.06);
 
   --app-sidebar-width: 15rem;
   --app-topbar-height: 3.5rem;
@@ -86,7 +85,6 @@
   --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.2);
   --shadow-landing-card: 0 1px 2px 0 rgb(0 0 0 / 0.15), 0 4px 8px -1px rgb(0 0 0 / 0.2), 0 12px 24px -2px rgb(0 0 0 / 0.15);
   --shadow-landing-card-hover: 0 2px 4px 0 rgb(0 0 0 / 0.2), 0 8px 16px -2px rgb(0 0 0 / 0.25), 0 20px 40px -4px rgb(0 0 0 / 0.2);
-  --shadow-landing-glow: 0 0 60px 10px rgb(30 41 59 / 0.1);
 
   --app-sidebar-width: 15rem;
   --app-topbar-height: 3.5rem;

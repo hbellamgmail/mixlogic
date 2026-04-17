@@ -164,7 +164,7 @@ export function LandingHero() {
   };
 
   return (
-    <section className="overflow-hidden bg-gradient-to-b from-slate-50 via-background to-background dark:from-slate-900/50">
+    <section id="hero" className="overflow-hidden bg-gradient-to-b from-slate-50 via-background to-background dark:from-slate-900/50">
       <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-12 sm:gap-12 sm:px-8 sm:py-20 lg:grid-cols-2 lg:gap-16 lg:px-16 lg:py-28">
         {/* Text column */}
         <div>
@@ -206,11 +206,14 @@ export function LandingHero() {
               size="lg"
               variant="outline"
               className="border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300"
-              onClick={() =>
+              onClick={() => {
+                const reduceMotion = window.matchMedia(
+                  "(prefers-reduced-motion: reduce)",
+                ).matches;
                 document
                   .getElementById("how-it-works")
-                  ?.scrollIntoView({ behavior: "smooth" })
-              }
+                  ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+              }}
             >
               See How It Works
             </Button>
