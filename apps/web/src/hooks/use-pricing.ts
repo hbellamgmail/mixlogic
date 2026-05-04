@@ -1,7 +1,7 @@
 import type {
-  Additive, Area, Customer, Extra, Job, Mix, Plant, Price,
+  Additive, Area, Customer, Extra, Mix, Plant, Price,
   PriceActivationPreviewInput,
-  PriceCatalogQueryInput, PriceCatalogRow, PriceConfigViewModel, PriceCreateInput, PriceUpdateInput, UiTone,
+  PriceCatalogQueryInput, PriceCatalogRow, PriceConfigViewModel, PriceCreateInput, PriceUpdateInput, Project, UiTone,
 } from "@dcop/types";
 import { useMemo } from "react";
 
@@ -72,7 +72,7 @@ function resolveScopeEntityName(
   p: Price,
   areaMap: Map<string, Area>,
   customerMap: Map<string, Customer>,
-  jobMap: Map<string, Job>,
+  projectMap: Map<string, Project>,
   plantMap: Map<string, Plant>,
 ): string | null {
   if (!p.scopeId) return null;
@@ -84,9 +84,9 @@ function resolveScopeEntityName(
     const c = customerMap.get(p.scopeId);
     return c?.name ?? p.scopeId;
   }
-  if (p.scope === "job") {
-    const j = jobMap.get(p.scopeId);
-    return j ? `${j.code} — ${j.name}` : p.scopeId;
+  if (p.scope === "project") {
+    const proj = projectMap.get(p.scopeId);
+    return proj ? `${proj.code} — ${proj.name}` : p.scopeId;
   }
   if (p.scope === "plant") {
     const pl = plantMap.get(p.scopeId);
@@ -106,7 +106,7 @@ function mapPriceToViewModel(
   extraMap: Map<string, Extra>,
   areaMap: Map<string, Area>,
   customerMap: Map<string, Customer>,
-  jobMap: Map<string, Job>,
+  projectMap: Map<string, Project>,
   plantMap: Map<string, Plant>,
 ): PriceConfigViewModel {
   const productName =
@@ -116,7 +116,7 @@ function mapPriceToViewModel(
   const scopeEntityName =
     "scopeEntityName" in p
       ? p.scopeEntityName
-      : resolveScopeEntityName(p, areaMap, customerMap, jobMap, plantMap);
+      : resolveScopeEntityName(p, areaMap, customerMap, projectMap, plantMap);
 
   return {
     id: p.id,
@@ -183,7 +183,7 @@ export function usePricing(catalogInput: PriceCatalogQueryInput) {
   const extrasQuery = trpc.extra.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const areasQuery = trpc.area.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const customersQuery = trpc.customer.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
-  const jobsQuery = trpc.job.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const projectsQuery = trpc.project.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
 
   // Mutations
@@ -193,7 +193,7 @@ export function usePricing(catalogInput: PriceCatalogQueryInput) {
       utils.pricing.listCatalog.invalidate();
       utils.pricing.summary.invalidate();
       utils.pricing.listByCustomer.invalidate();
-      utils.pricing.listByJob.invalidate();
+      utils.pricing.listByProject.invalidate();
     },
   });
   const updateMut = trpc.pricing.update.useMutation({
@@ -202,7 +202,7 @@ export function usePricing(catalogInput: PriceCatalogQueryInput) {
       utils.pricing.listCatalog.invalidate();
       utils.pricing.summary.invalidate();
       utils.pricing.listByCustomer.invalidate();
-      utils.pricing.listByJob.invalidate();
+      utils.pricing.listByProject.invalidate();
     },
   });
   const deleteMut = trpc.pricing.delete.useMutation({
@@ -211,7 +211,7 @@ export function usePricing(catalogInput: PriceCatalogQueryInput) {
       utils.pricing.listCatalog.invalidate();
       utils.pricing.summary.invalidate();
       utils.pricing.listByCustomer.invalidate();
-      utils.pricing.listByJob.invalidate();
+      utils.pricing.listByProject.invalidate();
     },
   });
 
@@ -221,16 +221,16 @@ export function usePricing(catalogInput: PriceCatalogQueryInput) {
   const extraMap = useMemo(() => buildMap(extrasQuery.data), [extrasQuery.data]);
   const areaMap = useMemo(() => buildMap(areasQuery.data), [areasQuery.data]);
   const customerMap = useMemo(() => buildMap(customersQuery.data), [customersQuery.data]);
-  const jobMap = useMemo(() => buildMap(jobsQuery.data), [jobsQuery.data]);
+  const projectMap = useMemo(() => buildMap(projectsQuery.data), [projectsQuery.data]);
   const plantMap = useMemo(() => buildMap(plantsQuery.data), [plantsQuery.data]);
 
   // Map to view models
   const prices: PriceConfigViewModel[] = useMemo(
     () =>
       (catalogQuery.data?.items ?? []).map((p) =>
-        mapPriceToViewModel(p, mixMap, additiveMap, extraMap, areaMap, customerMap, jobMap, plantMap),
+        mapPriceToViewModel(p, mixMap, additiveMap, extraMap, areaMap, customerMap, projectMap, plantMap),
       ),
-    [catalogQuery.data?.items, mixMap, additiveMap, extraMap, areaMap, customerMap, jobMap, plantMap],
+    [catalogQuery.data?.items, mixMap, additiveMap, extraMap, areaMap, customerMap, projectMap, plantMap],
   );
 
   return {
@@ -264,7 +264,7 @@ export function usePricing(catalogInput: PriceCatalogQueryInput) {
     extras: extrasQuery.data ?? [],
     areas: areasQuery.data ?? [],
     customers: customersQuery.data ?? [],
-    jobs: jobsQuery.data ?? [],
+    projects: projectsQuery.data ?? [],
     plants: plantsQuery.data ?? [],
   };
 }
@@ -314,7 +314,7 @@ export function usePricingByCustomer(customerId: string) {
   const extraMap = useMemo(() => buildMap(extrasQuery.data), [extrasQuery.data]);
   const emptyAreaMap = useMemo(() => new Map<string, Area>(), []);
   const emptyCustomerMap = useMemo(() => new Map<string, Customer>(), []);
-  const emptyJobMap = useMemo(() => new Map<string, Job>(), []);
+  const emptyProjectMap = useMemo(() => new Map<string, Project>(), []);
   const emptyPlantMap = useMemo(() => new Map<string, Plant>(), []);
 
   const prices: PriceConfigViewModel[] = useMemo(
@@ -327,11 +327,11 @@ export function usePricingByCustomer(customerId: string) {
           extraMap,
           emptyAreaMap,
           emptyCustomerMap,
-          emptyJobMap,
+          emptyProjectMap,
           emptyPlantMap,
         ),
       ),
-    [pricesQuery.data, mixMap, additiveMap, extraMap, emptyAreaMap, emptyCustomerMap, emptyJobMap, emptyPlantMap],
+    [pricesQuery.data, mixMap, additiveMap, extraMap, emptyAreaMap, emptyCustomerMap, emptyProjectMap, emptyPlantMap],
   );
 
   return {
@@ -350,12 +350,12 @@ export function usePricingByCustomer(customerId: string) {
   };
 }
 
-export function usePricingByJob(jobId: string) {
+export function usePricingByProject(projectId: string) {
   const utils = trpc.useUtils();
 
-  const pricesQuery = trpc.pricing.listByJob.useQuery(
-    { jobId },
-    { enabled: !!jobId },
+  const pricesQuery = trpc.pricing.listByProject.useQuery(
+    { projectId },
+    { enabled: !!projectId },
   );
   const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const additivesQuery = trpc.additive.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
@@ -363,7 +363,7 @@ export function usePricingByJob(jobId: string) {
 
   const createMut = trpc.pricing.create.useMutation({
     onSuccess: () => {
-      utils.pricing.listByJob.invalidate({ jobId });
+      utils.pricing.listByProject.invalidate({ projectId });
       utils.pricing.list.invalidate();
       utils.pricing.listCatalog.invalidate();
       utils.pricing.summary.invalidate();
@@ -371,7 +371,7 @@ export function usePricingByJob(jobId: string) {
   });
   const updateMut = trpc.pricing.update.useMutation({
     onSuccess: () => {
-      utils.pricing.listByJob.invalidate({ jobId });
+      utils.pricing.listByProject.invalidate({ projectId });
       utils.pricing.list.invalidate();
       utils.pricing.listCatalog.invalidate();
       utils.pricing.summary.invalidate();
@@ -379,7 +379,7 @@ export function usePricingByJob(jobId: string) {
   });
   const deleteMut = trpc.pricing.delete.useMutation({
     onSuccess: () => {
-      utils.pricing.listByJob.invalidate({ jobId });
+      utils.pricing.listByProject.invalidate({ projectId });
       utils.pricing.list.invalidate();
       utils.pricing.listCatalog.invalidate();
       utils.pricing.summary.invalidate();
@@ -391,7 +391,7 @@ export function usePricingByJob(jobId: string) {
   const extraMap = useMemo(() => buildMap(extrasQuery.data), [extrasQuery.data]);
   const emptyAreaMap = useMemo(() => new Map<string, Area>(), []);
   const emptyCustomerMap = useMemo(() => new Map<string, Customer>(), []);
-  const emptyJobMap = useMemo(() => new Map<string, Job>(), []);
+  const emptyProjectMap = useMemo(() => new Map<string, Project>(), []);
   const emptyPlantMap = useMemo(() => new Map<string, Plant>(), []);
 
   const prices: PriceConfigViewModel[] = useMemo(
@@ -404,11 +404,11 @@ export function usePricingByJob(jobId: string) {
           extraMap,
           emptyAreaMap,
           emptyCustomerMap,
-          emptyJobMap,
+          emptyProjectMap,
           emptyPlantMap,
         ),
       ),
-    [pricesQuery.data, mixMap, additiveMap, extraMap, emptyAreaMap, emptyCustomerMap, emptyJobMap, emptyPlantMap],
+    [pricesQuery.data, mixMap, additiveMap, extraMap, emptyAreaMap, emptyCustomerMap, emptyProjectMap, emptyPlantMap],
   );
 
   return {

@@ -243,27 +243,27 @@ async function recalcDelivered(
 /**
  * Resolves the default plant for an order using the chain:
  * 1. Order.plantId (explicit plant on the order)
- * 2. Job.defaultPlantId (if job exists)
+ * 2. Project.defaultPlantId (if project exists)
  * 3. Customer.defaultPlantId
  * 4. First plant in the tenant
  */
 async function resolveDefaultPlantId(
   orderPlantId: string | null | undefined,
-  jobId: string | null | undefined,
+  projectId: string | null | undefined,
   customerId: string,
   tenantId: string,
   repos: {
-    job: { getById: (id: string, tid: string) => Promise<{ defaultPlantId: string | null } | null> };
+    project: { getById: (id: string, tid: string) => Promise<{ defaultPlantId: string | null } | null> };
     customer: { getById: (id: string, tid: string) => Promise<{ defaultPlantId: string | null } | null> };
     plant: { listByTenant: (tid: string) => Promise<{ id: string }[]> };
   },
 ): Promise<string | null> {
   // 1. Order.plantId (explicit)
   if (orderPlantId) return orderPlantId;
-  // 2. Job.defaultPlantId
-  if (jobId) {
-    const job = await repos.job.getById(jobId, tenantId);
-    if (job?.defaultPlantId) return job.defaultPlantId;
+  // 2. Project.defaultPlantId
+  if (projectId) {
+    const project = await repos.project.getById(projectId, tenantId);
+    if (project?.defaultPlantId) return project.defaultPlantId;
   }
   // 3. Customer.defaultPlantId
   const customer = await repos.customer.getById(customerId, tenantId);
@@ -360,7 +360,7 @@ export const ticketRouter = router({
       const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
       if (!order) throwNotFound("Order", input.orderId);
       const plantId = await resolveDefaultPlantId(
-        order!.plantId, order!.jobId, order!.customerId, ctx.tenantId, ctx.repositories,
+        order!.plantId, order!.projectId, order!.customerId, ctx.tenantId, ctx.repositories,
       );
       return { plantId };
     }),
@@ -395,9 +395,9 @@ export const ticketRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot queue loads — this order is on hold." });
       }
 
-      // Resolve default plant via chain: order → job → customer → first plant
+      // Resolve default plant via chain: order → project → customer → first plant
       const plantId = await resolveDefaultPlantId(
-        order.plantId, order.jobId, order.customerId, ctx.tenantId, ctx.repositories,
+        order.plantId, order.projectId, order.customerId, ctx.tenantId, ctx.repositories,
       );
       if (!plantId) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "No plant found. Please configure a default plant." });
@@ -418,7 +418,7 @@ export const ticketRouter = router({
           const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
             orderId: order.id,
             customerId: order.customerId,
-            jobId: order.jobId ?? undefined,
+            projectId: order.projectId ?? undefined,
             mixId: order.mixId,
             plantId,
             truckId: null,
@@ -631,10 +631,10 @@ export const ticketRouter = router({
           }
         }
       }
-      if (input.jobId) {
-        const job = await ctx.repositories.job.getById(input.jobId, ctx.tenantId);
-        if (!job) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${input.jobId} not found.` });
+      if (input.projectId) {
+        const project = await ctx.repositories.project.getById(input.projectId, ctx.tenantId);
+        if (!project) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${input.projectId} not found.` });
         }
       }
 
@@ -691,7 +691,7 @@ export const ticketRouter = router({
       const truckIds = new Set<string>();
       const mixIds = new Set<string>();
       const driverIds = new Set<string>();
-      const jobIds = new Set<string>();
+      const projectIds = new Set<string>();
 
       for (const t of input.tickets) {
         orderIds.add(t.orderId);
@@ -700,7 +700,7 @@ export const ticketRouter = router({
         if (t.truckId) truckIds.add(t.truckId);
         mixIds.add(t.mixId);
         if (t.driverId) driverIds.add(t.driverId);
-        if (t.jobId) jobIds.add(t.jobId);
+        if (t.projectId) projectIds.add(t.projectId);
       }
 
       // Validate all unique FKs
@@ -728,9 +728,9 @@ export const ticketRouter = router({
         const driver = await ctx.repositories.worker.getById(did, ctx.tenantId);
         if (!driver) throw new TRPCError({ code: "BAD_REQUEST", message: `Driver ${did} not found.` });
       }
-      for (const jid of jobIds) {
-        const job = await ctx.repositories.job.getById(jid, ctx.tenantId);
-        if (!job) throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${jid} not found.` });
+      for (const pid of projectIds) {
+        const project = await ctx.repositories.project.getById(pid, ctx.tenantId);
+        if (!project) throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${pid} not found.` });
       }
 
       // Create all tickets

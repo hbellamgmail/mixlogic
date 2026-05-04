@@ -75,7 +75,7 @@ const navGroups: NavGroup[] = [
     title: "Management",
     items: [
       { label: "Customers", to: "/customers", icon: Building2, permission: { resource: "customers", action: "read" } },
-      { label: "Jobs", to: "/jobs", icon: ClipboardList, permission: { resource: "customers", action: "read" } },
+      { label: "Projects", to: "/projects", icon: ClipboardList, permission: { resource: "customers", action: "read" } },
       { label: "Orders", to: "/orders", icon: Package, permission: { resource: "orders", action: "read" } },
       { label: "Tickets", to: "/tickets", icon: Receipt, permission: { resource: "dispatch", action: "read" } },
     ],
@@ -123,7 +123,7 @@ const routeLabels: Record<string, string> = {
 
   "/scheduling": "Scheduling",
   "/orders": "Orders",
-  "/jobs": "Jobs",
+  "/projects": "Projects",
   "/tickets": "Tickets",
   "/customers": "Customers",
   "/plants": "Plants",
@@ -296,7 +296,7 @@ export function AppShell({ children, flush }: AppShellProps) {
   // Build breadcrumb: for child routes like /plant-ops/:id, show parent as link
   const isPlantDashboard = location.pathname.startsWith("/plant-ops/") && location.pathname !== "/plant-ops";
   const isCustomerDetail = location.pathname.startsWith("/customers/") && location.pathname !== "/customers";
-  const isJobDetail = location.pathname.startsWith("/jobs/") && location.pathname !== "/jobs";
+  const isProjectDetail = location.pathname.startsWith("/projects/") && location.pathname !== "/projects";
 
   let pageLabel = routeLabels[location.pathname] ?? "Page";
   let parentLabel: string | null = null;
@@ -310,10 +310,10 @@ export function AppShell({ children, flush }: AppShellProps) {
     pageLabel = "Customer";
     parentLabel = "Customers";
     parentTo = "/customers";
-  } else if (isJobDetail) {
-    pageLabel = "Job";
-    parentLabel = "Jobs";
-    parentTo = "/jobs";
+  } else if (isProjectDetail) {
+    pageLabel = "Project";
+    parentLabel = "Projects";
+    parentTo = "/projects";
   }
   const notificationCount = 3; // placeholder
 

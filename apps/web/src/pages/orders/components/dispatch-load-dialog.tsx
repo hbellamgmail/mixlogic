@@ -72,7 +72,7 @@ export function DispatchLoadDialog({
       await onSubmit({
         orderId: order.id,
         customerId: order.customerId,
-        jobId: order.jobId ?? undefined,
+        projectId: order.projectId ?? undefined,
         mixId: order.mixId,
         plantId,
         truckId,

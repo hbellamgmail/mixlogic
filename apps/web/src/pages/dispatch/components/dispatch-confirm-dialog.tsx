@@ -25,7 +25,7 @@ export interface DispatchDraftViewModel {
   orderId: string;
   orderCode: string;
   customerName: string;
-  jobCode: string | null;
+  projectCode: string | null;
   mixDescription: string;
   plantName: string;
   nextLoad: DispatchNextLoadViewModel;
@@ -122,8 +122,8 @@ export function DispatchConfirmDialog({
                 <p className="font-medium">{draft.customerName}</p>
               </div>
               <div>
-                <span className="text-xs uppercase text-muted-foreground">Job</span>
-                <p className="font-medium">{draft.jobCode ?? "—"}</p>
+                <span className="text-xs uppercase text-muted-foreground">Project</span>
+                <p className="font-medium">{draft.projectCode ?? "—"}</p>
               </div>
               <div>
                 <span className="text-xs uppercase text-muted-foreground">Mix</span>

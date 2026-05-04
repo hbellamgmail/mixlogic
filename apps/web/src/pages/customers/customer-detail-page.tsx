@@ -1,6 +1,6 @@
 import type {
   CustomerCreateInput,
-  JobConfigViewModel,
+  ProjectConfigViewModel,
   PriceActivationPreview,
   PriceConfigViewModel,
   PriceCreateInput,
@@ -62,7 +62,7 @@ const creditBadgeVariant = {
   pending: "warning",
 } as const;
 
-const jobStatusBadgeVariant = {
+const projectStatusBadgeVariant = {
   active: "success",
   completed: "secondary",
   on_hold: "warning",
@@ -88,7 +88,7 @@ export function CustomerDetailPage() {
 
   const {
     customer,
-    jobs,
+    projects,
     plants,
     isLoading,
     error,
@@ -279,7 +279,7 @@ export function CustomerDetailPage() {
     );
   }
 
-  const activeJobs = jobs.filter((j) => j.status === "active").length;
+  const activeProjects = projects.filter((p) => p.status === "active").length;
   const creditUsedPct = customer.creditLimit > 0
     ? `${Math.round((customer.creditUsed / customer.creditLimit) * 100)}%`
     : "\u2014";
@@ -322,7 +322,7 @@ export function CustomerDetailPage() {
             { label: "Lifetime Volume", value: `${customer.lifetimeVolumeYd.toLocaleString()} yd\u00B3` },
             { label: "Avg Margin", value: customer.avgMarginPct != null ? `${customer.avgMarginPct.toFixed(1)}%` : "\u2014" },
             { label: "Avg Site Wait", value: customer.avgSiteWaitMin != null ? `${customer.avgSiteWaitMin.toFixed(0)} min` : "\u2014" },
-            { label: "Active Jobs", value: activeJobs },
+            { label: "Active Projects", value: activeProjects },
             { label: "Credit Used", value: creditUsedPct, detail: customer.creditLimit > 0 ? `${formatCurrency(customer.creditUsed)} / ${formatCurrency(customer.creditLimit)}` : undefined },
           ]}
         />
@@ -331,7 +331,7 @@ export function CustomerDetailPage() {
         <Tabs defaultValue="details">
           <TabsList>
             <TabsTrigger value="details">Details</TabsTrigger>
-            <TabsTrigger value="jobs">Jobs ({jobs.length})</TabsTrigger>
+            <TabsTrigger value="projects">Projects ({projects.length})</TabsTrigger>
             <TabsTrigger value="pricing">Pricing ({customerPrices.length})</TabsTrigger>
           </TabsList>
 
@@ -396,23 +396,23 @@ export function CustomerDetailPage() {
             </div>
           </TabsContent>
 
-          {/* Jobs tab */}
-          <TabsContent value="jobs">
+          {/* Projects tab */}
+          <TabsContent value="projects">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
-                  {jobs.length === 0
-                    ? "No jobs for this customer yet."
-                    : `${jobs.length} job${jobs.length !== 1 ? "s" : ""} for this customer.`}
+                  {projects.length === 0
+                    ? "No projects for this customer yet."
+                    : `${projects.length} project${projects.length !== 1 ? "s" : ""} for this customer.`}
                 </p>
                 <Button size="sm" asChild>
-                  <Link to="/jobs">
-                    View All Jobs
+                  <Link to="/projects">
+                    View All Projects
                   </Link>
                 </Button>
               </div>
 
-              {jobs.length > 0 && (
+              {projects.length > 0 && (
                 <Card>
                   <Table>
                     <TableHeader>
@@ -426,25 +426,25 @@ export function CustomerDetailPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {jobs.map((j) => (
-                        <TableRow key={j.id}>
+                      {projects.map((p) => (
+                        <TableRow key={p.id}>
                           <TableCell>
-                            <Link to={`/jobs/${j.id}`} className="font-medium hover:underline">{j.code}</Link>
+                            <Link to={`/projects/${p.id}`} className="font-medium hover:underline">{p.code}</Link>
                           </TableCell>
                           <TableCell>
-                            <Link to={`/jobs/${j.id}`} className="hover:underline">{j.name}</Link>
+                            <Link to={`/projects/${p.id}`} className="hover:underline">{p.name}</Link>
                           </TableCell>
                           <TableCell>
-                            <Badge variant={jobStatusBadgeVariant[j.status]}>{capitalize(j.status)}</Badge>
+                            <Badge variant={projectStatusBadgeVariant[p.status]}>{capitalize(p.status)}</Badge>
                           </TableCell>
                           <TableCell className="hidden sm:table-cell text-muted-foreground">
-                            {j.segmentLabel ?? "\u2014"}
+                            {p.segmentLabel ?? "\u2014"}
                           </TableCell>
                           <TableCell className="hidden md:table-cell text-muted-foreground">
-                            {j.volumeProgressLabel}
+                            {p.volumeProgressLabel}
                           </TableCell>
                           <TableCell className="hidden md:table-cell">
-                            {j.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">—</span>}
+                            {p.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">—</span>}
                           </TableCell>
                         </TableRow>
                       ))}

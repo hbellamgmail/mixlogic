@@ -104,7 +104,7 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
           ticketNumber,
           orderId: data.orderId,
           customerId: data.customerId,
-          jobId: data.jobId ?? null,
+          projectId: data.projectId ?? null,
           plantId: data.plantId,
           truckId: data.truckId ?? null,
           driverId: data.driverId ?? null,
@@ -142,7 +142,7 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
 
       // Map all updateable fields
       const directFields = [
-        "externalId", "ticketNumber", "orderId", "customerId", "jobId",
+        "externalId", "ticketNumber", "orderId", "customerId", "projectId",
         "plantId", "truckId", "driverId", "mixId", "plantMixId",
         "loadNumber", "totalLoads", "quantityYd", "quantityOrdered",
         "quantityBatched", "quantityDischarged", "quantityReturned",

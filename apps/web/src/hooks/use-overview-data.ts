@@ -2,7 +2,7 @@ import type {
   AttentionItemViewModel,
   CopilotStatusViewModel,
   CopilotSuggestion,
-  DispatchJobViewModel,
+  DispatchProjectViewModel,
   EnrichedMetricViewModel,
   FleetPulseSegment,
   FleetSummaryViewModel,
@@ -20,7 +20,7 @@ import { getDispatchToday, getTicketLateMinutes, isTicketNeedingTruck } from "@/
 import { datetimeLocalToUtc, formatLastUpdate, localDateStr } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
-import { useDispatchJobs } from "./use-dispatch-jobs";
+import { useDispatchProjects } from "./use-dispatch-projects";
 
 const HOT_STALE_TIME = 2_000;
 const REF_STALE_TIME = 5 * 60_000;
@@ -141,13 +141,13 @@ function formatShiftCloseLabel(plants: Plant[], timezone?: string | null): strin
   return `${hours}h ${minutes}m to plant close`;
 }
 
-function formatJobAttentionTitle(job: DispatchJobViewModel): string {
-  if (job.code === "Unassigned") return job.stageLabel;
-  return `${job.code} ${job.stageLabel.toLowerCase()}`;
+function formatProjectAttentionTitle(project: DispatchProjectViewModel): string {
+  if (project.code === "Unassigned") return project.stageLabel;
+  return `${project.code} ${project.stageLabel.toLowerCase()}`;
 }
 
 export function useOverviewData() {
-  const dispatch = useDispatchJobs();
+  const dispatch = useDispatchProjects();
   const timezone = dispatch.timezone;
   const today = useMemo(() => getDispatchToday(timezone), [timezone]);
 
@@ -234,11 +234,11 @@ export function useOverviewData() {
     return ids;
   }, [allTickets]);
 
-  const jobCount = useMemo(() => {
-    const jobKeys = new Set(
-      orders.map((order) => order.jobId ?? `order:${order.id}`),
+  const projectCount = useMemo(() => {
+    const projectKeys = new Set(
+      orders.map((order) => order.projectId ?? `order:${order.id}`),
     );
-    return jobKeys.size;
+    return projectKeys.size;
   }, [orders]);
 
   const onTimeRate = activeTickets.length === 0
@@ -300,9 +300,9 @@ export function useOverviewData() {
 
     return [
       {
-        label: "Jobs today",
-        value: String(jobCount),
-        context: `${dispatch.dispatchJobs.filter((job) => job.timeGroup !== "completed").length} active now`,
+        label: "Projects today",
+        value: String(projectCount),
+        context: `${dispatch.dispatchProjects.filter((project) => project.timeGroup !== "completed").length} active now`,
         tone: "info",
       },
       {
@@ -326,7 +326,7 @@ export function useOverviewData() {
         tone: atRiskTicketIds.size > 0 ? "warning" : "success",
       },
     ];
-  }, [jobCount, dispatch.dispatchJobs, activeTickets.length, fleetSummary.enRoute, pendingSuggestions, onTimeRate, atRiskTicketIds.size]);
+  }, [projectCount, dispatch.dispatchProjects, activeTickets.length, fleetSummary.enRoute, pendingSuggestions, onTimeRate, atRiskTicketIds.size]);
 
   const shiftContext = useMemo((): ShiftContextViewModel => ({
     greeting: getGreeting(timezone),
@@ -352,16 +352,16 @@ export function useOverviewData() {
   }, [pendingSuggestions, plants, liveTrucks, activeTickets.length]);
 
   const attentionItems = useMemo((): AttentionItemViewModel[] => {
-    const jobItems = dispatch.dispatchJobs
-      .filter((job) => job.timeGroup !== "completed" && (job.priority === "danger" || job.priority === "warning"))
-      .map((job) => ({
-        id: `job:${job.id}`,
-        tone: job.priority,
-        title: formatJobAttentionTitle(job),
-        detail: job.stageReason ?? `${job.customerName} at ${job.siteAddress}`,
-        source: "job" as const,
+    const projectItems = dispatch.dispatchProjects
+      .filter((project) => project.timeGroup !== "completed" && (project.priority === "danger" || project.priority === "warning"))
+      .map((project) => ({
+        id: `project:${project.id}`,
+        tone: project.priority,
+        title: formatProjectAttentionTitle(project),
+        detail: project.stageReason ?? `${project.customerName} at ${project.siteAddress}`,
+        source: "project" as const,
         href: "/dispatch",
-        urgencyLabel: job.urgencyLabel,
+        urgencyLabel: project.urgencyLabel,
       }));
 
     const plantItems = plants
@@ -390,18 +390,18 @@ export function useOverviewData() {
       urgencyLabel: formatLastUpdate(suggestion.timestamp),
     }));
 
-    return [...jobItems, ...plantItems, ...copilotItems]
+    return [...projectItems, ...plantItems, ...copilotItems]
       .sort((a, b) => getToneRank(a.tone) - getToneRank(b.tone))
       .slice(0, 6);
-  }, [dispatch.dispatchJobs, plants, pendingSuggestions]);
+  }, [dispatch.dispatchProjects, plants, pendingSuggestions]);
 
-  const healthyJobsCount = useMemo(() => (
-    dispatch.dispatchJobs.filter((job) =>
-      job.timeGroup !== "completed" &&
-      job.priority !== "danger" &&
-      job.priority !== "warning",
+  const healthyProjectsCount = useMemo(() => (
+    dispatch.dispatchProjects.filter((project) =>
+      project.timeGroup !== "completed" &&
+      project.priority !== "danger" &&
+      project.priority !== "warning",
     ).length
-  ), [dispatch.dispatchJobs]);
+  ), [dispatch.dispatchProjects]);
 
   const healthyPlantsCount = useMemo(() => (
     plantsMini.filter((plant) => plant.tone !== "danger" && plant.tone !== "warning").length
@@ -415,7 +415,7 @@ export function useOverviewData() {
     attentionItems,
     plantsMini,
     fleetSummary,
-    healthyJobsCount,
+    healthyProjectsCount,
     healthyPlantsCount,
     isLoading:
       dispatch.isLoading ||

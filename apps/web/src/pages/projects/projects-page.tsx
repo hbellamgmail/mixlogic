@@ -1,4 +1,4 @@
-import type { JobCatalogQueryInput, JobConfigViewModel, JobCreateInput } from "@dcop/types";
+import type { ProjectCatalogQueryInput, ProjectConfigViewModel, ProjectCreateInput } from "@dcop/types";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Briefcase, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
@@ -41,8 +41,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useJobs } from "@/hooks/use-jobs";
-import { JobForm } from "./components/job-form";
+import { useProjects } from "@/hooks/use-projects";
+import { ProjectForm } from "./components/project-form";
 
 const PAGE_SIZE = 50;
 
@@ -87,15 +87,15 @@ function toFilterValues<T extends string>(values: Set<string> | undefined): T[] 
   return Array.from(values).sort() as T[];
 }
 
-export function JobsPage() {
+export function ProjectsPage() {
   const { can } = useAuth();
   const canWrite = can("customers", "write");
   const canDelete = can("customers", "delete");
 
   // Sheets / dialogs
   const [addOpen, setAddOpen] = useState(false);
-  const [editingJob, setEditingJob] = useState<JobConfigViewModel | null>(null);
-  const [deletingJob, setDeletingJob] = useState<JobConfigViewModel | null>(null);
+  const [editingProject, setEditingProject] = useState<ProjectConfigViewModel | null>(null);
+  const [deletingProject, setDeletingProject] = useState<ProjectConfigViewModel | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Filters
@@ -123,7 +123,7 @@ export function JobsPage() {
   const statuses = useMemo(() => toFilterValues<"active" | "completed" | "on_hold" | "cancelled">(filters.status), [filters.status]);
   const segments = useMemo(() => toFilterValues<"residential" | "commercial" | "infrastructure" | "industrial" | "institutional">(filters.segment), [filters.segment]);
 
-  const catalogInput = useMemo<JobCatalogQueryInput>(
+  const catalogInput = useMemo<ProjectCatalogQueryInput>(
     () => ({
       page,
       pageSize: PAGE_SIZE,
@@ -135,8 +135,8 @@ export function JobsPage() {
   );
 
   const {
-    jobs,
-    allJobs,
+    projects,
+    allProjects,
     totalItems,
     totalPages,
     hasPrevious,
@@ -145,12 +145,14 @@ export function JobsPage() {
     customers,
     plants,
     mixes,
+    extras,
+    additives,
     isLoading,
     error,
-    addJob,
-    updateJob,
-    deleteJob,
-  } = useJobs(catalogInput);
+    addProject,
+    updateProject,
+    deleteProject,
+  } = useProjects(catalogInput);
 
   // Clamp page when totalPages changes
   const currentPage = useMemo(() => Math.min(page, Math.max(totalPages, 1)), [page, totalPages]);
@@ -164,42 +166,42 @@ export function JobsPage() {
   const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
 
   /* ---- Summary metrics ---- */
-  const totalJobs = allJobs.length;
-  const activeJobs = allJobs.filter((j) => j.status === "active").length;
-  const dotJobs = allJobs.filter((j) => j.isDotJob).length;
-  const onHoldJobs = allJobs.filter((j) => j.status === "on_hold").length;
+  const totalProjects = allProjects.length;
+  const activeProjects = allProjects.filter((p) => p.status === "active").length;
+  const dotProjects = allProjects.filter((p) => p.isDotJob).length;
+  const onHoldProjects = allProjects.filter((p) => p.status === "on_hold").length;
 
   /* ---- Handlers ---- */
-  async function handleAdd(values: JobCreateInput) {
+  async function handleAdd(values: ProjectCreateInput) {
     try {
-      await addJob(values);
+      await addProject(values);
       setAddOpen(false);
-      toast.success("Job added.");
+      toast.success("Project added.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add job.");
+      toast.error(err instanceof Error ? err.message : "Failed to add project.");
     }
   }
 
-  async function handleUpdate(values: JobCreateInput) {
-    if (!editingJob) return;
+  async function handleUpdate(values: ProjectCreateInput) {
+    if (!editingProject) return;
     try {
-      await updateJob(editingJob.id, values);
-      setEditingJob(null);
-      toast.success("Job updated.");
+      await updateProject(editingProject.id, values);
+      setEditingProject(null);
+      toast.success("Project updated.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update job.");
+      toast.error(err instanceof Error ? err.message : "Failed to update project.");
     }
   }
 
   async function handleConfirmDelete() {
-    if (!deletingJob) return;
+    if (!deletingProject) return;
     setIsDeleting(true);
     try {
-      await deleteJob(deletingJob.id);
-      setDeletingJob(null);
-      toast.success("Job deleted.");
+      await deleteProject(deletingProject.id);
+      setDeletingProject(null);
+      toast.success("Project deleted.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete job.");
+      toast.error(err instanceof Error ? err.message : "Failed to delete project.");
     } finally {
       setIsDeleting(false);
     }
@@ -208,7 +210,7 @@ export function JobsPage() {
   if (isLoading) {
     return (
       <AppShell>
-        <p className="py-12 text-center text-sm text-muted-foreground">Loading jobs...</p>
+        <p className="py-12 text-center text-sm text-muted-foreground">Loading projects...</p>
       </AppShell>
     );
   }
@@ -217,7 +219,7 @@ export function JobsPage() {
     return (
       <AppShell>
         <p className="py-12 text-center text-sm text-destructive">
-          Failed to load jobs: {error.message}
+          Failed to load projects: {error.message}
         </p>
       </AppShell>
     );
@@ -229,7 +231,7 @@ export function JobsPage() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Jobs</h1>
+            <h1 className="text-xl font-semibold tracking-tight">Projects</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Manage construction projects and job sites.
             </p>
@@ -237,7 +239,7 @@ export function JobsPage() {
           {canWrite && (
             <Button onClick={() => setAddOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Job
+              Add Project
             </Button>
           )}
         </div>
@@ -245,10 +247,10 @@ export function JobsPage() {
         {/* Summary metrics */}
         <MetricCardGrid
           items={[
-            { label: "Total", value: totalJobs },
-            { label: "Active", value: activeJobs },
-            { label: "DOT Jobs", value: dotJobs },
-            { label: "On Hold", value: onHoldJobs },
+            { label: "Total", value: totalProjects },
+            { label: "Active", value: activeProjects },
+            { label: "DOT Jobs", value: dotProjects },
+            { label: "On Hold", value: onHoldProjects },
           ]}
         />
 
@@ -259,22 +261,22 @@ export function JobsPage() {
           onFiltersChange={setFilters}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          searchPlaceholder="Search jobs..."
+          searchPlaceholder="Search projects..."
         />
 
         {/* Empty state */}
-        {totalJobs === 0 && (
+        {totalProjects === 0 && (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <Briefcase className="mb-3 h-10 w-10 text-muted-foreground/50" />
-            <p className="text-sm font-medium">No jobs yet</p>
+            <p className="text-sm font-medium">No projects yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Add your first job to start managing projects.
+              Add your first project to start managing work.
             </p>
           </Card>
         )}
 
         {/* Table */}
-        {jobs.length > 0 && (
+        {projects.length > 0 && (
           <div className="overflow-hidden rounded-lg border bg-card">
             <div className="overflow-x-auto">
               <Table>
@@ -293,40 +295,40 @@ export function JobsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {jobs.map((j) => (
-                    <TableRow key={j.id}>
+                  {projects.map((p) => (
+                    <TableRow key={p.id}>
                       <TableCell>
-                        <Link to={`/jobs/${j.id}`} className="font-medium hover:underline">
-                          {j.code}
+                        <Link to={`/projects/${p.id}`} className="font-medium hover:underline">
+                          {p.code}
                         </Link>
                       </TableCell>
                       <TableCell>
-                        <Link to={`/jobs/${j.id}`} className="hover:underline">
-                          {j.name}
+                        <Link to={`/projects/${p.id}`} className="hover:underline">
+                          {p.name}
                         </Link>
                       </TableCell>
                       <TableCell>
-                        <Link to={`/customers/${j.customerId}`} className="text-muted-foreground hover:underline">
-                          {j.customerName}
+                        <Link to={`/customers/${p.customerId}`} className="text-muted-foreground hover:underline">
+                          {p.customerName}
                         </Link>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={statusBadgeVariant[j.status]}>{capitalize(j.status)}</Badge>
+                        <Badge variant={statusBadgeVariant[p.status]}>{capitalize(p.status)}</Badge>
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-muted-foreground">
-                        {j.segmentLabel ?? "\u2014"}
+                        {p.segmentLabel ?? "\u2014"}
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-muted-foreground">
-                        {j.pourTypeLabel ?? "\u2014"}
+                        {p.pourTypeLabel ?? "\u2014"}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell text-muted-foreground">
-                        {j.volumeProgressLabel}
+                        {p.volumeProgressLabel}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell">
-                        {j.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">—</span>}
+                        {p.isDotJob ? <Badge variant="warning">DOT</Badge> : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       <TableCell className="hidden xl:table-cell text-muted-foreground">
-                        {j.defaultPlantName ?? "\u2014"}
+                        {p.defaultPlantName ?? "\u2014"}
                       </TableCell>
                       {canWrite && (
                         <TableCell>
@@ -337,11 +339,11 @@ export function JobsPage() {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => setEditingJob(j)}>
+                              <DropdownMenuItem onClick={() => setEditingProject(p)}>
                                 <Pencil className="mr-2 h-4 w-4" />
                                 Edit
                               </DropdownMenuItem>
-                              {canDelete && <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingJob(j)}>
+                              {canDelete && <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingProject(p)}>
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 Delete
                               </DropdownMenuItem>}
@@ -358,7 +360,7 @@ export function JobsPage() {
             {/* Pagination footer */}
             <div className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm text-muted-foreground">
-                Showing {pageStart}–{pageEnd} of {totalItems} jobs
+                Showing {pageStart}–{pageEnd} of {totalItems} projects
                 {isFetching ? " · Updating..." : ""}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
@@ -389,9 +391,9 @@ export function JobsPage() {
         )}
 
         {/* Filtered empty state */}
-        {totalJobs > 0 && jobs.length === 0 && (
+        {totalProjects > 0 && projects.length === 0 && (
           <Card className="flex flex-col items-center justify-center py-12 text-center">
-            <p className="text-sm font-medium">No matching jobs</p>
+            <p className="text-sm font-medium">No matching projects</p>
             <p className="mt-1 text-sm text-muted-foreground">
               Try adjusting your filters or search query.
             </p>
@@ -399,55 +401,59 @@ export function JobsPage() {
         )}
       </div>
 
-      {/* Add Job sheet */}
+      {/* Add Project sheet */}
       <Sheet open={addOpen} onOpenChange={setAddOpen}>
         <SheetContent side="right" className="w-full sm:max-w-2xl">
           <SheetHeader>
-            <SheetTitle>Add Job</SheetTitle>
+            <SheetTitle>Add Project</SheetTitle>
             <SheetDescription>Create a new construction project or job site.</SheetDescription>
           </SheetHeader>
-          <JobForm
+          <ProjectForm
             customers={customers}
             plants={plants}
             mixes={mixes}
+            extras={extras}
+            additives={additives}
             onSubmit={handleAdd}
             onCancel={() => setAddOpen(false)}
           />
         </SheetContent>
       </Sheet>
 
-      {/* Edit Job sheet */}
-      <Sheet open={!!editingJob} onOpenChange={(open) => { if (!open) setEditingJob(null); }}>
+      {/* Edit Project sheet */}
+      <Sheet open={!!editingProject} onOpenChange={(open) => { if (!open) setEditingProject(null); }}>
         <SheetContent side="right" className="w-full sm:max-w-2xl">
           <SheetHeader>
-            <SheetTitle>Edit Job</SheetTitle>
-            <SheetDescription>Update job details.</SheetDescription>
+            <SheetTitle>Edit Project</SheetTitle>
+            <SheetDescription>Update project details.</SheetDescription>
           </SheetHeader>
-          {editingJob && (
-            <JobForm
-              key={editingJob.id}
-              job={editingJob}
+          {editingProject && (
+            <ProjectForm
+              key={editingProject.id}
+              project={editingProject}
               customers={customers}
               plants={plants}
               mixes={mixes}
+              extras={extras}
+              additives={additives}
               onSubmit={handleUpdate}
-              onCancel={() => setEditingJob(null)}
+              onCancel={() => setEditingProject(null)}
             />
           )}
         </SheetContent>
       </Sheet>
 
       {/* Delete confirmation dialog */}
-      <Dialog open={!!deletingJob} onOpenChange={(open) => { if (!open) setDeletingJob(null); }}>
+      <Dialog open={!!deletingProject} onOpenChange={(open) => { if (!open) setDeletingProject(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Delete Job</DialogTitle>
+            <DialogTitle>Delete Project</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete <strong>{deletingJob?.name}</strong> ({deletingJob?.code})? This action cannot be undone.
+              Are you sure you want to delete <strong>{deletingProject?.name}</strong> ({deletingProject?.code})? This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeletingJob(null)} disabled={isDeleting}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setDeletingProject(null)} disabled={isDeleting}>Cancel</Button>
             <Button variant="destructive" onClick={handleConfirmDelete} disabled={isDeleting}>
               {isDeleting ? "Deleting..." : "Delete"}
             </Button>

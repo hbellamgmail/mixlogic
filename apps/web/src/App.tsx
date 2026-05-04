@@ -18,8 +18,8 @@ import { DriverSchedulePage } from "@/pages/driver-schedule/driver-schedule-page
 /* Management */
 import { OrdersPage } from "@/pages/orders/orders-page";
 import { OrderDetailPage } from "@/pages/orders/order-detail-page";
-import { JobsPage } from "@/pages/jobs/jobs-page";
-import { JobDetailPage } from "@/pages/jobs/job-detail-page";
+import { ProjectsPage } from "@/pages/projects/projects-page";
+import { ProjectDetailPage } from "@/pages/projects/project-detail-page";
 import { TicketsPage } from "@/pages/tickets/tickets-page";
 import { TicketDetailPage } from "@/pages/tickets/ticket-detail-page";
 import { CustomersPage } from "@/pages/customers/customers-page";
@@ -66,8 +66,8 @@ export function App() {
       {/* Management */}
       <Route path="/orders" element={<RequirePermission resource="orders" action="read" redirect><OrdersPage /></RequirePermission>} />
       <Route path="/orders/:id" element={<RequirePermission resource="orders" action="read" redirect><OrderDetailPage /></RequirePermission>} />
-      <Route path="/jobs" element={<RequirePermission resource="customers" action="read" redirect><JobsPage /></RequirePermission>} />
-      <Route path="/jobs/:id" element={<RequirePermission resource="customers" action="read" redirect><JobDetailPage /></RequirePermission>} />
+      <Route path="/projects" element={<RequirePermission resource="customers" action="read" redirect><ProjectsPage /></RequirePermission>} />
+      <Route path="/projects/:id" element={<RequirePermission resource="customers" action="read" redirect><ProjectDetailPage /></RequirePermission>} />
       <Route path="/tickets" element={<RequirePermission resource="dispatch" action="read" redirect><TicketsPage /></RequirePermission>} />
       <Route path="/tickets/:id" element={<RequirePermission resource="dispatch" action="read" redirect><TicketDetailPage /></RequirePermission>} />
       <Route path="/customers" element={<RequirePermission resource="customers" action="read" redirect><CustomersPage /></RequirePermission>} />

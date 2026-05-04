@@ -117,8 +117,8 @@ function TruckRow({
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" title="Approaching DOT hours limit" />
       )}
 
-      {truck.assignedJobCode && (
-        <span className="text-xs text-muted-foreground">{truck.assignedJobCode}</span>
+      {truck.assignedProjectCode && (
+        <span className="text-xs text-muted-foreground">{truck.assignedProjectCode}</span>
       )}
 
       <span className="ml-auto shrink-0 text-xs text-muted-foreground">{truck.metricLabel}</span>

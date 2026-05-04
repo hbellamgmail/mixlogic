@@ -102,7 +102,7 @@ function makeContext(overrides?: {
       listByScope: async () => [],
       listByProduct: async () => [],
       listByCustomer: async () => [],
-      listByJob: async () => [],
+      listByProject: async () => [],
       listCatalogPage: async (_tenantId: string, input: PriceCatalogQueryInput) => {
         overrides?.onListCatalog?.(input);
         return overrides?.catalogPage ?? makeCatalogPage();
@@ -124,7 +124,7 @@ function makeContext(overrides?: {
     area: { getById: async () => ({ id: "area_1" }) },
     plant: { getById: async () => ({ id: "plant_1" }) },
     customer: { getById: async () => ({ id: "cust_1" }) },
-    job: { getById: async () => ({ id: "job_1" }) },
+    project: { getById: async () => ({ id: "job_1" }) },
   } as unknown as Context["repositories"];
 
   return {

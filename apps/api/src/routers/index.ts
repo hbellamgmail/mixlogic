@@ -15,7 +15,7 @@ import { mixRouter } from "./mix";
 import { extraRouter } from "./extra";
 import { additiveRouter } from "./additive";
 import { customerRouter } from "./customer";
-import { jobRouter } from "./job";
+import { projectRouter } from "./project";
 import { orderRouter } from "./order";
 import { scheduleRouter } from "./schedule";
 import { pricingRouter } from "./pricing";
@@ -39,7 +39,7 @@ export const appRouter = router({
   extra: extraRouter,
   additive: additiveRouter,
   customer: customerRouter,
-  job: jobRouter,
+  project: projectRouter,
   order: orderRouter,
   schedule: scheduleRouter,
   pricing: pricingRouter,

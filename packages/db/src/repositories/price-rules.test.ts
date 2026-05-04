@@ -40,12 +40,12 @@ test("normalizePriceScopeChain sorts by pricing precedence and appends base", ()
     { scope: "plant", scopeId: "plant_1" },
     { scope: "area", scopeId: "area_1" },
     { scope: "base", scopeId: null },
-    { scope: "job", scopeId: "job_1" },
+    { scope: "project", scopeId: "job_1" },
     { scope: "customer", scopeId: "cust_1" },
   ]);
 
   assert.deepEqual(normalized, [
-    { scope: "job", scopeId: "job_1" },
+    { scope: "project", scopeId: "job_1" },
     { scope: "customer", scopeId: "cust_1" },
     { scope: "plant", scopeId: "plant_1" },
     { scope: "area", scopeId: "area_1" },
@@ -72,13 +72,13 @@ test("selectResolvedPriceCandidate honors fixed precedence even when input chain
       makePrice({ id: "prc_base", scope: "base", scopeId: null, pricePerUnit: 100 }),
       makePrice({ id: "prc_area", scope: "area", scopeId: "area_1", pricePerUnit: 96 }),
       makePrice({ id: "prc_customer", scope: "customer", scopeId: "cust_1", pricePerUnit: 92 }),
-      makePrice({ id: "prc_job", scope: "job", scopeId: "job_1", pricePerUnit: 88 }),
+      makePrice({ id: "prc_job", scope: "project", scopeId: "job_1", pricePerUnit: 88 }),
     ],
     [
       { scope: "base", scopeId: null },
       { scope: "area", scopeId: "area_1" },
       { scope: "customer", scopeId: "cust_1" },
-      { scope: "job", scopeId: "job_1" },
+      { scope: "project", scopeId: "job_1" },
     ],
   );
 

@@ -1,5 +1,5 @@
 import type {
-  Additive, Customer, Job, Mix, Order, OrderListViewModel, Plant, UiTone,
+  Additive, Customer, Mix, Order, OrderListViewModel, Plant, Project, UiTone,
 } from "@dcop/types";
 
 import { formatLastUpdate, formatTime } from "@/lib/format";
@@ -49,7 +49,7 @@ export const placementMethodLabels: Record<string, string> = {
 export function mapOrderToViewModel(
   order: Order,
   customerLookup: Map<string, Customer>,
-  jobLookup: Map<string, Job>,
+  projectLookup: Map<string, Project>,
   mixLookup: Map<string, Mix>,
   additiveLookup: Map<string, Additive>,
   ticketCountMap: Map<string, number> | Record<string, number>,
@@ -57,7 +57,7 @@ export function mapOrderToViewModel(
   plantLookup?: Map<string, Plant>,
 ): OrderListViewModel {
   const customer = customerLookup.get(order.customerId);
-  const job = jobLookup.get(order.jobId);
+  const project = projectLookup.get(order.projectId);
   const plant = plantLookup ? plantLookup.get(order.plantId) : null;
   const mix = mixLookup.get(order.mixId);
 
@@ -83,9 +83,9 @@ export function mapOrderToViewModel(
 
     customerId: order.customerId,
     customerName: customer?.name ?? "Unknown",
-    jobId: order.jobId,
-    jobCode: job?.code ?? null,
-    jobName: job?.name ?? null,
+    projectId: order.projectId,
+    projectCode: project?.code ?? null,
+    projectName: project?.name ?? null,
     plantId: order.plantId,
     plantName: plant?.name ?? null,
     mixId: order.mixId,

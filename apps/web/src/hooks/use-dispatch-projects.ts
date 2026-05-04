@@ -1,18 +1,18 @@
 import { useCallback, useMemo } from "react";
 import type {
   Customer,
-  DispatchJobViewModel,
+  DispatchProjectViewModel,
   DispatchOrderViewModel,
   DispatchTicketViewModel,
   DispatchTimeGroup,
   FleetSidebarSummaryViewModel,
   FleetSidebarTruckViewModel,
-  Job,
   Mix,
   Order,
   Plant,
   PlantCapacitySlotViewModel,
   PlantCapacityViewModel,
+  Project,
   Ticket,
   TicketStage,
   Truck,
@@ -39,7 +39,7 @@ import { useTenantSettings } from "./use-tenant-settings";
 
 const FALLBACK_POLL_INTERVAL = 30_000; // Polling fallback when WebSocket is disconnected
 
-/** Map ticket status → TicketStage for the dispatch jobs view */
+/** Map ticket status → TicketStage for the dispatch projects view */
 const STATUS_TO_STAGE: Record<string, TicketStage> = {
   scheduled: "queued",
   assigned: "queued",
@@ -102,7 +102,7 @@ const ACTIVE_TICKET_STATUSES = new Set([
 // Hook
 // ---------------------------------------------------------------------------
 
-export function useDispatchJobs() {
+export function useDispatchProjects() {
   const utils = trpc.useUtils();
   const { tenantSettings, isLoading: tenantSettingsLoading } = useTenantSettings();
   const tz = tenantSettings?.timezone ?? null;
@@ -155,7 +155,7 @@ export function useDispatchJobs() {
   const REF_STALE_TIME = 5 * 60_000;
   const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const workersQuery = trpc.worker.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
-  const jobsQuery = trpc.job.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const projectsQuery = trpc.project.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const customersQuery = trpc.customer.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
 
@@ -172,11 +172,11 @@ export function useDispatchJobs() {
     return m;
   }, [workersQuery.data]);
 
-  const jobMap = useMemo(() => {
-    const m = new Map<string, Job>();
-    for (const j of (jobsQuery.data ?? []) as Job[]) m.set(j.id, j);
+  const projectMap = useMemo(() => {
+    const m = new Map<string, Project>();
+    for (const j of (projectsQuery.data ?? []) as Project[]) m.set(j.id, j);
     return m;
-  }, [jobsQuery.data]);
+  }, [projectsQuery.data]);
 
   const customerMap = useMemo(() => {
     const m = new Map<string, Customer>();
@@ -355,34 +355,34 @@ export function useDispatchJobs() {
     };
   }
 
-  // ── Dispatch jobs (grouped by job) ───────────────────────────────────
+  // ── Dispatch projects (grouped by project) ──────────────────────────
 
-  const dispatchJobs = useMemo((): DispatchJobViewModel[] => {
+  const dispatchProjects = useMemo((): DispatchProjectViewModel[] => {
     // Server already filters by deliveryDate; exclude cancelled/invoiced but keep completed
     const todayOrders = ((ordersQuery.data ?? []) as Order[]).filter(
       (o) => o.status !== "cancelled" && o.status !== "invoiced",
     );
 
-    // Group by jobId
-    const byJob = new Map<string, Order[]>();
+    // Group by projectId
+    const byProject = new Map<string, Order[]>();
     for (const order of todayOrders) {
-      const key = order.jobId ?? "__unassigned__";
-      const arr = byJob.get(key);
+      const key = order.projectId ?? "__unassigned__";
+      const arr = byProject.get(key);
       if (arr) arr.push(order);
-      else byJob.set(key, [order]);
+      else byProject.set(key, [order]);
     }
 
-    const jobs: DispatchJobViewModel[] = [];
+    const projectsList: DispatchProjectViewModel[] = [];
     const now = Date.now();
 
-    for (const [jobId, orders] of byJob) {
-      const job = jobMap.get(jobId);
-      const customer = job?.customerId ? customerMap.get(job.customerId) : null;
-      const baseId = jobId === "__unassigned__" ? `unassigned-${orders[0].id}` : jobId;
+    for (const [projectId, orders] of byProject) {
+      const project = projectMap.get(projectId);
+      const customer = project?.customerId ? customerMap.get(project.customerId) : null;
+      const baseId = projectId === "__unassigned__" ? `unassigned-${orders[0].id}` : projectId;
       const baseFields = {
-        code: job?.code ?? "Unassigned",
+        code: project?.code ?? "Unassigned",
         customerName: customer?.name ?? "Unknown",
-        siteAddress: job ? (formatAddress(job.siteAddress) ?? "—") : "—",
+        siteAddress: project ? (formatAddress(project.siteAddress) ?? "—") : "—",
       };
 
       // Split orders into active vs completed so completed orders always
@@ -396,7 +396,7 @@ export function useDispatchJobs() {
         const completedTickets = mappedCompleted.flatMap((order) => order.tickets);
         const completedHasDanger = completedTickets.some((ticket) => ticket.tone === "danger");
         const completedHasWarning = completedTickets.some((ticket) => ticket.tone === "warning");
-        jobs.push({
+        projectsList.push({
           ...baseFields,
           id: activeOrders.length > 0 ? `${baseId}__completed` : baseId,
           priority: completedHasDanger ? "danger" : completedHasWarning ? "warning" : "success",
@@ -504,7 +504,7 @@ export function useDispatchJobs() {
           }
         }
 
-        jobs.push({
+        projectsList.push({
           ...baseFields,
           id: baseId,
           priority,
@@ -521,14 +521,14 @@ export function useDispatchJobs() {
     // Sort: danger first, then warning, then by time group order; completed always last
     const priorityWeight: Record<string, number> = { danger: 0, warning: 1, info: 2, success: 3, neutral: 4 };
     const timeGroupWeight: Record<string, number> = { now: 0, next_hour: 1, later: 2, completed: 3 };
-    jobs.sort((a, b) => {
+    projectsList.sort((a, b) => {
       const tw = (timeGroupWeight[a.timeGroup] ?? 2) - (timeGroupWeight[b.timeGroup] ?? 2);
       if (tw !== 0) return tw;
       return (priorityWeight[a.priority] ?? 4) - (priorityWeight[b.priority] ?? 4);
     });
 
-    return jobs;
-  }, [ordersQuery.data, jobMap, customerMap, mixMap, plantMap, ticketsByOrderMap, truckMap, tz]);
+    return projectsList;
+  }, [ordersQuery.data, projectMap, customerMap, mixMap, plantMap, ticketsByOrderMap, truckMap, tz]);
 
   // ── Fleet sidebar ────────────────────────────────────────────────────
 
@@ -544,7 +544,7 @@ export function useDispatchJobs() {
         ?? null;
 
       // Resolve assigned job code: truck → currentTicket → order → job
-      let assignedJobCode: string | null = null;
+      let assignedProjectCode: string | null = null;
       const homePlant = plantMap.get(truck.homePlantId);
       let assignedPlantId: string | null = null;
       let assignedPlantName: string | null = null;
@@ -560,13 +560,13 @@ export function useDispatchJobs() {
           const order = orderMap.get(ticket.orderId);
           assignedPlantId = order?.plantId ?? null;
           assignedPlantName = order?.plantId ? (plantMap.get(order.plantId)?.name ?? null) : null;
-          if (order?.jobId) {
-            const job = jobMap.get(order.jobId);
-            assignedJobCode = job?.code ?? null;
-            destinationLabel = job?.code ?? job?.name ?? null;
-            destinationAddressLabel = job ? (formatAddress(job.siteAddress) ?? job.name) : null;
-            destinationLat = job?.lat ?? null;
-            destinationLng = job?.lng ?? null;
+          if (order?.projectId) {
+            const project = projectMap.get(order.projectId);
+            assignedProjectCode = project?.code ?? null;
+            destinationLabel = project?.code ?? project?.name ?? null;
+            destinationAddressLabel = project ? (formatAddress(project.siteAddress) ?? project.name) : null;
+            destinationLat = project?.lat ?? null;
+            destinationLng = project?.lng ?? null;
           }
         }
       }
@@ -589,7 +589,7 @@ export function useDispatchJobs() {
       const dotWarning = truck.driverHoursRemaining != null && truck.driverHoursRemaining < 2;
       const locationLabel = describeTruckLocation(stage, {
         plantLabel: plant?.name ?? null,
-        assignedJobCode,
+        assignedProjectCode,
       });
       const speedLabel = truck.speed > 0 ? `${Math.round(truck.speed)} mph` : "Stopped";
 
@@ -602,7 +602,7 @@ export function useDispatchJobs() {
         stage,
         tone,
         statusLabel,
-        assignedJobCode,
+        assignedProjectCode,
         homePlantId: truck.homePlantId,
         homePlantName: homePlant?.name ?? "Unknown",
         assignedPlantId,
@@ -625,7 +625,7 @@ export function useDispatchJobs() {
         dotWarning,
       };
     });
-  }, [trucksQuery.data, workerMap, ticketMap, orderMap, jobMap, plantMap]);
+  }, [trucksQuery.data, workerMap, ticketMap, orderMap, projectMap, plantMap]);
 
   // ── Fleet summary ────────────────────────────────────────────────────
 
@@ -848,7 +848,7 @@ export function useDispatchJobs() {
       await createTicketMut.mutateAsync({
         orderId: order.id,
         customerId: order.customerId,
-        jobId: order.jobId ?? undefined,
+        projectId: order.projectId ?? undefined,
         plantId: order.plantId,
         truckId,
         driverId: driverId ?? undefined,
@@ -873,7 +873,7 @@ export function useDispatchJobs() {
   // ── Return ───────────────────────────────────────────────────────────
 
   return {
-    dispatchJobs,
+    dispatchProjects,
     fleetSidebar,
     fleetSidebarSummary,
     plantCapacity,
@@ -907,17 +907,17 @@ function describeTruckLocation(
   stage: TicketStage | "idle" | "down",
   {
     plantLabel,
-    assignedJobCode,
+    assignedProjectCode,
   }: {
     plantLabel: string | null;
-    assignedJobCode: string | null;
+    assignedProjectCode: string | null;
   },
 ): string {
   if (stage === "down") return "Out of service";
   if (stage === "idle") return plantLabel ? `Staged at ${plantLabel}` : "Awaiting assignment";
   if (stage === "at_plant" || stage === "loading") return plantLabel ? `At ${plantLabel}` : "At plant";
-  if (stage === "in_transit") return assignedJobCode ? `En route to ${assignedJobCode}` : "En route";
-  if (stage === "at_site" || stage === "pouring") return assignedJobCode ? `On site for ${assignedJobCode}` : "At site";
+  if (stage === "in_transit") return assignedProjectCode ? `En route to ${assignedProjectCode}` : "En route";
+  if (stage === "at_site" || stage === "pouring") return assignedProjectCode ? `On site for ${assignedProjectCode}` : "At site";
   if (stage === "returning") return plantLabel ? `Returning to ${plantLabel}` : "Returning to plant";
-  return assignedJobCode ? `Assigned to ${assignedJobCode}` : "Ready";
+  return assignedProjectCode ? `Assigned to ${assignedProjectCode}` : "Ready";
 }

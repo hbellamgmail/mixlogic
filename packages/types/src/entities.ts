@@ -203,7 +203,7 @@ export interface Ticket {
   // B. Relationships
   orderId: string;
   customerId: string;
-  jobId: string | null;
+  projectId: string | null;
   plantId: string;
   truckId: string | null;
   driverId: string | null;
@@ -505,10 +505,10 @@ export interface Customer {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Job types & entity                                                 */
+/*  Project types & entity                                             */
 /* ------------------------------------------------------------------ */
 
-export type JobStatus = "active" | "completed" | "on_hold" | "cancelled";
+export type ProjectStatus = "active" | "completed" | "on_hold" | "cancelled";
 
 export type PourType =
   | "flatwork"
@@ -536,7 +536,7 @@ export type Segment =
 
 export type MaxTruckSize = "standard" | "short" | "mini";
 
-export interface Job {
+export interface Project {
   // A. Identity
   id: string;
   tenantId: string;
@@ -544,7 +544,7 @@ export interface Job {
   customerId: string;
   code: string;
   name: string;
-  status: JobStatus;
+  status: ProjectStatus;
 
   // B. Location
   siteAddress: Address;
@@ -591,6 +591,35 @@ export interface Job {
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Project Lines (committed bid items per project)                    */
+/* ------------------------------------------------------------------ */
+
+export type ProjectLineType = "mix" | "extra" | "additive";
+export type ProjectLineStatus = "active" | "fulfilled" | "cancelled";
+/** Where the unit price came from when the line was created. "override" = sales typed it. */
+export type PriceSourceScope = "base" | "area" | "plant" | "customer" | "override";
+
+export interface ProjectLine {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  lineNo: number;
+  lineType: ProjectLineType;
+  productId: string;
+  committedQty: number | null;
+  committedUnit: string;
+  committedUnitPrice: number;
+  deliveredQty: number;
+  status: ProjectLineStatus;
+  sourcePriceScope: PriceSourceScope | null;
+  notes: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+  createdBy: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -824,7 +853,7 @@ export interface Additive {
 /* ------------------------------------------------------------------ */
 
 export type PriceProductType = "mix" | "additive" | "extra";
-export type PriceScope = "base" | "area" | "plant" | "customer" | "job";
+export type PriceScope = "base" | "area" | "plant" | "customer" | "project";
 export type PriceStatus = "draft" | "active";
 
 export interface Price {
@@ -872,9 +901,9 @@ export interface Order {
   orderType: OrderType;
   status: OrderStatus;
 
-  // B. Customer, Job & Plant
+  // B. Customer, Project & Plant
   customerId: string;
-  jobId: string;
+  projectId: string;
   plantId: string;
   mixId: string;
   additiveIds: string[];
@@ -886,7 +915,7 @@ export interface Order {
   loadSize: number | null;
   loadSpacingMin: number | null;
 
-  // D. Pour (overrides Job defaults)
+  // D. Pour (overrides Project defaults)
   pourType: PourType | null;
   placementMethod: PlacementMethod | null;
 
@@ -895,7 +924,7 @@ export interface Order {
   requestedTime: Date;
   priority: OrderPriority;
 
-  // F. Site Contact (overrides Job defaults)
+  // F. Site Contact (overrides Project defaults)
   siteContactName: string | null;
   siteContactPhone: string | null;
 

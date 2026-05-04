@@ -6,7 +6,7 @@ export interface PriceScopeChainEntry {
 }
 
 export const PRICE_SCOPE_PRECEDENCE: Record<PriceScope, number> = {
-  job: 0,
+  project: 0,
   customer: 1,
   plant: 2,
   area: 3,

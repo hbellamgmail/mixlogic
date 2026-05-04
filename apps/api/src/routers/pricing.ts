@@ -59,8 +59,8 @@ async function validateScopeExists(ctx: Context, scope: string, scopeId: string)
     case "customer":
       exists = !!(await ctx.repositories.customer.getById(scopeId, ctx.tenantId));
       break;
-    case "job":
-      exists = !!(await ctx.repositories.job.getById(scopeId, ctx.tenantId));
+    case "project":
+      exists = !!(await ctx.repositories.project.getById(scopeId, ctx.tenantId));
       break;
   }
   if (!exists) {
@@ -103,7 +103,7 @@ async function validatePreviewReferences(
   data: {
     productType: "mix" | "additive" | "extra";
     productId: string;
-    scope: "base" | "area" | "plant" | "customer" | "job";
+    scope: "base" | "area" | "plant" | "customer" | "project";
     scopeId?: string | null;
   },
 ) {
@@ -116,7 +116,7 @@ async function validatePreviewReferences(
 function toCreateShape(input: {
   productType: "mix" | "additive" | "extra";
   productId: string;
-  scope: "base" | "area" | "plant" | "customer" | "job";
+  scope: "base" | "area" | "plant" | "customer" | "project";
   scopeId: string | null;
   pricePerUnit: number | null;
   calcRate: number | null;
@@ -199,9 +199,9 @@ export const pricingRouter = router({
     .input(z.object({ customerId: z.string() }))
     .query(({ ctx, input }) => ctx.repositories.price.listByCustomer(ctx.tenantId, input.customerId)),
 
-  listByJob: permissionProcedure("pricing", "read")
-    .input(z.object({ jobId: z.string() }))
-    .query(({ ctx, input }) => ctx.repositories.price.listByJob(ctx.tenantId, input.jobId)),
+  listByProject: permissionProcedure("pricing", "read")
+    .input(z.object({ projectId: z.string() }))
+    .query(({ ctx, input }) => ctx.repositories.price.listByProject(ctx.tenantId, input.projectId)),
 
   previewActivation: permissionProcedure("pricing", "write")
     .input(priceActivationPreviewInputSchema)

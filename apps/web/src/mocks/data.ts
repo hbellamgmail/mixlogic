@@ -6,7 +6,7 @@ import type {
   EnrichedMetricViewModel,
   FleetPulseSegment,
   FleetSummaryViewModel,
-  JobViewModel,
+  ProjectViewModel,
   LaneViewModel,
   PlantCapacityViewModel,
   PlantDashboardViewModel,
@@ -22,7 +22,7 @@ import type {
 const MOCK_TENANT = { name: "Chicago Central", workspace: "Dcop demo tenant" };
 const MOCK_DATE_LABEL = "Thursday, March 12";
 
-export const mockJobs: JobViewModel[] = [
+export const mockProjects: ProjectViewModel[] = [
   {
     id: "job-2041",
     code: "J-2041",
@@ -111,7 +111,7 @@ export const mockJobs: JobViewModel[] = [
 
 export const mockPlants: PlantViewModel[] = [
   { id: "plant-1", name: "North Yard", status: "online", tone: "warning", throughputLabel: "92 yd/hr", queueLabel: "6 trucks", note: "One batch lane is offline. Avoid sending low-priority work here." },
-  { id: "plant-2", name: "River Batch", status: "online", tone: "success", throughputLabel: "126 yd/hr", queueLabel: "3 trucks", note: "Best overflow option for standard-set jobs." },
+  { id: "plant-2", name: "River Batch", status: "online", tone: "success", throughputLabel: "126 yd/hr", queueLabel: "3 trucks", note: "Best overflow option for standard-set projects." },
   { id: "plant-3", name: "South Gate", status: "online", tone: "info", throughputLabel: "104 yd/hr", queueLabel: "2 trucks", note: "Stable for specialty work as long as queue time stays contained." },
 ];
 
@@ -121,7 +121,7 @@ export const mockSuggestions: SuggestionViewModel[] = [
     title: "Reassign Truck 214 after unload",
     category: "Truck reassignment",
     priorityTone: "danger",
-    jobCode: "J-2041",
+    projectCode: "J-2041",
     reasoning: "North Yard queue drift will likely push Load 03 beyond the crane window.",
     impact: "Prevents a crew reset and keeps Meadow Tower inside its commitment.",
     recommendedAction: "Approve the truck swap and alert the site to a 6 minute spacing change.",
@@ -135,7 +135,7 @@ export const mockSuggestions: SuggestionViewModel[] = [
     title: "Keep Parkline at River Batch for now",
     category: "Plant routing",
     priorityTone: "warning",
-    jobCode: "J-1987",
+    projectCode: "J-1987",
     reasoning: "Traffic variance is rising, but current plant throughput can still absorb the load.",
     impact: "Avoids unnecessary yard churn while keeping the deck pour on plan.",
     recommendedAction: "Hold the current plan for 12 more minutes before considering a reroute.",
@@ -149,7 +149,7 @@ export const mockSuggestions: SuggestionViewModel[] = [
     title: "Require approval before releasing Load 02",
     category: "Mix-sensitive",
     priorityTone: "warning",
-    jobCode: "J-2058",
+    projectCode: "J-2058",
     reasoning: "The footing mix stays viable only if South Gate queue time remains controlled.",
     impact: "Protects the spec while limiting schedule slip to a manageable window.",
     recommendedAction: "Approve or hold the second load after the first truck clears the plant queue.",
@@ -161,8 +161,8 @@ export const mockSuggestions: SuggestionViewModel[] = [
 ];
 
 export const mockAttentionItems: AttentionItemViewModel[] = [
-  { id: "attn-1", tone: "danger", title: "J-2041 slipping", detail: "Reassign Truck 214 before crane window closes", source: "job", href: "/dispatch", urgencyLabel: "8 min to act" },
-  { id: "attn-2", tone: "warning", title: "J-2058 queue risk", detail: "Hold routing until South Gate clears", source: "job", href: "/dispatch", urgencyLabel: "20 min" },
+  { id: "attn-1", tone: "danger", title: "J-2041 slipping", detail: "Reassign Truck 214 before crane window closes", source: "project", href: "/dispatch", urgencyLabel: "8 min to act" },
+  { id: "attn-2", tone: "warning", title: "J-2058 queue risk", detail: "Hold routing until South Gate clears", source: "project", href: "/dispatch", urgencyLabel: "20 min" },
   { id: "attn-3", tone: "warning", title: "North Yard lane offline", detail: "One batch lane down — avoid low-priority work", source: "plant", href: "/plants" },
   { id: "attn-4", tone: "info", title: "Approve load 02 release", detail: "Mix-sensitive hold on J-2058 second load", source: "copilot", href: "/copilot", urgencyLabel: "When ready" },
 ];
@@ -191,7 +191,7 @@ export const mockFleetPulse: FleetPulseSegment[] = [
 ];
 
 export const mockEnrichedMetrics: EnrichedMetricViewModel[] = [
-  { label: "Jobs today", value: "14", delta: "+2 since 10 AM", tone: "info" },
+  { label: "Projects today", value: "14", delta: "+2 since 10 AM", tone: "info" },
   { label: "Active loads", value: "28", context: "8 in transit now", tone: "info" },
   { label: "Pending approvals", value: "3", context: "Oldest: 12 min ago", tone: "danger" },
   { label: "On-time rate", value: "91%", delta: "-3% vs yesterday", tone: "warning" },
@@ -290,7 +290,7 @@ const mockPlantSuggestions: SuggestionViewModel[] = [
     title: "Admixture silo below threshold",
     category: "Plant material",
     priorityTone: "danger",
-    jobCode: "",
+    projectCode: "",
     reasoning: "Admixture runway is under 5 hours at current burn rate. Delivery lead time is 6 hours.",
     impact: "Risk of batching interruption for all specialty mixes after 2 PM.",
     recommendedAction: "Trigger emergency admixture delivery or reroute specialty work to River Batch.",
@@ -304,7 +304,7 @@ const mockPlantSuggestions: SuggestionViewModel[] = [
     title: "Cement fill dropping below 50%",
     category: "Plant material",
     priorityTone: "warning",
-    jobCode: "",
+    projectCode: "",
     reasoning: "At current throughput, cement silo will reach 25% by end of shift without a refill.",
     impact: "Throughput may need to be throttled if replenishment is delayed.",
     recommendedAction: "Confirm bulk delivery ETA or reduce batch cadence after 1 PM.",

@@ -69,7 +69,7 @@ export function OrdersPage() {
   const {
     orders,
     customers,
-    jobs,
+    projects,
     mixes,
     additives,
     plants,
@@ -162,7 +162,7 @@ export function OrdersPage() {
         (o) =>
           o.orderNumber.toLowerCase().includes(q) ||
           o.customerName.toLowerCase().includes(q) ||
-          (o.jobCode ?? "").toLowerCase().includes(q) ||
+          (o.projectCode ?? "").toLowerCase().includes(q) ||
           (o.poNumber ?? "").toLowerCase().includes(q),
       );
     }
@@ -378,7 +378,7 @@ export function OrdersPage() {
           </SheetHeader>
           <OrderForm
             customers={customers}
-            jobs={jobs}
+            projects={projects}
             mixes={mixes}
             additives={additives}
             plants={plants}
@@ -400,7 +400,7 @@ export function OrdersPage() {
               key={editingOrder.id}
               order={editingOrder}
               customers={customers}
-              jobs={jobs}
+              projects={projects}
               mixes={mixes}
               additives={additives}
               plants={plants}

@@ -1,4 +1,4 @@
-import type { Additive, Area, Customer, Extra, Job, Mix, Plant, Price, PriceScope } from "@dcop/types";
+import type { Additive, Area, Customer, Extra, Mix, Plant, Price, PriceScope, Project } from "@dcop/types";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
@@ -23,7 +23,7 @@ interface PriceResolverProps {
   extras: Extra[];
   areas: Area[];
   customers: Customer[];
-  jobs: Job[];
+  projects: Project[];
   plants: Plant[];
 }
 
@@ -37,16 +37,16 @@ function resolveScopeName(
   lookups: {
     areaMap: Map<string, Area>;
     customerMap: Map<string, Customer>;
-    jobMap: Map<string, Job>;
+    projectMap: Map<string, Project>;
     plantMap: Map<string, Plant>;
   },
 ): string | null {
   if (!scopeId) return null;
   if (scope === "area") return lookups.areaMap.get(scopeId)?.name ?? scopeId;
   if (scope === "customer") return lookups.customerMap.get(scopeId)?.name ?? scopeId;
-  if (scope === "job") {
-    const job = lookups.jobMap.get(scopeId);
-    return job ? `${job.code} — ${job.name}` : scopeId;
+  if (scope === "project") {
+    const project = lookups.projectMap.get(scopeId);
+    return project ? `${project.code} — ${project.name}` : scopeId;
   }
   if (scope === "plant") return lookups.plantMap.get(scopeId)?.name ?? scopeId;
   return scopeId;
@@ -69,7 +69,7 @@ export function PriceResolver({
   extras,
   areas,
   customers,
-  jobs,
+  projects,
   plants,
 }: PriceResolverProps) {
   const { tenantSettings } = useTenantSettings();
@@ -79,26 +79,26 @@ export function PriceResolver({
   const [areaId, setAreaId] = useState("");
   const [plantId, setPlantId] = useState("");
   const [customerId, setCustomerId] = useState("");
-  const [jobId, setJobId] = useState("");
+  const [projectId, setProjectId] = useState("");
   const [orderDate, setOrderDate] = useState(() => localDateStr(tz));
 
   const areaMap = useMemo(() => buildLookupMap(areas), [areas]);
   const customerMap = useMemo(() => buildLookupMap(customers), [customers]);
-  const jobMap = useMemo(() => buildLookupMap(jobs), [jobs]);
+  const projectMap = useMemo(() => buildLookupMap(projects), [projects]);
   const plantMap = useMemo(() => buildLookupMap(plants), [plants]);
-  const lookups = { areaMap, customerMap, jobMap, plantMap };
+  const lookups = { areaMap, customerMap, projectMap, plantMap };
 
   const derivedAreaId = areaId || (plantId ? (plantMap.get(plantId)?.areaId ?? "") : "");
 
   const scopeChain = useMemo(() => {
     const chain: Array<{ scope: PriceScope; scopeId: string | null }> = [];
-    if (jobId) chain.push({ scope: "job", scopeId: jobId });
+    if (projectId) chain.push({ scope: "project", scopeId: projectId });
     if (customerId) chain.push({ scope: "customer", scopeId: customerId });
     if (plantId) chain.push({ scope: "plant", scopeId: plantId });
     if (derivedAreaId) chain.push({ scope: "area", scopeId: derivedAreaId });
     chain.push({ scope: "base", scopeId: null });
     return chain;
-  }, [customerId, derivedAreaId, jobId, plantId]);
+  }, [customerId, derivedAreaId, projectId, plantId]);
 
   const canResolve = !!productId && !!orderDate;
 
@@ -208,16 +208,16 @@ export function PriceResolver({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Job</Label>
+            <Label>Project</Label>
             <Select
-              value={jobId || NONE_VALUE}
-              onValueChange={(value) => setJobId(value === NONE_VALUE ? "" : value)}
+              value={projectId || NONE_VALUE}
+              onValueChange={(value) => setProjectId(value === NONE_VALUE ? "" : value)}
             >
               <SelectTrigger><SelectValue placeholder="Any" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE_VALUE}>Any</SelectItem>
-                {jobs.map((job) => (
-                  <SelectItem key={job.id} value={job.id}>{job.code} — {job.name}</SelectItem>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>{project.code} — {project.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

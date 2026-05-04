@@ -1,0 +1,207 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="ERD Overview" id="erd-overview">
+    <mxGraphModel dx="997" dy="655" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2200" pageHeight="1400" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="legend" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999;fontSize=12;align=left;verticalAlign=top;spacingLeft=10;spacingTop=8;" value="&lt;b&gt;ReadyMix Copilot — ERD Overview&lt;/b&gt;&lt;br&gt;&lt;span style=&#39;font-size:10px&#39;&gt;Boxes are tables, colored by domain. Arrows are foreign keys (child → parent).&lt;br&gt;Every table also has &lt;code&gt;tenant_id → tenants&lt;/code&gt; — omitted to reduce noise.&lt;/span&gt;" vertex="1">
+          <mxGeometry height="70" width="700" x="40" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_tenancy" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666;fontSize=11;" value="Tenancy / Identity" vertex="1">
+          <mxGeometry height="20" width="140" x="780" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_ops" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" value="Operations" vertex="1">
+          <mxGeometry height="20" width="120" x="930" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_order" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" value="Order Flow" vertex="1">
+          <mxGeometry height="20" width="120" x="1060" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_catalog" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" value="Catalog / Pricing" vertex="1">
+          <mxGeometry height="20" width="140" x="1190" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_sched" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" value="Scheduling" vertex="1">
+          <mxGeometry height="20" width="140" x="780" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_copilot" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" value="Copilot / Audit" vertex="1">
+          <mxGeometry height="20" width="120" x="930" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="tenants" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666;fontSize=12;align=center;" value="&lt;b&gt;tenants&lt;/b&gt;&lt;br&gt;&lt;i&gt;customer companies&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="40" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="users" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666;fontSize=12;align=center;" value="&lt;b&gt;users&lt;/b&gt;&lt;br&gt;&lt;i&gt;global accounts (WorkOS)&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="280" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="tenant_memberships" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666;fontSize=12;align=center;" value="&lt;b&gt;tenant_memberships&lt;/b&gt;&lt;br&gt;&lt;i&gt;user ↔ tenant link&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="520" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="roles" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666;fontSize=12;align=center;" value="&lt;b&gt;roles&lt;/b&gt;&lt;br&gt;&lt;i&gt;RBAC permission sets&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="760" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="user_roles" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666;fontSize=12;align=center;" value="&lt;b&gt;user_roles&lt;/b&gt;&lt;br&gt;&lt;i&gt;user → role assignment&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1000" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="user_plant_scope" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666;fontSize=12;align=center;" value="&lt;b&gt;user_plant_scope&lt;/b&gt;&lt;br&gt;&lt;i&gt;user → plant access&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1240" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="audit_log" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666;fontSize=12;align=center;" value="&lt;b&gt;audit_log&lt;/b&gt;&lt;br&gt;&lt;i&gt;append-only events&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1480" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="areas" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;align=center;" value="&lt;b&gt;areas&lt;/b&gt;&lt;br&gt;&lt;i&gt;geo zones / regions&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="40" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="plants" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;align=center;" value="&lt;b&gt;plants&lt;/b&gt;&lt;br&gt;&lt;i&gt;batch facilities&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="280" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="trucks" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;align=center;" value="&lt;b&gt;trucks&lt;/b&gt;&lt;br&gt;&lt;i&gt;mixer fleet + GPS state&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="520" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="workers" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;align=center;" value="&lt;b&gt;workers&lt;/b&gt;&lt;br&gt;&lt;i&gt;drivers / mechanics / yard&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="760" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="customers" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;align=center;" value="&lt;b&gt;customers&lt;/b&gt;&lt;br&gt;&lt;i&gt;billing accounts&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="40" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="P_Ri1dvgejXaneUHql6F-1" edge="1" parent="1" source="projects" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="orders" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="P_Ri1dvgejXaneUHql6F-4" edge="1" parent="1" source="projects" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="customers" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="projects" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;align=center;" value="&lt;b&gt;projects&lt;/b&gt;&lt;br&gt;&lt;i&gt;projects / pour sites&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="280" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="project_lines" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;align=center;" value="&lt;b&gt;project_lines&lt;/b&gt;&lt;br&gt;&lt;i&gt;committed bid items&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="280" y="320" as="geometry" />
+        </mxCell>
+        <mxCell id="e_project_lines_project" edge="1" parent="1" source="project_lines" style="endArrow=open;endFill=0;html=1;" target="projects">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_project_lines_prices" edge="1" parent="1" source="project_lines" style="endArrow=open;endFill=0;html=1;dashed=1;" target="prices" value="mirrored">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="orders" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;align=center;" value="&lt;b&gt;orders&lt;/b&gt;&lt;br&gt;&lt;i&gt;scheduled deliveries&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="520" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="tickets" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;align=center;fontStyle=1;" value="&lt;b&gt;tickets&lt;/b&gt;&lt;br&gt;&lt;i&gt;individual loads / trips&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="760" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="ticket_extras" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;align=center;" value="&lt;b&gt;ticket_extras&lt;/b&gt;&lt;br&gt;&lt;i&gt;fees on a ticket&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1000" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="ticket_additives" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;align=center;" value="&lt;b&gt;ticket_additives&lt;/b&gt;&lt;br&gt;&lt;i&gt;additives on a ticket&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1240" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="materials" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;align=center;" value="&lt;b&gt;materials&lt;/b&gt;&lt;br&gt;&lt;i&gt;raw materials catalog&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="40" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="plant_materials" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;align=center;" value="&lt;b&gt;plant_materials&lt;/b&gt;&lt;br&gt;&lt;i&gt;per-plant inventory&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="280" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="mixes" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;align=center;" value="&lt;b&gt;mixes&lt;/b&gt;&lt;br&gt;&lt;i&gt;customer-facing recipes&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="520" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="plant_mixes" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;align=center;" value="&lt;b&gt;plant_mixes&lt;/b&gt;&lt;br&gt;&lt;i&gt;per-plant recipe header&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="760" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="plant_mix_materials" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;align=center;" value="&lt;b&gt;plant_mix_materials&lt;/b&gt;&lt;br&gt;&lt;i&gt;recipe line items&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1000" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="extras" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;align=center;" value="&lt;b&gt;extras&lt;/b&gt;&lt;br&gt;&lt;i&gt;surcharges / fees catalog&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1240" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="additives" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;align=center;" value="&lt;b&gt;additives&lt;/b&gt;&lt;br&gt;&lt;i&gt;mix modifiers&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1480" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="prices" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;align=center;" value="&lt;b&gt;prices&lt;/b&gt;&lt;br&gt;&lt;i&gt;multi-scope pricing&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1720" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="schedule_assignments" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;align=center;" value="&lt;b&gt;schedule_assignments&lt;/b&gt;&lt;br&gt;&lt;i&gt;daily worker shift&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="40" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="plant_staffing_demands" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;align=center;" value="&lt;b&gt;plant_staffing_demands&lt;/b&gt;&lt;br&gt;&lt;i&gt;workers needed / plant / day&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="280" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="shift_templates" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;align=center;" value="&lt;b&gt;shift_templates&lt;/b&gt;&lt;br&gt;&lt;i&gt;repeating shift patterns&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="520" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="shift_template_days" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;align=center;" value="&lt;b&gt;shift_template_days&lt;/b&gt;&lt;br&gt;&lt;i&gt;day-of-week timing&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="760" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="P_Ri1dvgejXaneUHql6F-3" edge="1" parent="1" source="shift_template_workers" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="shift_template_days" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="shift_template_workers" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;align=center;" value="&lt;b&gt;shift_template_workers&lt;/b&gt;&lt;br&gt;&lt;i&gt;workers on a template&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1000" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="demand_templates" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;align=center;" value="&lt;b&gt;demand_templates&lt;/b&gt;&lt;br&gt;&lt;i&gt;repeating demand patterns&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1240" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="demand_template_days" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;align=center;" value="&lt;b&gt;demand_template_days&lt;/b&gt;&lt;br&gt;&lt;i&gt;workers needed / day&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1480" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="copilot_suggestions" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;align=center;" value="&lt;b&gt;copilot_suggestions&lt;/b&gt;&lt;br&gt;&lt;i&gt;AI alerts &amp; actions&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1720" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="sequences" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;align=center;" value="&lt;b&gt;sequences&lt;/b&gt;&lt;br&gt;&lt;i&gt;tenant-scoped counters&lt;/i&gt;" vertex="1">
+          <mxGeometry height="60" width="200" x="1720" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="e_tenants_self" edge="1" parent="1" source="tenants" style="endArrow=open;endFill=0;html=1;curved=1;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;" target="tenants">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="280" y="135" />
+              <mxPoint x="280" y="165" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_mem_user" edge="1" parent="1" source="tenant_memberships" style="endArrow=open;endFill=0;html=1;" target="users">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ur_user" edge="1" parent="1" source="user_roles" style="endArrow=open;endFill=0;html=1;" target="users">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ur_mem" edge="1" parent="1" source="user_roles" style="endArrow=open;endFill=0;html=1;" target="tenant_memberships">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ur_role" edge="1" parent="1" source="user_roles" style="endArrow=open;endFill=0;html=1;" target="roles">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ups_user" edge="1" parent="1" source="user_plant_scope" style="endArrow=open;endFill=0;html=1;" target="users">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ups_mem" edge="1" parent="1" source="user_plant_scope" style="endArrow=open;endFill=0;html=1;" target="tenant_memberships">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_audit_user" edge="1" parent="1" source="audit_log" style="endArrow=open;endFill=0;html=1;dashed=1;" target="users">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_plants_area" edge="1" parent="1" source="plants" style="endArrow=open;endFill=0;html=1;" target="areas">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_trucks_plant" edge="1" parent="1" source="trucks" style="endArrow=open;endFill=0;html=1;fontSize=9;" target="plants" value="home_plant">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_trucks_driver" edge="1" parent="1" source="trucks" style="endArrow=open;endFill=0;html=1;fontSize=9;" target="workers" value="driver">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_orders_project" edge="1" parent="1" source="orders" style="endArrow=open;endFill=0;html=1;strokeWidth=2;" target="projects">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_tickets_order" edge="1" parent="1" source="tickets" style="endArrow=open;endFill=0;html=1;strokeWidth=2;" target="orders">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_tex_ticket" edge="1" parent="1" source="ticket_extras" style="endArrow=open;endFill=0;html=1;" target="tickets">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_pmat_mat" edge="1" parent="1" source="plant_materials" style="endArrow=open;endFill=0;html=1;" target="materials">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_std_st" edge="1" parent="1" source="shift_template_days" style="endArrow=open;endFill=0;html=1;" target="shift_templates">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_dtd_dt" edge="1" parent="1" source="demand_template_days" style="endArrow=open;endFill=0;html=1;" target="demand_templates">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

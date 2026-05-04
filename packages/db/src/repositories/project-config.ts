@@ -1,13 +1,28 @@
 import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
-import type { Job, JobCatalogPage, JobCatalogQueryInput, JobCreateInput, JobUpdateInput } from "@dcop/types";
+import type {
+  Project,
+  ProjectCatalogPage,
+  ProjectCatalogQueryInput,
+  ProjectCreateInput,
+  ProjectLineCreateInput,
+  ProjectUpdateInput,
+} from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
-import { jobs } from "../schema";
+import { projects } from "../schema";
 import type { ListOptions } from "./mappers";
 import { retireUnifiedPricesByScope } from "./price-sync";
+import { insertProjectLineInTx, syncLineToPricesInTx } from "./project-line-config";
 
-function mapJob(row: typeof jobs.$inferSelect): Job {
+/** Pre-generated IDs paired with each line input for the create-with-lines flow. */
+export type ProjectLineEntry = {
+  id: string;
+  priceId: string;
+  input: ProjectLineCreateInput;
+};
+
+function mapProject(row: typeof projects.$inferSelect): Project {
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -15,16 +30,16 @@ function mapJob(row: typeof jobs.$inferSelect): Job {
     customerId: row.customerId,
     code: row.code,
     name: row.name,
-    status: row.status as Job["status"],
+    status: row.status as Project["status"],
     siteAddress: row.siteAddress,
     lat: row.lat,
     lng: row.lng,
     county: row.county,
     accessNotes: row.accessNotes,
-    maxTruckSize: row.maxTruckSize as Job["maxTruckSize"],
-    pourType: row.pourType as Job["pourType"],
-    placementMethod: row.placementMethod as Job["placementMethod"],
-    segment: row.segment as Job["segment"],
+    maxTruckSize: row.maxTruckSize as Project["maxTruckSize"],
+    pourType: row.pourType as Project["pourType"],
+    placementMethod: row.placementMethod as Project["placementMethod"],
+    segment: row.segment as Project["segment"],
     defaultMixId: row.defaultMixId,
     estimatedVolumeYd: row.estimatedVolumeYd ? Number(row.estimatedVolumeYd) : null,
     deliveredVolumeYd: Number(row.deliveredVolumeYd),
@@ -49,14 +64,21 @@ function mapJob(row: typeof jobs.$inferSelect): Job {
   };
 }
 
-export interface JobConfigRepository {
-  getById(jobId: string, tenantId: string): Promise<Job | null>;
-  listByTenant(tenantId: string, options?: ListOptions): Promise<Job[]>;
-  listCatalogPage(tenantId: string, input: JobCatalogQueryInput): Promise<JobCatalogPage>;
-  listByCustomer(customerId: string, tenantId: string): Promise<Job[]>;
-  create(id: string, tenantId: string, code: string, data: JobCreateInput): Promise<Job>;
-  update(jobId: string, tenantId: string, data: JobUpdateInput): Promise<Job | null>;
-  softDelete(jobId: string, tenantId: string): Promise<boolean>;
+export interface ProjectConfigRepository {
+  getById(projectId: string, tenantId: string): Promise<Project | null>;
+  listByTenant(tenantId: string, options?: ListOptions): Promise<Project[]>;
+  listCatalogPage(tenantId: string, input: ProjectCatalogQueryInput): Promise<ProjectCatalogPage>;
+  listByCustomer(customerId: string, tenantId: string): Promise<Project[]>;
+  create(
+    id: string,
+    tenantId: string,
+    code: string,
+    data: ProjectCreateInput,
+    lineEntries: ProjectLineEntry[],
+    createdBy: string | null,
+  ): Promise<Project>;
+  update(projectId: string, tenantId: string, data: ProjectUpdateInput): Promise<Project | null>;
+  softDelete(projectId: string, tenantId: string): Promise<boolean>;
   countByTenant(tenantId: string): Promise<number>;
 }
 
@@ -64,30 +86,30 @@ function escapeLikeQuery(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
 
-export function createJobConfigRepository(clients: DatabaseClients): JobConfigRepository {
+export function createProjectConfigRepository(clients: DatabaseClients): ProjectConfigRepository {
   return {
-    async getById(jobId, tenantId) {
+    async getById(projectId, tenantId) {
       const db = requireDatabase(clients);
       const [row] = await db
         .select()
-        .from(jobs)
-        .where(and(eq(jobs.id, jobId), eq(jobs.tenantId, tenantId), isNull(jobs.deletedAt)))
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId), isNull(projects.deletedAt)))
         .limit(1);
-      return row ? mapJob(row) : null;
+      return row ? mapProject(row) : null;
     },
 
     async listByTenant(tenantId, options) {
       const db = requireDatabase(clients);
-      const conditions = [eq(jobs.tenantId, tenantId), isNull(jobs.deletedAt)];
-      if (options?.cursor) conditions.push(gt(jobs.id, options.cursor));
+      const conditions = [eq(projects.tenantId, tenantId), isNull(projects.deletedAt)];
+      if (options?.cursor) conditions.push(gt(projects.id, options.cursor));
       let query = db
         .select()
-        .from(jobs)
+        .from(projects)
         .where(and(...conditions))
-        .orderBy(asc(jobs.name));
+        .orderBy(asc(projects.name));
       if (options?.limit) query = query.limit(options.limit + 1) as typeof query;
       const rows = await query;
-      return rows.map(mapJob);
+      return rows.map(mapProject);
     },
 
     async listCatalogPage(tenantId, input) {
@@ -95,27 +117,27 @@ export function createJobConfigRepository(clients: DatabaseClients): JobConfigRe
       const page = Math.max(input.page, 1);
       const pageSize = input.pageSize;
 
-      const conditions = [eq(jobs.tenantId, tenantId), isNull(jobs.deletedAt)];
+      const conditions = [eq(projects.tenantId, tenantId), isNull(projects.deletedAt)];
       if (input.statuses?.length) {
-        conditions.push(inArray(jobs.status, input.statuses));
+        conditions.push(inArray(projects.status, input.statuses));
       }
       if (input.segments?.length) {
-        conditions.push(inArray(jobs.segment, input.segments));
+        conditions.push(inArray(projects.segment, input.segments));
       }
       if (input.search) {
         const pattern = `%${escapeLikeQuery(input.search.toLowerCase())}%`;
         conditions.push(
           or(
-            sql`lower(${jobs.name}) like ${pattern} escape '\\'`,
-            sql`lower(coalesce(${jobs.code}, '')) like ${pattern} escape '\\'`,
-            sql`lower(coalesce(${jobs.externalId}, '')) like ${pattern} escape '\\'`,
+            sql`lower(${projects.name}) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${projects.code}, '')) like ${pattern} escape '\\'`,
+            sql`lower(coalesce(${projects.externalId}, '')) like ${pattern} escape '\\'`,
           )!,
         );
       }
 
       const [countRow] = await db
         .select({ value: count() })
-        .from(jobs)
+        .from(projects)
         .where(and(...conditions));
       const totalItems = Number(countRow?.value ?? 0);
       const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
@@ -124,14 +146,14 @@ export function createJobConfigRepository(clients: DatabaseClients): JobConfigRe
 
       const rows = await db
         .select()
-        .from(jobs)
+        .from(projects)
         .where(and(...conditions))
-        .orderBy(asc(jobs.code), asc(jobs.name), asc(jobs.id))
+        .orderBy(asc(projects.code), asc(projects.name), asc(projects.id))
         .limit(pageSize)
         .offset(offset);
 
       return {
-        items: rows.map(mapJob),
+        items: rows.map(mapProject),
         page: currentPage,
         pageSize,
         totalItems,
@@ -145,66 +167,92 @@ export function createJobConfigRepository(clients: DatabaseClients): JobConfigRe
       const db = requireDatabase(clients);
       const rows = await db
         .select()
-        .from(jobs)
-        .where(and(eq(jobs.customerId, customerId), eq(jobs.tenantId, tenantId), isNull(jobs.deletedAt)))
-        .orderBy(asc(jobs.name));
-      return rows.map(mapJob);
+        .from(projects)
+        .where(and(eq(projects.customerId, customerId), eq(projects.tenantId, tenantId), isNull(projects.deletedAt)))
+        .orderBy(asc(projects.name));
+      return rows.map(mapProject);
     },
 
     async countByTenant(tenantId) {
       const db = requireDatabase(clients);
       const [result] = await db
         .select({ cnt: count() })
-        .from(jobs)
-        .where(and(eq(jobs.tenantId, tenantId)));
+        .from(projects)
+        .where(and(eq(projects.tenantId, tenantId)));
       return result?.cnt ?? 0;
     },
 
-    async create(id, tenantId, code, data) {
+    async create(id, tenantId, code, data, lineEntries, createdBy) {
       const db = requireDatabase(clients);
-      const [row] = await db
-        .insert(jobs)
-        .values({
-          id,
-          tenantId,
-          externalId: data.externalId ?? null,
-          customerId: data.customerId,
-          code,
-          name: data.name,
-          status: data.status ?? "active",
-          siteAddress: data.siteAddress,
-          lat: data.lat ?? null,
-          lng: data.lng ?? null,
-          county: data.county ?? null,
-          accessNotes: data.accessNotes ?? null,
-          maxTruckSize: data.maxTruckSize ?? null,
-          pourType: data.pourType ?? null,
-          placementMethod: data.placementMethod ?? null,
-          segment: data.segment ?? null,
-          defaultMixId: data.defaultMixId ?? null,
-          estimatedVolumeYd: data.estimatedVolumeYd != null ? String(data.estimatedVolumeYd) : null,
-          deliveredVolumeYd: String(data.deliveredVolumeYd ?? 0),
-          startDate: data.startDate ?? null,
-          estimatedEndDate: data.estimatedEndDate ?? null,
-          preferredDeliveryWindow: data.preferredDeliveryWindow ?? null,
-          loadSpacingMin: data.loadSpacingMin ?? null,
-          poNumber: data.poNumber ?? null,
-          contractId: data.contractId ?? null,
-          isDotJob: data.isDotJob ?? false,
-          isPrevailingWage: data.isPrevailingWage ?? false,
-          defaultPlantId: data.defaultPlantId ?? null,
-          travelTimeMin: data.travelTimeMin ?? null,
-          siteContactName: data.siteContactName ?? null,
-          siteContactPhone: data.siteContactPhone ?? null,
-          salesRepId: data.salesRepId ?? null,
-          notes: data.notes ?? null,
-          metadata: data.metadata ?? null,
-        })
-        .returning();
-      return mapJob(row);
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(projects)
+          .values({
+            id,
+            tenantId,
+            externalId: data.externalId ?? null,
+            customerId: data.customerId,
+            code,
+            name: data.name,
+            status: data.status ?? "active",
+            siteAddress: data.siteAddress,
+            lat: data.lat ?? null,
+            lng: data.lng ?? null,
+            county: data.county ?? null,
+            accessNotes: data.accessNotes ?? null,
+            maxTruckSize: data.maxTruckSize ?? null,
+            pourType: data.pourType ?? null,
+            placementMethod: data.placementMethod ?? null,
+            segment: data.segment ?? null,
+            defaultMixId: data.defaultMixId ?? null,
+            estimatedVolumeYd: data.estimatedVolumeYd != null ? String(data.estimatedVolumeYd) : null,
+            deliveredVolumeYd: String(data.deliveredVolumeYd ?? 0),
+            startDate: data.startDate ?? null,
+            estimatedEndDate: data.estimatedEndDate ?? null,
+            preferredDeliveryWindow: data.preferredDeliveryWindow ?? null,
+            loadSpacingMin: data.loadSpacingMin ?? null,
+            poNumber: data.poNumber ?? null,
+            contractId: data.contractId ?? null,
+            isDotJob: data.isDotJob ?? false,
+            isPrevailingWage: data.isPrevailingWage ?? false,
+            defaultPlantId: data.defaultPlantId ?? null,
+            travelTimeMin: data.travelTimeMin ?? null,
+            siteContactName: data.siteContactName ?? null,
+            siteContactPhone: data.siteContactPhone ?? null,
+            salesRepId: data.salesRepId ?? null,
+            notes: data.notes ?? null,
+            metadata: data.metadata ?? null,
+          })
+          .returning();
+
+        // Atomically write each project_line and its matching prices row
+        const effectiveFrom = data.startDate ? new Date(data.startDate) : new Date();
+        for (let i = 0; i < lineEntries.length; i++) {
+          const entry = lineEntries[i];
+          await insertProjectLineInTx(tx, {
+            id: entry.id,
+            tenantId,
+            projectId: id,
+            lineNo: i + 1,
+            input: entry.input,
+            createdBy,
+          });
+          await syncLineToPricesInTx(tx, {
+            priceId: entry.priceId,
+            tenantId,
+            projectId: id,
+            lineType: entry.input.lineType,
+            productId: entry.input.productId,
+            pricePerUnit: entry.input.committedUnitPrice,
+            effectiveFrom,
+          });
+        }
+
+        return mapProject(row);
+      });
     },
 
-    async update(jobId, tenantId, data) {
+    async update(projectId, tenantId, data) {
       const db = requireDatabase(clients);
       const setData: Record<string, unknown> = { updatedAt: new Date() };
       if (data.externalId !== undefined) setData.externalId = data.externalId;
@@ -240,25 +288,25 @@ export function createJobConfigRepository(clients: DatabaseClients): JobConfigRe
       if (data.notes !== undefined) setData.notes = data.notes ?? null;
       if (data.metadata !== undefined) setData.metadata = data.metadata ?? null;
       const [row] = await db
-        .update(jobs)
+        .update(projects)
         .set(setData)
-        .where(and(eq(jobs.id, jobId), eq(jobs.tenantId, tenantId), isNull(jobs.deletedAt)))
+        .where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId), isNull(projects.deletedAt)))
         .returning();
-      return row ? mapJob(row) : null;
+      return row ? mapProject(row) : null;
     },
 
-    async softDelete(jobId, tenantId) {
+    async softDelete(projectId, tenantId) {
       const db = requireDatabase(clients);
       const [row] = await db
-        .update(jobs)
+        .update(projects)
         .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(and(eq(jobs.id, jobId), eq(jobs.tenantId, tenantId), isNull(jobs.deletedAt)))
+        .where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId), isNull(projects.deletedAt)))
         .returning();
       if (row) {
         try {
-          await retireUnifiedPricesByScope(db, tenantId, "job", jobId);
+          await retireUnifiedPricesByScope(db, tenantId, "project", projectId);
         } catch (err) {
-          console.warn("Price cleanup failed for job delete:", err);
+          console.warn("Price cleanup failed for project delete:", err);
         }
       }
       return !!row;

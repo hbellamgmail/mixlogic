@@ -22,10 +22,10 @@ export const orderRouter = router({
     .query(({ ctx, input }) =>
       ctx.repositories.order.listByCustomer(input.customerId, ctx.tenantId)),
 
-  listByJob: permissionProcedure("orders", "read")
-    .input(z.object({ jobId: z.string() }))
+  listByProject: permissionProcedure("orders", "read")
+    .input(z.object({ projectId: z.string() }))
     .query(({ ctx, input }) =>
-      ctx.repositories.order.listByJob(input.jobId, ctx.tenantId)),
+      ctx.repositories.order.listByProject(input.projectId, ctx.tenantId)),
 
   listByDate: permissionProcedure("orders", "read")
     .input(z.object({ deliveryDate: z.string() }))
@@ -71,11 +71,11 @@ export const orderRouter = router({
       if (!customer) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${input.customerId} not found.` });
       }
-      // Validate jobId FK
-      if (input.jobId) {
-        const job = await ctx.repositories.job.getById(input.jobId, ctx.tenantId);
-        if (!job) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${input.jobId} not found.` });
+      // Validate projectId FK
+      if (input.projectId) {
+        const project = await ctx.repositories.project.getById(input.projectId, ctx.tenantId);
+        if (!project) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${input.projectId} not found.` });
         }
       }
       // Validate plantId FK
@@ -121,10 +121,10 @@ export const orderRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${data.customerId} not found.` });
         }
       }
-      if (data.jobId) {
-        const job = await ctx.repositories.job.getById(data.jobId, ctx.tenantId);
-        if (!job) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `Job ${data.jobId} not found.` });
+      if (data.projectId) {
+        const project = await ctx.repositories.project.getById(data.projectId, ctx.tenantId);
+        if (!project) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${data.projectId} not found.` });
         }
       }
       if (data.plantId) {

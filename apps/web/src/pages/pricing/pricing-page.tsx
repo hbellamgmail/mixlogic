@@ -58,7 +58,7 @@ const FILTER_DIMENSIONS: FilterDimension[] = [
       { value: "area", label: "Area" },
       { value: "plant", label: "Plant" },
       { value: "customer", label: "Customer" },
-      { value: "job", label: "Job" },
+      { value: "project", label: "Project" },
     ],
   },
   {
@@ -159,7 +159,7 @@ export function PricingPage() {
     extras,
     areas,
     customers,
-    jobs,
+    projects,
     plants,
   } = usePricing(catalogInput);
 
@@ -446,7 +446,7 @@ export function PricingPage() {
               extras={extras}
               areas={areas}
               customers={customers}
-              jobs={jobs}
+              projects={projects}
               plants={plants}
             />
           </TabsContent>
@@ -476,7 +476,7 @@ export function PricingPage() {
             extras={extras}
             areas={areas}
             customers={customers}
-            jobs={jobs}
+            projects={projects}
             plants={plants}
             onSubmit={handleAdd}
             onCancel={() => {
@@ -517,7 +517,7 @@ export function PricingPage() {
               extras={extras}
               areas={areas}
               customers={customers}
-              jobs={jobs}
+              projects={projects}
               plants={plants}
               onSubmit={handleUpdate}
               onCancel={() => {

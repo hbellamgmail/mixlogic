@@ -1,5 +1,5 @@
 import type {
-  CancelReason, Customer, Job, Mix, Order, Plant, RejectReason, ReturnReason, Ticket,
+  CancelReason, Customer, Mix, Order, Plant, Project, RejectReason, ReturnReason, Ticket,
   TicketDetailViewModel, TicketResponsibility, TicketTimelineEventViewModel,
   TicketStatus, TicketUpdateInput, UiTone, Worker,
 } from "@dcop/types";
@@ -47,7 +47,7 @@ function mapTicketDetail(
   ticket: Ticket,
   orderLookup: Map<string, Order>,
   customerLookup: Map<string, Customer>,
-  jobLookup: Map<string, Job>,
+  projectLookup: Map<string, Project>,
   plantLookup: Map<string, Plant>,
   truckLookup: Map<string, { id: string; truckNumber: string; name: string }>,
   workerLookup: Map<string, Worker>,
@@ -56,7 +56,7 @@ function mapTicketDetail(
 ): TicketDetailViewModel {
   const order = orderLookup.get(ticket.orderId);
   const customer = customerLookup.get(ticket.customerId);
-  const job = ticket.jobId ? jobLookup.get(ticket.jobId) : null;
+  const project = ticket.projectId ? projectLookup.get(ticket.projectId) : null;
   const plant = plantLookup.get(ticket.plantId);
   const truck = ticket.truckId ? truckLookup.get(ticket.truckId) : null;
   const driver = ticket.driverId ? workerLookup.get(ticket.driverId) : null;
@@ -92,8 +92,8 @@ function mapTicketDetail(
     orderNumber: order?.orderNumber ?? "\u2014",
     customerId: ticket.customerId,
     customerName: customer?.name ?? "Unknown",
-    jobId: ticket.jobId,
-    jobCode: job?.code ?? null,
+    projectId: ticket.projectId,
+    projectCode: project?.code ?? null,
     plantId: ticket.plantId,
     plantName: plant?.name ?? "Unknown",
     truckId: ticket.truckId,
@@ -245,7 +245,7 @@ export function useTicketDetail(ticketId: string) {
   const ticketQuery = trpc.ticket.getById.useQuery({ ticketId }, { enabled: !!ticketId });
   const ordersQuery = trpc.order.list.useQuery();
   const customersQuery = trpc.customer.list.useQuery();
-  const jobsQuery = trpc.job.list.useQuery();
+  const projectsQuery = trpc.project.list.useQuery();
   const plantsQuery = trpc.plant.list.useQuery();
   const trucksQuery = trpc.truck.list.useQuery();
   const workersQuery = trpc.worker.list.useQuery();
@@ -314,8 +314,8 @@ export function useTicketDetail(ticketId: string) {
   const customerLookup = new Map<string, Customer>();
   for (const c of customersQuery.data ?? []) customerLookup.set(c.id, c);
 
-  const jobLookup = new Map<string, Job>();
-  for (const j of jobsQuery.data ?? []) jobLookup.set(j.id, j);
+  const projectLookup = new Map<string, Project>();
+  for (const p of projectsQuery.data ?? []) projectLookup.set(p.id, p);
 
   const plantLookup = new Map<string, Plant>();
   for (const p of plantsQuery.data ?? []) plantLookup.set(p.id, p);
@@ -333,7 +333,7 @@ export function useTicketDetail(ticketId: string) {
   const rawTicket = ticketQuery.data as Ticket | undefined;
 
   const ticket: TicketDetailViewModel | null = rawTicket
-    ? mapTicketDetail(rawTicket, orderLookup, customerLookup, jobLookup, plantLookup, truckLookup, workerLookup, mixLookup, tz)
+    ? mapTicketDetail(rawTicket, orderLookup, customerLookup, projectLookup, plantLookup, truckLookup, workerLookup, mixLookup, tz)
     : null;
 
   const timeline: TicketTimelineEventViewModel[] = rawTicket ? buildTimeline(rawTicket, tz) : [];
@@ -345,7 +345,7 @@ export function useTicketDetail(ticketId: string) {
     ticketAdditives: additivesQuery.data ?? [],
     isLoading:
       ticketQuery.isLoading || ordersQuery.isLoading || customersQuery.isLoading ||
-      jobsQuery.isLoading || plantsQuery.isLoading || trucksQuery.isLoading ||
+      projectsQuery.isLoading || plantsQuery.isLoading || trucksQuery.isLoading ||
       workersQuery.isLoading || mixesQuery.isLoading,
     error: ticketQuery.error,
     updateTicket: (input: TicketUpdateInput) => updateMut.mutateAsync({ ticketId, ...input }),

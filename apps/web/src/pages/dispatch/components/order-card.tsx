@@ -16,7 +16,7 @@ interface OrderCardProps {
   onOrderClick?: (orderId: string) => void;
   onTicketClick?: (ticketId: string) => void;
   onTruckClick?: (truckId: string) => void;
-  /** Compact mode hides ticket rows and interactive elements (used for completed jobs) */
+  /** Compact mode hides ticket rows and interactive elements (used for completed projects) */
   compact?: boolean;
 }
 

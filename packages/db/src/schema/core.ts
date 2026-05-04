@@ -424,11 +424,11 @@ export const customers = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
-/*  Jobs (construction projects / sites)                               */
+/*  Projects (construction projects / sites)                           */
 /* ------------------------------------------------------------------ */
 
-export const jobs = pgTable(
-  "jobs",
+export const projects = pgTable(
+  "projects",
   {
     // A. Identity
     id: text("id").primaryKey(),
@@ -486,12 +486,46 @@ export const jobs = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
   },
   (table) => ({
-    tenantIdx: index("jobs_tenant_idx").on(table.tenantId),
-    tenantExternalIdx: uniqueIndex("jobs_tenant_external_idx").on(table.tenantId, table.externalId),
-    tenantCodeIdx: uniqueIndex("jobs_tenant_code_idx").on(table.tenantId, table.code),
-    customerIdx: index("jobs_customer_idx").on(table.tenantId, table.customerId),
-    statusIdx: index("jobs_status_idx").on(table.tenantId, table.status),
-    segmentIdx: index("jobs_segment_idx").on(table.tenantId, table.segment),
+    tenantIdx: index("projects_tenant_idx").on(table.tenantId),
+    tenantExternalIdx: uniqueIndex("projects_tenant_external_idx").on(table.tenantId, table.externalId),
+    tenantCodeIdx: uniqueIndex("projects_tenant_code_idx").on(table.tenantId, table.code),
+    customerIdx: index("projects_customer_idx").on(table.tenantId, table.customerId),
+    statusIdx: index("projects_status_idx").on(table.tenantId, table.status),
+    segmentIdx: index("projects_segment_idx").on(table.tenantId, table.segment),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Project Lines (committed bid items per project)                    */
+/* ------------------------------------------------------------------ */
+
+export const projectLines = pgTable(
+  "project_lines",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    projectId: text("project_id").notNull(),
+    lineNo: integer("line_no").notNull(),
+    lineType: text("line_type").notNull(),
+    productId: text("product_id").notNull(),
+    committedQty: numeric("committed_qty", { precision: 12, scale: 2 }),
+    committedUnit: text("committed_unit").notNull(),
+    committedUnitPrice: numeric("committed_unit_price", { precision: 10, scale: 2 }).notNull(),
+    deliveredQty: numeric("delivered_qty", { precision: 12, scale: 2 }).notNull().default("0"),
+    status: text("status").notNull().default("active"),
+    sourcePriceScope: text("source_price_scope"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+    createdBy: text("created_by"),
+  },
+  (table) => ({
+    tenantIdx: index("project_lines_tenant_idx").on(table.tenantId),
+    projectIdx: index("project_lines_project_idx").on(table.projectId),
+    projectLineNoIdx: uniqueIndex("project_lines_project_lineno_idx").on(table.projectId, table.lineNo),
+    tenantProductIdx: index("project_lines_tenant_product_idx").on(table.tenantId, table.productId),
+    statusIdx: index("project_lines_status_idx").on(table.tenantId, table.status),
   }),
 );
 
@@ -511,9 +545,9 @@ export const orders = pgTable(
     orderType: text("order_type").notNull().default("standard"),
     status: text("status").notNull().default("draft"),
 
-    // B. Customer, Job & Plant
+    // B. Customer, Project & Plant
     customerId: text("customer_id").notNull(),
-    jobId: text("job_id").notNull(),
+    projectId: text("project_id").notNull(),
     plantId: text("plant_id").notNull(),
     mixId: text("mix_id").notNull(),
     additiveIds: text("additive_ids").array().notNull().default([]),
@@ -525,7 +559,7 @@ export const orders = pgTable(
     loadSize: doublePrecision("load_size"),
     loadSpacingMin: integer("load_spacing_min"),
 
-    // D. Pour (overrides Job defaults)
+    // D. Pour (overrides Project defaults)
     pourType: text("pour_type"),
     placementMethod: text("placement_method"),
 
@@ -575,7 +609,7 @@ export const orders = pgTable(
     statusIdx: index("orders_status_idx").on(table.tenantId, table.status),
     deliveryDateIdx: index("orders_delivery_date_idx").on(table.tenantId, table.deliveryDate),
     customerIdx: index("orders_customer_idx").on(table.tenantId, table.customerId),
-    jobIdx: index("orders_job_idx").on(table.tenantId, table.jobId),
+    projectIdx: index("orders_project_idx").on(table.tenantId, table.projectId),
     plantIdx: index("orders_plant_idx").on(table.tenantId, table.plantId),
   }),
 );
@@ -596,7 +630,7 @@ export const tickets = pgTable(
     // B. Relationships
     orderId: text("order_id").notNull(),
     customerId: text("customer_id").notNull(),
-    jobId: text("job_id"),
+    projectId: text("project_id"),
     plantId: text("plant_id").notNull(),
     truckId: text("truck_id"),
     driverId: text("driver_id"),

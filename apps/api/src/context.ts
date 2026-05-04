@@ -18,7 +18,8 @@ import {
   createAdditiveConfigRepository,
   createPriceConfigRepository,
   createCustomerConfigRepository,
-  createJobConfigRepository,
+  createProjectConfigRepository,
+  createProjectLineConfigRepository,
   createOrderConfigRepository,
   createTicketConfigRepository,
   createScheduleAssignmentRepository,
@@ -50,7 +51,8 @@ import {
   type AdditiveConfigRepository,
   type PriceConfigRepository,
   type CustomerConfigRepository,
-  type JobConfigRepository,
+  type ProjectConfigRepository,
+  type ProjectLineConfigRepository,
   type OrderConfigRepository,
   type TicketConfigRepository,
   type ScheduleAssignmentRepository,
@@ -127,7 +129,8 @@ export interface Context {
     additive: AdditiveConfigRepository;
     price: PriceConfigRepository;
     customer: CustomerConfigRepository;
-    job: JobConfigRepository;
+    project: ProjectConfigRepository;
+    projectLine: ProjectLineConfigRepository;
     order: OrderConfigRepository;
     ticket: TicketConfigRepository;
     scheduleAssignment: ScheduleAssignmentRepository;
@@ -176,7 +179,8 @@ export async function createContext(args: {
     additive: createAdditiveConfigRepository(args.clients),
     price: createPriceConfigRepository(args.clients),
     customer: createCustomerConfigRepository(args.clients),
-    job: createJobConfigRepository(args.clients),
+    project: createProjectConfigRepository(args.clients),
+    projectLine: createProjectLineConfigRepository(args.clients),
     order: createOrderConfigRepository(args.clients),
     ticket: createTicketConfigRepository(args.clients),
     scheduleAssignment: createScheduleAssignmentRepository(args.clients),

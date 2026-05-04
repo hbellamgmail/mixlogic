@@ -97,7 +97,7 @@ export function OrderQueueTable({
                 <TableRow>
                   <TableHead>Order #</TableHead>
                   <TableHead>Customer</TableHead>
-                  <TableHead className="hidden sm:table-cell">Job</TableHead>
+                  <TableHead className="hidden sm:table-cell">Project</TableHead>
                   <TableHead className="hidden md:table-cell">Mix</TableHead>
                   <TableHead className="text-right">Fulfilled</TableHead>
                   <TableHead className="hidden lg:table-cell text-right">Fulfillment %</TableHead>
@@ -125,7 +125,7 @@ export function OrderQueueTable({
                     </TableCell>
                     <TableCell>{o.customerName}</TableCell>
                     <TableCell className="hidden sm:table-cell text-muted-foreground">
-                      {o.jobCode ?? "\u2014"}
+                      {o.projectCode ?? "\u2014"}
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-muted-foreground text-xs">
                       {o.mixName}

@@ -22,7 +22,7 @@ export function OrderSidebar({ orderId, onClose }: OrderSidebarProps) {
   const {
     order,
     customers,
-    jobs,
+    projects,
     mixes,
     additives,
     plants,
@@ -66,7 +66,7 @@ export function OrderSidebar({ orderId, onClose }: OrderSidebarProps) {
             key={order.id}
             order={order}
             customers={customers}
-            jobs={jobs}
+            projects={projects}
             mixes={mixes}
             additives={additives}
             plants={plants}

@@ -3,7 +3,7 @@ import test from "node:test";
 import { eq } from "drizzle-orm";
 
 import { closeDatabaseClients, createDatabaseClients } from "../client";
-import { additives, areas, customers, extras, jobs, mixes, plants, prices } from "../schema";
+import { additives, areas, customers, extras, mixes, plants, prices, projects } from "../schema";
 import { createPriceConfigRepository } from "./price-config";
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgresql://dcop:dcop@127.0.0.1:5432/dcop";
@@ -34,7 +34,7 @@ async function cleanupTenant(tenantId: string) {
 
   try {
     await db.delete(prices).where(eq(prices.tenantId, tenantId));
-    await db.delete(jobs).where(eq(jobs.tenantId, tenantId));
+    await db.delete(projects).where(eq(projects.tenantId, tenantId));
     await db.delete(customers).where(eq(customers.tenantId, tenantId));
     await db.delete(plants).where(eq(plants.tenantId, tenantId));
     await db.delete(areas).where(eq(areas.tenantId, tenantId));
@@ -60,7 +60,7 @@ test("price catalog repository paginates, searches, filters, and summarizes corr
   const areaId = `area_${tenantId}`;
   const plantId = `plant_${tenantId}`;
   const customerId = `cust_${tenantId}`;
-  const jobId = `job_${tenantId}`;
+  const projectId = `job_${tenantId}`;
   const additiveId = `add_${tenantId}`;
   const extraId = `ext_${tenantId}`;
   const deletedMixId = `mix_deleted_${tenantId}`;
@@ -151,8 +151,8 @@ test("price catalog repository paginates, searches, filters, and summarizes corr
       updatedAt: FIXTURE_TIMESTAMP,
     });
 
-    await db.insert(jobs).values({
-      id: jobId,
+    await db.insert(projects).values({
+      id: projectId,
       tenantId,
       externalId: `JOB-${tenantId.slice(-6).toUpperCase()}`,
       customerId,

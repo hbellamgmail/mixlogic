@@ -279,14 +279,14 @@ export async function generateScheduleOptimizationSuggestions(
   planningDate: string,
 ): Promise<CopilotSuggestion[]> {
   const timezone = (await ctx.repositories.tenant.getById(ctx.tenantId))?.timezone ?? "UTC";
-  const [orders, assignments, demands, workers, plants, trucks, jobs, customers] = await Promise.all([
+  const [orders, assignments, demands, workers, plants, trucks, projects, customers] = await Promise.all([
     ctx.repositories.order.listByDate(ctx.tenantId, planningDate),
     ctx.repositories.scheduleAssignment.listByDate(ctx.tenantId, planningDate),
     ctx.repositories.plantStaffingDemand.listByDate(ctx.tenantId, planningDate),
     ctx.repositories.worker.listByTenant(ctx.tenantId),
     ctx.repositories.plant.listByTenant(ctx.tenantId),
     ctx.repositories.truck.listByTenant(ctx.tenantId),
-    ctx.repositories.job.listByTenant(ctx.tenantId),
+    ctx.repositories.project.listByTenant(ctx.tenantId),
     ctx.repositories.customer.listByTenant(ctx.tenantId),
   ]);
 
@@ -304,7 +304,7 @@ export async function generateScheduleOptimizationSuggestions(
     workers,
     trucks,
     orders,
-    jobs,
+    projects,
     customers,
     ticketCounts,
   });

@@ -3,12 +3,12 @@ import type {
   Area,
   Customer,
   Extra,
-  Job,
   Mix,
   Plant,
   PriceConfigViewModel,
   PriceCreateInput,
   PriceScope,
+  Project,
 } from "@dcop/types";
 import { useEffect, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
@@ -43,7 +43,7 @@ const scopeOptions = [
   { value: "area", label: "Area" },
   { value: "plant", label: "Plant" },
   { value: "customer", label: "Customer" },
-  { value: "job", label: "Job" },
+  { value: "project", label: "Project" },
 ];
 
 const calcMethodOptions = [
@@ -80,7 +80,7 @@ function getScopeEntityLabel(scope: PriceScope): string {
   if (scope === "area") return "Area";
   if (scope === "plant") return "Plant";
   if (scope === "customer") return "Customer";
-  if (scope === "job") return "Job";
+  if (scope === "project") return "Project";
   return "Scope";
 }
 
@@ -113,7 +113,7 @@ interface PricingFormProps {
   extras: Extra[];
   areas?: Area[];
   customers?: Customer[];
-  jobs?: Job[];
+  projects?: Project[];
   plants?: Plant[];
   onSubmit: (values: PriceCreateInput) => void;
   onCancel: () => void;
@@ -130,7 +130,7 @@ export function PricingForm({
   extras,
   areas = [],
   customers = [],
-  jobs = [],
+  projects = [],
   plants = [],
   onSubmit,
   onCancel,
@@ -224,8 +224,8 @@ export function PricingForm({
     ? areas.map((area) => ({ value: area.id, label: area.name }))
     : watchedScope === "customer"
       ? customers.map((customer) => ({ value: customer.id, label: customer.name }))
-      : watchedScope === "job"
-        ? jobs.map((job) => ({ value: job.id, label: `${job.code} — ${job.name}` }))
+      : watchedScope === "project"
+        ? projects.map((project) => ({ value: project.id, label: `${project.code} — ${project.name}` }))
         : watchedScope === "plant"
           ? plants.map((plant) => ({ value: plant.id, label: plant.name }))
           : [];

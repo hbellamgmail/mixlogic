@@ -17,7 +17,7 @@ import type {
 } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients, type DcopDatabase } from "../client";
-import { additives, areas, customers, extras, jobs, mixes, plantMixes, plants, prices } from "../schema";
+import { additives, areas, customers, extras, mixes, plantMixes, plants, prices, projects } from "../schema";
 import type { ListOptions } from "./mappers";
 import {
   normalizePriceScopeChain,
@@ -68,7 +68,7 @@ const scopeEntityNameExpr = sql<string | null>`case
       when ${prices.scope} = 'area' then ${areas.name}
       when ${prices.scope} = 'plant' then ${plants.name}
       when ${prices.scope} = 'customer' then ${customers.name}
-      when ${prices.scope} = 'job' then ${jobs.code} || ' — ' || ${jobs.name}
+      when ${prices.scope} = 'project' then ${projects.code} || ' — ' || ${projects.name}
       else null
     end,
     ${prices.scopeId}
@@ -80,7 +80,7 @@ const scopeRankExpr = sql<number>`case
   when ${prices.scope} = 'area' then 1
   when ${prices.scope} = 'plant' then 2
   when ${prices.scope} = 'customer' then 3
-  when ${prices.scope} = 'job' then 4
+  when ${prices.scope} = 'project' then 4
   else 5
 end`;
 
@@ -371,7 +371,7 @@ export interface PriceConfigRepository {
   listByScope(tenantId: string, scope: PriceScope, scopeId: string | null): Promise<Price[]>;
   listByProduct(tenantId: string, productType: PriceProductType, productId: string): Promise<Price[]>;
   listByCustomer(tenantId: string, customerId: string): Promise<Price[]>;
-  listByJob(tenantId: string, jobId: string): Promise<Price[]>;
+  listByProject(tenantId: string, projectId: string): Promise<Price[]>;
   previewActivation(tenantId: string, data: PriceActivationPreviewInput): Promise<PriceActivationPreview>;
   resolvePrice(
     tenantId: string,
@@ -496,12 +496,12 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
           ),
         )
         .leftJoin(
-          jobs,
+          projects,
           and(
-            eq(prices.scope, "job"),
-            eq(prices.scopeId, jobs.id),
-            eq(jobs.tenantId, tenantId),
-            isNull(jobs.deletedAt),
+            eq(prices.scope, "project"),
+            eq(prices.scopeId, projects.id),
+            eq(projects.tenantId, tenantId),
+            isNull(projects.deletedAt),
           ),
         )
         .where(and(...conditions));
@@ -573,12 +573,12 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
           ),
         )
         .leftJoin(
-          jobs,
+          projects,
           and(
-            eq(prices.scope, "job"),
-            eq(prices.scopeId, jobs.id),
-            eq(jobs.tenantId, tenantId),
-            isNull(jobs.deletedAt),
+            eq(prices.scope, "project"),
+            eq(prices.scopeId, projects.id),
+            eq(projects.tenantId, tenantId),
+            isNull(projects.deletedAt),
           ),
         )
         .where(and(...conditions))
@@ -667,8 +667,8 @@ export function createPriceConfigRepository(clients: DatabaseClients): PriceConf
       return this.listByScope(tenantId, "customer", customerId);
     },
 
-    async listByJob(tenantId, jobId) {
-      return this.listByScope(tenantId, "job", jobId);
+    async listByProject(tenantId, projectId) {
+      return this.listByScope(tenantId, "project", projectId);
     },
 
     async previewActivation(tenantId, data) {

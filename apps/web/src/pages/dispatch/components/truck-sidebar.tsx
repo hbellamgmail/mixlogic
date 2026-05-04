@@ -275,7 +275,7 @@ export function TruckSidebar({ truckId, truck, onClose }: TruckSidebarProps) {
               <SummaryItem
                 icon={<Route className="h-4 w-4" />}
                 label="Assignment"
-                value={truck.assignedJobCode ?? "Unassigned"}
+                value={truck.assignedProjectCode ?? "Unassigned"}
                 detail={truck.destinationAddressLabel ?? truck.destinationLabel}
               />
               <SummaryItem

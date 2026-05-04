@@ -19,10 +19,10 @@ interface OrderOverviewTabProps {
 export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
   return (
     <div className="space-y-4">
-      {/* Customer, Job & Plant */}
+      {/* Customer, Project & Plant */}
       <Card className="p-6">
         <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Customer, Job & Plant
+          Customer, Project & Plant
         </p>
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
           <div>
@@ -34,10 +34,10 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium uppercase text-muted-foreground">Job</p>
+            <p className="text-xs font-medium uppercase text-muted-foreground">Project</p>
             <p className="mt-1 text-sm">
-              <Link to={`/jobs/${order.jobId}`} className="hover:underline">
-                {order.jobName} ({order.jobCode})
+              <Link to={`/projects/${order.projectId}`} className="hover:underline">
+                {order.projectName} ({order.projectCode})
               </Link>
             </p>
           </div>

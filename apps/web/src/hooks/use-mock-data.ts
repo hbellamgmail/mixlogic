@@ -6,7 +6,7 @@ import {
   mockEnrichedMetrics,
   mockFleetPulse,
   mockFleetSummary,
-  mockJobs,
+  mockProjects,
   mockPlantDashboards,
   mockPlantOpsCards,
   mockPlants,
@@ -17,7 +17,7 @@ import {
 
 export function useMockData() {
   return {
-    jobs: mockJobs,
+    projects: mockProjects,
     plants: mockPlants,
     suggestions: mockSuggestions,
     attentionItems: mockAttentionItems,

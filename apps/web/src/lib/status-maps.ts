@@ -146,7 +146,7 @@ export const priceScopeLabel: Record<string, string> = {
   area: "Area",
   plant: "Plant",
   customer: "Customer",
-  job: "Job",
+  project: "Project",
 };
 
 export const priceProductTypeLabel: Record<string, string> = {

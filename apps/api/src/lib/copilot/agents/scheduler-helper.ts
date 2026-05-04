@@ -29,12 +29,12 @@ function defineTools(ctx: Context, planningDate: string) {
       description: "Load all orders for the planning date with per-plant breakdown, priority, and status.",
       inputSchema: z.object({ planningDate: z.string().describe("YYYY-MM-DD") }),
       execute: async ({ planningDate: date }: { planningDate: string }) => {
-        const [orders, jobs, customers] = await Promise.all([
+        const [orders, projects, customers] = await Promise.all([
           ctx.repositories.order.listByDate(ctx.tenantId, date),
-          ctx.repositories.job.listByTenant(ctx.tenantId),
+          ctx.repositories.project.listByTenant(ctx.tenantId),
           ctx.repositories.customer.listByTenant(ctx.tenantId),
         ]);
-        const jobMap = new Map(jobs.map((j) => [j.id, j]));
+        const projectMap = new Map(projects.map((p) => [p.id, p]));
         const custMap = new Map(customers.map((c) => [c.id, c]));
 
         const byPlant = new Map<string, { plantId: string; plantName: string; count: number }>();
@@ -59,7 +59,7 @@ function defineTools(ctx: Context, planningDate: string) {
             orderNumber: o.orderNumber,
             plantId: o.plantId,
             customerName: custMap.get(o.customerId)?.name ?? o.customerId,
-            jobCode: jobMap.get(o.jobId)?.code ?? o.jobId,
+            projectCode: projectMap.get(o.projectId)?.code ?? o.projectId,
             requestedTime: o.requestedTime.toISOString(),
             quantityOrdered: o.quantityOrdered,
             remainingQuantity: Math.max(0, o.quantityOrdered - o.quantityDelivered),
@@ -241,14 +241,14 @@ Your job is to analyze tomorrow's schedule and recommend actionable changes. You
 
 async function loadPlanningSnapshot(ctx: Context, planningDate: string): Promise<PlanningSnapshot> {
   const timezone = (await ctx.repositories.tenant.getById(ctx.tenantId))?.timezone ?? "UTC";
-  const [orders, assignments, demands, workers, plants, trucks, jobs, customers] = await Promise.all([
+  const [orders, assignments, demands, workers, plants, trucks, projects, customers] = await Promise.all([
     ctx.repositories.order.listByDate(ctx.tenantId, planningDate),
     ctx.repositories.scheduleAssignment.listByDate(ctx.tenantId, planningDate),
     ctx.repositories.plantStaffingDemand.listByDate(ctx.tenantId, planningDate),
     ctx.repositories.worker.listByTenant(ctx.tenantId),
     ctx.repositories.plant.listByTenant(ctx.tenantId),
     ctx.repositories.truck.listByTenant(ctx.tenantId),
-    ctx.repositories.job.listByTenant(ctx.tenantId),
+    ctx.repositories.project.listByTenant(ctx.tenantId),
     ctx.repositories.customer.listByTenant(ctx.tenantId),
   ]);
 
@@ -266,7 +266,7 @@ async function loadPlanningSnapshot(ctx: Context, planningDate: string): Promise
     workers,
     trucks,
     orders,
-    jobs,
+    projects,
     customers,
     ticketCounts,
   });

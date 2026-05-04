@@ -16,7 +16,7 @@ export * from "./extra-schemas";
 export * from "./additive-schemas";
 export * from "./price-schemas";
 export * from "./customer-schemas";
-export * from "./job-schemas";
+export * from "./project-schemas";
 export * from "./order-schemas";
 export * from "./ticket-schemas";
 export * from "./ticket-outcome-utils";

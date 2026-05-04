@@ -113,8 +113,8 @@ export function TicketSidebar({ ticketId, onClose }: TicketSidebarProps) {
                   <p className="text-sm">{ticket.customerName}</p>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-muted-foreground">Job</Label>
-                  <p className="text-sm">{ticket.jobCode ?? "—"}</p>
+                  <Label className="text-muted-foreground">Project</Label>
+                  <p className="text-sm">{ticket.projectCode ?? "—"}</p>
                 </div>
                 <div className="space-y-1">
                   <Label className="text-muted-foreground">Plant</Label>

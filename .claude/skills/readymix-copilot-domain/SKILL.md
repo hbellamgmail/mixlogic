@@ -133,7 +133,7 @@ apps/web/src/
 - Pages own their AppShell configuration (title, description, nav key, page actions)
 
 ### Exception-First UI
-- Overview shows at-risk jobs and pending copilot decisions first
+- Overview shows at-risk projects and pending copilot decisions first
 - Normal operations stay out of the operator's way
 - Copilot inbox is the canonical AI surface with approve/dismiss/edit workflow
 

@@ -1,5 +1,13 @@
-import type { JobConfigViewModel, JobCreateInput } from "@dcop/types";
+import type {
+  ProjectConfigViewModel,
+  ProjectCreateInput,
+  ProjectLineCreateInput,
+  ProjectLineType,
+} from "@dcop/types";
+import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
+import { Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +15,35 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { SheetFooter } from "@/components/ui/sheet";
 import { emptyToNull, nanToNull } from "@/lib/form-utils";
+
+interface ProductOption {
+  id: string;
+  code?: string | null;
+  name: string;
+  /** Default unit for this product (e.g. "yd", "load"). */
+  defaultUnit?: string;
+}
+
+/** Local draft state per line. Strings for inputs; converted on submit. */
+interface ProjectLineDraft {
+  /** Local React key only. Server assigns the real id. */
+  key: string;
+  lineType: ProjectLineType;
+  productId: string;
+  isOpenQty: boolean;
+  committedQty: string;
+  committedUnit: string;
+  committedUnitPrice: string;
+  notes: string;
+}
+
+function nextDraftKey() {
+  return `draft_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function defaultUnitForType(lineType: ProjectLineType): string {
+  return lineType === "extra" ? "load" : "yd";
+}
 
 const statusOptions = [
   { value: "active", label: "Active" },
@@ -48,7 +85,7 @@ const maxTruckSizeOptions = [
   { value: "mini", label: "Mini" },
 ];
 
-interface JobFormValues {
+interface ProjectFormValues {
   name: string;
   code: string;
   externalId: string;
@@ -88,63 +125,136 @@ interface JobFormValues {
   notes: string;
 }
 
-interface JobFormProps {
-  job?: JobConfigViewModel;
+interface ProjectFormProps {
+  project?: ProjectConfigViewModel;
   customers: { id: string; name: string }[];
   plants: { id: string; name: string }[];
-  mixes: { id: string; name: string }[];
-  onSubmit: (values: JobCreateInput) => Promise<void> | void;
+  mixes: ProductOption[];
+  /** Extras catalog for adding extra/fee lines. */
+  extras?: ProductOption[];
+  /** Additives catalog for adding additive lines. */
+  additives?: ProductOption[];
+  onSubmit: (values: ProjectCreateInput) => Promise<void> | void;
   onCancel: () => void;
 }
 
-export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: JobFormProps) {
+export function ProjectForm({
+  project,
+  customers,
+  plants,
+  mixes,
+  extras = [],
+  additives = [],
+  onSubmit,
+  onCancel,
+}: ProjectFormProps) {
+  // Sold Products lines (Phase 2). Local state — only used on create; edits to existing
+  // projects' lines happen on the detail page via add/update/cancel mutations.
+  const [lines, setLines] = useState<ProjectLineDraft[]>([]);
+
+  function addLine(lineType: ProjectLineType) {
+    setLines((prev) => [
+      ...prev,
+      {
+        key: nextDraftKey(),
+        lineType,
+        productId: "",
+        isOpenQty: lineType !== "mix", // extras/additives default to open
+        committedQty: lineType === "mix" ? "" : "",
+        committedUnit: defaultUnitForType(lineType),
+        committedUnitPrice: "",
+        notes: "",
+      },
+    ]);
+  }
+
+  function updateLine(key: string, patch: Partial<ProjectLineDraft>) {
+    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  }
+
+  function removeLine(key: string) {
+    setLines((prev) => prev.filter((l) => l.key !== key));
+  }
+
+  function productOptionsFor(lineType: ProjectLineType): ProductOption[] {
+    if (lineType === "mix") return mixes;
+    if (lineType === "extra") return extras;
+    return additives;
+  }
+
+  function totalCommittedValue(): number {
+    return lines.reduce((sum, l) => {
+      if (l.isOpenQty) return sum;
+      const qty = parseFloat(l.committedQty);
+      const price = parseFloat(l.committedUnitPrice);
+      if (Number.isFinite(qty) && Number.isFinite(price)) return sum + qty * price;
+      return sum;
+    }, 0);
+  }
+
   const {
     register,
     handleSubmit,
     control,
     formState: { errors, isSubmitting },
-  } = useForm<JobFormValues>({
+  } = useForm<ProjectFormValues>({
     defaultValues: {
-      name: job?.name ?? "",
-      code: job?.code ?? "",
-      externalId: job?.externalId ?? "",
-      customerId: job?.customerId ?? customers[0]?.id ?? "",
-      status: job?.status ?? "active",
-      street: job?.siteAddress?.street ?? "",
-      city: job?.siteAddress?.city ?? "",
-      state: job?.siteAddress?.state ?? "",
-      zip: job?.siteAddress?.zip ?? "",
-      country: job?.siteAddress?.country ?? "US",
-      county: job?.county ?? "",
-      accessNotes: job?.accessNotes ?? "",
-      maxTruckSize: job?.maxTruckSize ?? "",
-      pourType: job?.pourType ?? "",
-      placementMethod: job?.placementMethod ?? "",
-      segment: job?.segment ?? "",
-      defaultMixId: job?.defaultMixId ?? "",
-      estimatedVolumeYd: job?.estimatedVolumeYd ?? undefined,
-      startDate: job?.startDate ?? "",
-      estimatedEndDate: job?.estimatedEndDate ?? "",
-      preferredDeliveryWindow: job?.preferredDeliveryWindow ?? "",
-      loadSpacingMin: job?.loadSpacingMin ?? undefined,
-      poNumber: job?.poNumber ?? "",
-      isDotJob: job?.isDotJob ?? false,
-      isPrevailingWage: job?.isPrevailingWage ?? false,
-      defaultPlantId: job?.defaultPlantId ?? "",
-      travelTimeMin: job?.travelTimeMin ?? undefined,
-      siteContactName: job?.siteContactName ?? "",
-      siteContactPhone: job?.siteContactPhone ?? "",
-      notes: job?.notes ?? "",
+      name: project?.name ?? "",
+      code: project?.code ?? "",
+      externalId: project?.externalId ?? "",
+      customerId: project?.customerId ?? customers[0]?.id ?? "",
+      status: project?.status ?? "active",
+      street: project?.siteAddress?.street ?? "",
+      city: project?.siteAddress?.city ?? "",
+      state: project?.siteAddress?.state ?? "",
+      zip: project?.siteAddress?.zip ?? "",
+      country: project?.siteAddress?.country ?? "US",
+      county: project?.county ?? "",
+      accessNotes: project?.accessNotes ?? "",
+      maxTruckSize: project?.maxTruckSize ?? "",
+      pourType: project?.pourType ?? "",
+      placementMethod: project?.placementMethod ?? "",
+      segment: project?.segment ?? "",
+      defaultMixId: project?.defaultMixId ?? "",
+      estimatedVolumeYd: project?.estimatedVolumeYd ?? undefined,
+      startDate: project?.startDate ?? "",
+      estimatedEndDate: project?.estimatedEndDate ?? "",
+      preferredDeliveryWindow: project?.preferredDeliveryWindow ?? "",
+      loadSpacingMin: project?.loadSpacingMin ?? undefined,
+      poNumber: project?.poNumber ?? "",
+      isDotJob: project?.isDotJob ?? false,
+      isPrevailingWage: project?.isPrevailingWage ?? false,
+      defaultPlantId: project?.defaultPlantId ?? "",
+      travelTimeMin: project?.travelTimeMin ?? undefined,
+      siteContactName: project?.siteContactName ?? "",
+      siteContactPhone: project?.siteContactPhone ?? "",
+      notes: project?.notes ?? "",
     },
   });
 
-  async function handleFormSubmit(values: JobFormValues) {
+  async function handleFormSubmit(values: ProjectFormValues) {
+    // Build line payload from local state. Skip rows that are obviously incomplete.
+    const linePayload: ProjectLineCreateInput[] = lines
+      .filter((l) => l.productId && l.committedUnit && l.committedUnitPrice.trim() !== "")
+      .map((l) => ({
+        lineType: l.lineType,
+        productId: l.productId,
+        committedQty: l.isOpenQty ? null : (() => {
+          const n = parseFloat(l.committedQty);
+          return Number.isFinite(n) ? n : null;
+        })(),
+        committedUnit: l.committedUnit,
+        committedUnitPrice: parseFloat(l.committedUnitPrice),
+        sourcePriceScope: "override", // MVP: manual entry; auto-fill from rate book is a follow-up
+        notes: emptyToNull(l.notes),
+      }));
+
     await onSubmit({
       name: values.name,
       code: emptyToNull(values.code) ?? undefined,
       externalId: emptyToNull(values.externalId) ?? undefined,
       customerId: values.customerId,
-      status: values.status as JobCreateInput["status"],
+      status: values.status as ProjectCreateInput["status"],
       siteAddress: {
         street: values.street.trim(),
         city: values.city.trim(),
@@ -154,10 +264,10 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
       },
       county: emptyToNull(values.county),
       accessNotes: emptyToNull(values.accessNotes),
-      maxTruckSize: (emptyToNull(values.maxTruckSize) as JobCreateInput["maxTruckSize"]) ?? undefined,
-      pourType: (emptyToNull(values.pourType) as JobCreateInput["pourType"]) ?? undefined,
-      placementMethod: (emptyToNull(values.placementMethod) as JobCreateInput["placementMethod"]) ?? undefined,
-      segment: (emptyToNull(values.segment) as JobCreateInput["segment"]) ?? undefined,
+      maxTruckSize: (emptyToNull(values.maxTruckSize) as ProjectCreateInput["maxTruckSize"]) ?? undefined,
+      pourType: (emptyToNull(values.pourType) as ProjectCreateInput["pourType"]) ?? undefined,
+      placementMethod: (emptyToNull(values.placementMethod) as ProjectCreateInput["placementMethod"]) ?? undefined,
+      segment: (emptyToNull(values.segment) as ProjectCreateInput["segment"]) ?? undefined,
       defaultMixId: emptyToNull(values.defaultMixId),
       estimatedVolumeYd: nanToNull(values.estimatedVolumeYd),
       startDate: emptyToNull(values.startDate),
@@ -172,7 +282,8 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
       siteContactName: emptyToNull(values.siteContactName),
       siteContactPhone: emptyToNull(values.siteContactPhone),
       notes: emptyToNull(values.notes),
-    } as JobCreateInput);
+      lines: linePayload,
+    } as ProjectCreateInput);
   }
 
   return (
@@ -189,7 +300,7 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
             </div>
             <div className="space-y-2">
               <Label htmlFor="job-code">Code</Label>
-              <Input id="job-code" placeholder="Auto-generated (e.g. JOB-00042)" {...register("code")} />
+              <Input id="job-code" placeholder="Auto-generated (e.g. PRJ-00042)" {...register("code")} />
               <p className="text-xs text-muted-foreground">Auto-generated if left blank</p>
             </div>
           </div>
@@ -382,6 +493,130 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
           </div>
         </div>
 
+        {/* Sold Products (bid lines) — only on create. Edits to existing projects happen on the detail page. */}
+        {!project && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sold Products</h3>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => addLine("mix")}>+ Add Mix</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => addLine("extra")}>+ Add Extra</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => addLine("additive")}>+ Add Additive</Button>
+              </div>
+            </div>
+
+            {lines.length === 0 ? (
+              <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
+                Add committed mixes, extras, and additives — what we agreed to sell on this project.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {lines.map((line) => {
+                  const products = productOptionsFor(line.lineType);
+                  return (
+                    <div key={line.key} className="rounded-md border p-3">
+                      <div className="grid gap-3 sm:grid-cols-12 items-end">
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs">Type</Label>
+                          <Badge variant="secondary" className="capitalize">{line.lineType}</Badge>
+                        </div>
+                        <div className="space-y-1 sm:col-span-3">
+                          <Label className="text-xs">Product *</Label>
+                          <Select
+                            value={line.productId || "__none"}
+                            onValueChange={(v) => updateLine(line.key, { productId: v === "__none" ? "" : v })}
+                          >
+                            <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none" disabled>Select...</SelectItem>
+                              {products.map((p) => (
+                                <SelectItem key={p.id} value={p.id}>
+                                  {p.code ? `${p.code} — ${p.name}` : p.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs">Quantity</Label>
+                          {line.isOpenQty ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-9 w-full justify-start"
+                              onClick={() => updateLine(line.key, { isOpenQty: false })}
+                            >
+                              Open / as-needed
+                            </Button>
+                          ) : (
+                            <div className="flex gap-1">
+                              <Input
+                                type="number"
+                                min={0}
+                                step="any"
+                                placeholder="0"
+                                value={line.committedQty}
+                                onChange={(e) => updateLine(line.key, { committedQty: e.target.value })}
+                              />
+                              {line.lineType !== "mix" && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => updateLine(line.key, { isOpenQty: true, committedQty: "" })}
+                                  title="Use open / as-needed"
+                                >
+                                  ∞
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <div className="space-y-1 sm:col-span-1">
+                          <Label className="text-xs">Unit</Label>
+                          <Input
+                            value={line.committedUnit}
+                            onChange={(e) => updateLine(line.key, { committedUnit: e.target.value })}
+                            placeholder="yd"
+                          />
+                        </div>
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs">Unit Price *</Label>
+                          <Input
+                            type="number"
+                            min={0}
+                            step="any"
+                            placeholder="0.00"
+                            value={line.committedUnitPrice}
+                            onChange={(e) => updateLine(line.key, { committedUnitPrice: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-1 sm:col-span-1 flex justify-end">
+                          <Button type="button" variant="ghost" size="icon" onClick={() => removeLine(line.key)} title="Remove">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="mt-2 space-y-1">
+                        <Label className="text-xs">Notes</Label>
+                        <Input
+                          value={line.notes}
+                          onChange={(e) => updateLine(line.key, { notes: e.target.value })}
+                          placeholder="e.g. Foundation pour, waived for first 5 loads…"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+                <p className="text-right text-sm text-muted-foreground">
+                  Total committed value: <span className="font-medium text-foreground">${totalCommittedValue().toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Scheduling */}
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Scheduling</h3>
@@ -476,8 +711,8 @@ export function JobForm({ job, customers, plants, mixes, onSubmit, onCancel }: J
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>Cancel</Button>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting
-            ? (job ? "Saving..." : "Adding...")
-            : (job ? "Save Changes" : "Add Job")}
+            ? (project ? "Saving..." : "Adding...")
+            : (project ? "Save Changes" : "Add Project")}
         </Button>
       </SheetFooter>
     </form>

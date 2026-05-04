@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type {
   CopilotSuggestion,
   Customer,
-  Job,
+  Project,
   Order,
   Plant,
   PlantStaffingDemand,
@@ -192,8 +192,8 @@ export interface PlanningSnapshot {
     orderNumber: string;
     customerId: string;
     customerName: string;
-    jobId: string;
-    jobCode: string;
+    projectId: string;
+    projectCode: string;
     plantId: string;
     plantName: string;
     requestedTime: string;
@@ -230,13 +230,13 @@ export function mapPlanningSnapshot(args: {
   workers: Worker[];
   trucks: Truck[];
   orders: Order[];
-  jobs: Job[];
+  projects: Project[];
   customers: Customer[];
   ticketCounts: Record<string, number>;
 }): PlanningSnapshot {
   const plantMap = new Map(args.plants.map((plant) => [plant.id, plant]));
   const workerMap = new Map(args.workers.map((worker) => [worker.id, worker]));
-  const jobMap = new Map(args.jobs.map((job) => [job.id, job]));
+  const projectMap = new Map(args.projects.map((project) => [project.id, project]));
   const customerMap = new Map(args.customers.map((customer) => [customer.id, customer]));
   const assignmentByWorkerId = new Map(args.assignments.map((assignment) => [assignment.workerId, assignment]));
 
@@ -300,15 +300,15 @@ export function mapPlanningSnapshot(args: {
 
   const orders = args.orders.map((order) => {
     const plant = plantMap.get(order.plantId);
-    const job = jobMap.get(order.jobId);
+    const project = projectMap.get(order.projectId);
     const customer = customerMap.get(order.customerId);
     return {
       id: order.id,
       orderNumber: order.orderNumber,
       customerId: order.customerId,
       customerName: customer?.name ?? order.customerId,
-      jobId: order.jobId,
-      jobCode: job?.code ?? order.jobId,
+      projectId: order.projectId,
+      projectCode: project?.code ?? order.projectId,
       plantId: order.plantId,
       plantName: plant?.name ?? order.plantId,
       requestedTime: formatIsoTime(order.requestedTime),

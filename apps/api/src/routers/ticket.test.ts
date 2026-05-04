@@ -15,7 +15,7 @@ function makeTicket(overrides: Partial<Ticket> = {}): Ticket {
     externalId: null,
     orderId: "ord_1",
     customerId: "cust_1",
-    jobId: "job_1",
+    projectId: "job_1",
     plantId: "plant_1",
     truckId: null,
     driverId: null,

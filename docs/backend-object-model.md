@@ -280,7 +280,7 @@ Human operator of the platform (dispatcher, plant operator, sales rep, admin).
 
 ---
 
-### 2.3 Job Site — `NEW`
+### 2.3 Project — `NEW`
 
 Physical delivery location. A customer may have many active pour sites.
 
@@ -300,7 +300,54 @@ Physical delivery location. A customer may have many active pour sites.
 | status | "active" \| "completed" \| "inactive" | |
 | createdAt | Date | |
 
-**Relations:** Customer, Order (orders reference a job site), Ticket
+**Relations:** Customer, Order (orders reference a project), Ticket, ProjectLine
+
+---
+
+### 2.3a ProjectLine — `IMPLEMENTED (Phase 2)`
+
+Committed bid items per project — the contract layer. Each line captures one
+product the project agreed to buy at a fixed unit price.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| id | string | PK |
+| tenantId | string | FK → Tenant |
+| projectId | string | FK → Project |
+| lineNo | number | 1-based, unique per project |
+| lineType | `"mix" \| "extra" \| "additive"` | Polymorphic — same shape as `prices` |
+| productId | string | FK → Mix / Extra / Additive (by lineType) |
+| committedQty | number \| null | NULL = open / as-needed |
+| committedUnit | string | "yd", "load", etc. |
+| committedUnitPrice | number | Snapshot at line creation |
+| deliveredQty | number | Rolled up from tickets (Phase 3) |
+| status | `"active" \| "fulfilled" \| "cancelled"` | |
+| sourcePriceScope | `"base" \| "area" \| "plant" \| "customer" \| "override" \| null` | Where the default price came from at commit time |
+| notes | string \| null | |
+
+**Pricing chain (snapshot at each tier):**
+
+```
+prices (rate book)
+   ↓ snapshot at line creation
+project_lines.committedUnitPrice (frozen contract)
+   ↓ snapshot at ticket creation (Phase 4)
+ticket_lines.unitPrice (frozen at delivery)
+```
+
+**Atomic write contract:** every project_line write also writes/updates a matching
+`prices.scope='project'` row in the same transaction. The two can't drift.
+The line is the source of truth; the prices row is a derived cache that lets
+the existing rate engine resolve project rates without special-casing.
+
+**Amendments:** every post-create change (add, update, cancel) requires a `reason`
+string and writes an `audit_log` entry with `entity_type='project_line'` and a
+`{ before, after, reason }` detail blob.
+
+**Quantity invariant:** `committedQty` cannot be reduced below `deliveredQty`.
+
+**Relations:** Project, Mix/Extra/Additive (polymorphic), Prices (mirrored),
+AuditLog (changes), Order/Ticket (Phase 3+ for line drawdown).
 
 ---
 
@@ -425,7 +472,7 @@ Time-slotted production capacity at a plant. View-model exists; needs a real ent
 
 ### 2.10 Route — `NEW`
 
-Planned trip from plant to job site and back. Holds predicted vs. actual travel data.
+Planned trip from plant to project and back. Holds predicted vs. actual travel data.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -433,7 +480,7 @@ Planned trip from plant to job site and back. Holds predicted vs. actual travel 
 | tenantId | string | FK → Tenant |
 | ticketId | string | FK → Ticket |
 | plantId | string | FK → Plant |
-| jobSiteId | string | FK → JobSite |
+| projectId | string | FK → Project |
 | distanceMiles | number | One-way |
 | predictedTravelMin | number | Plant → site |
 | actualTravelMin | number \| null | After delivery |
@@ -479,7 +526,7 @@ Pricing proposal before an order is confirmed.
 | id | string | PK |
 | tenantId | string | FK → Tenant |
 | customerId | string | FK → Customer |
-| jobSiteId | string \| null | FK → JobSite |
+| projectId | string \| null | FK → Project |
 | status | "draft" \| "sent" \| "accepted" \| "declined" \| "expired" | |
 | mixId | string | FK → Mix |
 | estimatedQuantityYd | number | |
@@ -839,7 +886,7 @@ Tenant
 │       └── Equipment[]
 ├── Customer[]
 │   ├── Contact[]
-│   ├── JobSite[]
+│   ├── Project[]
 │   ├── Contract[]
 │   ├── Quote[]
 │   ├── Invoice[] → InvoiceLineItem[]
@@ -875,7 +922,7 @@ Recommended build sequence, each tier builds on the previous:
 1. **Driver** — extract from Truck, make first-class
 2. **User** — authentication and RBAC
 3. **Region** — group plants geographically
-4. **Job Site** — separate from Order.siteAddress
+4. **Project** — separate from Order.siteAddress
 
 ### Phase 2 — Operational Depth
 5. **Silo** — extract from Plant.aggBinLevels

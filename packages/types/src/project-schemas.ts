@@ -1,7 +1,33 @@
 import { z } from "zod";
 import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
-export const jobStatusSchema = z.enum(["active", "completed", "on_hold", "cancelled"]);
+export const projectStatusSchema = z.enum(["active", "completed", "on_hold", "cancelled"]);
+
+export const projectLineTypeSchema = z.enum(["mix", "extra", "additive"]);
+export const projectLineStatusSchema = z.enum(["active", "fulfilled", "cancelled"]);
+export const priceSourceScopeSchema = z.enum(["base", "area", "plant", "customer", "override"]);
+
+export const projectLineCreateSchema = z.object({
+  lineType: projectLineTypeSchema,
+  productId: z.string().min(1),
+  committedQty: z.number().min(0).nullable().optional(),
+  committedUnit: z.string().min(1).max(20),
+  committedUnitPrice: z.number().min(0),
+  sourcePriceScope: priceSourceScopeSchema.nullable().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+});
+export type ProjectLineCreateInput = z.infer<typeof projectLineCreateSchema>;
+
+/** Edits to an existing line. `reason` required for audit. */
+export const projectLineUpdateSchema = z.object({
+  committedQty: z.number().min(0).nullable().optional(),
+  committedUnit: z.string().min(1).max(20).optional(),
+  committedUnitPrice: z.number().min(0).optional(),
+  status: projectLineStatusSchema.optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  reason: z.string().min(1).max(1000),
+});
+export type ProjectLineUpdateInput = z.infer<typeof projectLineUpdateSchema>;
 
 export const pourTypeSchema = z.enum([
   "flatwork", "structural", "foundation", "walls",
@@ -26,13 +52,13 @@ const addressSchema = z.object({
   country: z.string().min(1).max(100),
 });
 
-export const jobCreateSchema = z.object({
+export const projectCreateSchema = z.object({
   // Identity (required)
   name: z.string().min(1).max(255),
   externalId: z.string().min(1).max(100).optional(),
   customerId: z.string().min(1),
   code: z.string().min(1).max(50).optional(),
-  status: jobStatusSchema.default("active"),
+  status: projectStatusSchema.default("active"),
 
   // Location (required address)
   siteAddress: addressSchema,
@@ -74,18 +100,21 @@ export const jobCreateSchema = z.object({
   // Notes & Metadata
   notes: z.string().max(5000).nullable().optional(),
   metadata: z.record(z.unknown()).nullable().optional(),
+
+  // Sold Products (Phase 2): committed bid lines, written atomically with the project
+  lines: projectLineCreateSchema.array().default([]),
 });
 
-export const jobUpdateSchema = jobCreateSchema.partial();
+export const projectUpdateSchema = projectCreateSchema.partial().omit({ lines: true });
 
-export type JobCreateInput = z.infer<typeof jobCreateSchema>;
-export type JobUpdateInput = z.infer<typeof jobUpdateSchema>;
+export type ProjectCreateInput = z.infer<typeof projectCreateSchema>;
+export type ProjectUpdateInput = z.infer<typeof projectUpdateSchema>;
 
-export const jobCatalogQuerySchema = z.object({
+export const projectCatalogQuerySchema = z.object({
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(50),
   search: optionalCatalogSearchSchema,
-  statuses: optionalCatalogFilterArray(jobStatusSchema),
+  statuses: optionalCatalogFilterArray(projectStatusSchema),
   segments: optionalCatalogFilterArray(segmentSchema),
 });
-export type JobCatalogQueryInput = z.infer<typeof jobCatalogQuerySchema>;
+export type ProjectCatalogQueryInput = z.infer<typeof projectCatalogQuerySchema>;

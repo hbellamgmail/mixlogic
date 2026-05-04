@@ -1,8 +1,28 @@
 # SST Deploy Guide
 
-How dcop is deployed to AWS using [SST v3](https://sst.dev/).
+How `dcop` is deployed to AWS using [SST v3](https://sst.dev/).
 
-> Current deployment policy as of March 29, 2026: deploy `dev` by default. This repo is not production-ready by default, and `prod` should only be deployed after explicit human approval in the current session.
+> Current deployment policy as of April 13, 2026:
+> - `dev` can be deployed from a local terminal or GitHub Actions
+> - `prod` should be deployed through GitHub Actions
+> - do not use a local terminal for `prod` releases
+
+---
+
+## Deployment Policy
+
+This repository uses two standard deployment paths:
+
+| Stage | Standard path | Why |
+|------|---------------|-----|
+| `dev` | Local terminal or GitHub Actions | Fast iteration, demos, validation |
+| `prod` | GitHub Actions only | Approval, traceability, safer release control |
+
+What this means in practice:
+- `dev` should be deployed with local commands from a developer machine that has AWS access.
+- `dev` can also be deployed from `.github/workflows/deploy.yml` when you want a GitHub-traced deploy.
+- `prod` should be deployed from `.github/workflows/deploy.yml`.
+- Do not use a local terminal for `prod` as part of the standard operating model.
 
 ---
 
@@ -20,8 +40,8 @@ How dcop is deployed to AWS using [SST v3](https://sst.dev/).
 │  │  │                                                 │      │
 │  │  │  ┌─────────────────────┐                        │      │
 │  │  │  │  ApiServer          │                        │      │
-│  │  │  │  0.25 vCPU / 0.5GB │◄── ALB (port 80)       │      │
-│  │  │  │  Port 3000          │    (public)            │      │
+│  │  │  │  0.25 vCPU / 0.5GB  │◄── ALB (port 80)      │      │
+│  │  │  │  Port 3000          │    (public)           │      │
 │  │  │  │  Serves API + Web   │                        │      │
 │  │  │  └────────┬────────────┘                        │      │
 │  │  │           │                                     │      │
@@ -30,238 +50,232 @@ How dcop is deployed to AWS using [SST v3](https://sst.dev/).
 │  │  ┌───────────▼───────┐  ┌────────────┐  ┌─────────────┐  │
 │  │  │  RDS Postgres     │  │ SQS FIFO   │  │ S3 Bucket   │  │
 │  │  │  v16.13           │  │ EventQueue │  │ EventArchive│  │
-│  │  │  (free tier)      │  │ + DLQ      │  │             │  │
+│  │  │                   │  │ + DLQ      │  │             │  │
 │  │  └───────────────────┘  └────────────┘  └─────────────┘  │
 │  │                                                           │
-│  │  SST Secrets (via AWS SSM Parameter Store):               │
-│  │  InternalApiSecret, WorkosClientId, WorkosApiKey,         │
-│  │  WorkosCookiePassword, WorkosRedirectUri,                 │
-│  │  WorkosLogoutRedirectUri                                  │
+│  │  SST Secrets via SSM Parameter Store                      │
 │  └───────────────────────────────────────────────────────────┘
 ```
 
-## Estimated Monthly Cost
-
-| Resource | Cost |
-|----------|------|
-| NAT Gateway (managed) | ~$32/mo |
-| ALB | ~$16/mo |
-| ECS Fargate (0.25 vCPU, 0.5GB, 1 instance) | ~$8/mo |
-| RDS Postgres (free tier first 12 months) | $0–$15/mo |
-| SQS, S3, SSM | < $1/mo |
-| **Total (dev stage)** | **~$57/mo** |
-
-> Switch NAT to `"ec2"` to save ~$29/mo when ready.
-
 ---
 
-## Files That Define Infrastructure
+## Files That Matter
 
 | File | Purpose |
 |------|---------|
-| `sst.config.ts` | Main infrastructure-as-code definition |
-| `sst-env.d.ts` | Auto-generated TypeScript types for all resources |
-| `apps/api/Dockerfile` | API + web frontend container image |
-| `apps/api/entrypoint.sh` | Runs DB migrations then starts API server |
-| `apps/worker/Dockerfile` | Worker service container (not yet deployed) |
-| `.github/workflows/deploy.yml` | CI/CD deploy workflow |
-| `.github/workflows/teardown.yml` | Destroy a stage |
-| `.github/workflows/ci.yml` | Pre-deploy checks (typecheck, build, harness) |
+| `sst.config.ts` | Main infrastructure definition |
+| `apps/api/Dockerfile` | Container image for API + built frontend |
+| `apps/api/entrypoint.sh` | Runs DB migrations, then starts the API |
+| `.github/workflows/deploy.yml` | GitHub Actions deploy workflow for `dev` and `prod` |
+| `.github/workflows/teardown.yml` | Manual stage teardown |
+| `package.json` | Local convenience commands such as `pnpm deploy:dev` |
 
 ---
 
-## Deploy Methods
+## Dev Deploy
 
-### 1. Local Deploy (developer machine)
+This is the standard local path.
 
-Prerequisites:
-- AWS credentials configured (`aws sts get-caller-identity` should succeed)
-- ECR login: `aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <account-id>.dkr.ecr.us-east-1.amazonaws.com`
+### Prerequisites
+
+- AWS credentials configured locally
 - Docker running locally
+- Access to the `dev` stage secrets already provisioned in SST/SSM
+
+Recommended preflight:
 
 ```bash
-# Build all packages first
-pnpm build
+aws sts get-caller-identity
+pnpm diff:dev
+```
 
-# Preview dev changes
-npx sst diff --stage dev
+Standard deploy:
 
-# Deploy to dev stage
+```bash
+pnpm deploy:dev
+```
+
+Equivalent raw command:
+
+```bash
 npx sst deploy --stage dev
 ```
 
 What happens:
-1. SST reads `sst.config.ts` and resolves all resources
-2. Docker builds the API image from `apps/api/Dockerfile` (multi-stage)
-   - Stage 1 (builder): installs deps, builds web app with Turbo
-   - Stage 2 (runner): copies built output, runs as non-root user
-3. Image is pushed to ECR (`sst-asset:ApiServer-*`)
-4. ECS task definition is updated with the new image
-5. ECS service performs a rolling deployment
-6. On container start, `entrypoint.sh` runs DB migrations then starts the API
+1. SST reads `sst.config.ts`
+2. Docker builds the API image from `apps/api/Dockerfile`
+3. The image is pushed to ECR
+4. ECS updates the task definition and rolls the service
+5. On container start, `apps/api/entrypoint.sh` runs DB migrations against the `dev` RDS database
+6. The new service instance becomes healthy and serves traffic
 
-### 2. GitHub Actions Deploy (CI/CD)
+### Important: `pnpm db:migrate` is local only
 
-Trigger: Manual workflow dispatch via GitHub Actions UI
+This command:
 
-```
-GitHub → Actions → Deploy → Run workflow → Choose stage (dev/prod)
+```bash
+pnpm db:migrate
 ```
 
-Normal rule:
-- Use `dev` for routine validation and demos.
-- Use `prod` only for an explicitly approved release.
+uses the default local database URL:
 
-The workflow:
-1. Checks out code
-2. Installs pnpm + Node 22 + dependencies
-3. Builds all packages (`pnpm build`)
-4. Authenticates to AWS via OIDC (no long-lived keys)
-5. Logs into ECR
-6. Sets all 6 SST secrets from GitHub Secrets
-7. Runs `npx sst deploy --stage <stage>`
+```bash
+postgresql://dcop:dcop@127.0.0.1:5432/dcop
+```
 
-Required GitHub Secrets:
-- `DCOP_AWS_DEPLOY_ROLE_ARN` — OIDC role ARN for AWS auth
-- `INTERNAL_API_SECRET`
-- `WORKOS_CLIENT_ID`
-- `WORKOS_API_KEY`
-- `WORKOS_COOKIE_PASSWORD`
-- `WORKOS_REDIRECT_URI`
-- `WORKOS_LOGOUT_REDIRECT_URI`
+It does **not** migrate the `dev` RDS instance unless you explicitly override `DATABASE_URL`.
+
+For the normal `dev` deployment path, you do **not** need to run `pnpm db:migrate` first. The `dev` ECS task runs migrations during startup via `entrypoint.sh`.
+
+The same rule applies when `dev` or `prod` is deployed from GitHub Actions:
+- the ECS container performs stage-database migrations on startup
+- local `pnpm db:migrate` remains a local-Postgres command unless `DATABASE_URL` is overridden
 
 ---
 
-## Stages
+## GitHub Actions Deploy
 
-SST supports isolated, parallel environments via stages:
+This workflow supports both `dev` and `prod`.
 
-| Stage | Removal Policy | Use |
-|-------|---------------|-----|
-| `dev` | `remove` — resources deleted when stage is removed | Development/testing |
-| `prod` | `retain` — resources preserved even if stack removed | Production |
+Workflow:
+- `.github/workflows/deploy.yml`
 
-Each stage gets its own VPC, RDS instance, ECS service, ALB, queues, and bucket. They are completely isolated.
+Trigger:
+- GitHub → Actions → Deploy → Run workflow
+
+What the workflow does:
+1. Checks out the repo
+2. Installs dependencies
+3. Builds the monorepo
+4. Authenticates to AWS via OIDC
+5. Sets the required SST secrets for the selected stage
+6. Runs:
 
 ```bash
-# Deploy a feature branch stage only when explicitly requested
-npx sst deploy --stage feature-xyz
-
-# Tear it down when done
-npx sst remove --stage feature-xyz
+npx sst deploy --stage <stage>
 ```
 
-> Avoid ad hoc feature stages unless they are explicitly requested. They provision a full isolated stack and create real AWS cost.
+Supported stages:
+- `dev`
+- `prod`
+
+GitHub environment mapping:
+- `dev` deploys use the GitHub environment `development`
+- `prod` deploys use the GitHub environment `production`
+
+Use cases:
+- GitHub Actions `dev`: useful when you want deploy history, central operator control, or you are not deploying from your local machine
+- GitHub Actions `prod`: standard production release path
 
 ---
 
-## Secrets Management
+## Prod Deploy
 
-SST secrets are stored in AWS SSM Parameter Store, scoped per stage.
+`prod` should be deployed through GitHub Actions.
+
+### Local prod deploys
+
+Do not run:
 
 ```bash
-# Set a secret
-npx sst secret set WorkosApiKey "sk-live-..." --stage dev
+npx sst deploy --stage prod
+```
 
-# List secrets
+from a local terminal as part of the standard release process.
+
+If you want this rule enforced technically, the right place to enforce it is AWS/IAM access separation:
+- developer local credentials can deploy `dev`
+- GitHub Actions deploy role can deploy `dev` and `prod`
+- local credentials should not have `prod` deploy authority
+
+This guide documents the intended operating model even if a local machine still has broad AWS permissions.
+
+---
+
+## Secrets
+
+The stack currently declares these SST secrets:
+
+Required for auth/runtime:
+- `InternalApiSecret`
+- `WorkosClientId`
+- `WorkosApiKey`
+- `WorkosCookiePassword`
+- `WorkosRedirectUri`
+- `WorkosLogoutRedirectUri`
+
+Optional or feature-specific:
+- `AiGatewayApiKey`
+- `AiGatewayModel`
+
+Set a secret manually:
+
+```bash
+npx sst secret set WorkosApiKey "value" --stage dev
+```
+
+List stage secrets:
+
+```bash
 npx sst secret list --stage dev
-
-# Secrets are accessed in sst.config.ts as:
-const workosApiKey = new sst.Secret("WorkosApiKey");
-# Then passed to services via environment variables:
-environment: { WORKOS_API_KEY: workosApiKey.value }
 ```
+
+Notes:
+- `dev` and `prod` secrets are stage-scoped
+- GitHub Actions sets secrets for whichever stage you choose in the deploy workflow
+- if AI gateway is not in active use, the optional AI secrets may be left unset
 
 ---
 
-## Container Health & Migrations
+## Domains
 
-The API container runs `entrypoint.sh` on startup:
+`DCOP_API_DOMAIN` is stage-agnostic in the current stack definition.
 
-```bash
-#!/bin/sh
-set -e
-# 1. Run DB migrations
-cd /app/packages/db && node --import tsx src/scripts/migrate.ts
-# 2. Start API server
-cd /app/apps/api && exec node --import tsx/esm src/index.ts
-```
-
-Health check: `GET /health` every 30s (configured in Dockerfile).
-
----
-
-## Teardown
-
-Destroy all resources for a stage:
+If you set:
 
 ```bash
-# Local
-npx sst remove --stage dev
-
-# Or via GitHub Actions
-# Actions → Teardown → Run workflow → Choose stage
+DCOP_API_DOMAIN=api.example.com npx sst deploy --stage prod
 ```
 
-> **Warning**: `prod` stage has `removal: "retain"` — RDS and S3 will be preserved even after `sst remove`. This is intentional to prevent data loss.
+SST will attach that domain to the deployed stage.
 
-### Mistaken Deploy Recovery
-
-If a deploy starts against the wrong stage:
-
-1. Stop the deploy process immediately.
-2. For `dev` or an ad hoc feature stage, unlock and remove it:
-   ```bash
-   npx sst unlock --stage <stage>
-   npx sst remove --stage <stage>
-   ```
-3. For `prod`, do not assume `sst remove` is enough. `prod` uses `retain`, so verify what actually exists before cleanup:
-   ```bash
-   aws resourcegroupstaggingapi get-resources \
-     --region us-east-1 \
-     --tag-filters Key=sst:app,Values=dcop Key=sst:stage,Values=prod
-   ```
-4. Delete any mistakenly created `prod` resources only after confirming they were part of the accidental deploy and not an intended environment.
+Important:
+- this is **not** implemented as a prod-only behavior in `sst.config.ts`
+- if you set `DCOP_API_DOMAIN` during a `dev` deploy, `dev` will also try to use that domain
 
 ---
 
 ## Common Operations
 
-### Preview infrastructure changes
+Preview `dev` changes:
+
 ```bash
-npx sst diff --stage dev
+pnpm diff:dev
 ```
 
-### Export current stage state
+Export stage state:
+
 ```bash
 npx sst state export --stage dev
 ```
 
-### View deploy outputs (API URL, DB host)
-After deploy, SST prints:
-```
+View deploy outputs:
+
+```text
 ✓  Complete
    ApiServer: http://<alb-url>
-   database: <rds-host>
    api: http://<alb-url>
+   database: <rds-host>
 ```
 
-### SSH / ECS Exec into running container
-```bash
-aws ecs execute-command \
-  --cluster dcop-dev-AppCluster \
-  --task <task-id> \
-  --container ApiServer \
-  --interactive \
-  --command "/bin/sh"
-```
+Tail container logs:
 
-### View container logs
 ```bash
 aws logs tail /ecs/dcop-dev-ApiServer --follow
 ```
 
-### Force new deployment (same image)
+Force a new ECS deployment:
+
 ```bash
 aws ecs update-service \
   --cluster dcop-dev-AppCluster \
@@ -269,75 +283,62 @@ aws ecs update-service \
   --force-new-deployment
 ```
 
-### Add a custom domain
-Set the `DCOP_API_DOMAIN` env var before deploying an explicitly approved production release:
+---
+
+## Stage Lifecycle
+
+Standard stages:
+
+| Stage | Removal policy | Use |
+|------|----------------|-----|
+| `dev` | `remove` | Routine validation and demos |
+| `prod` | `retain` | Production |
+
+Ad hoc stages:
+- allowed only when explicitly requested
+- not part of the normal workflow
+- create real AWS cost
+
+Example:
+
 ```bash
-DCOP_API_DOMAIN=api.dcop.example.com npx sst deploy --stage prod
-```
-SST will provision an ACM certificate and configure the ALB.
-
----
-
-## Adding New Resources
-
-### Add a new secret
-1. Add to `sst.config.ts`:
-   ```ts
-   const mySecret = new sst.Secret("MyNewSecret");
-   ```
-2. Link to the service:
-   ```ts
-   link: [...existing, mySecret],
-   environment: { MY_SECRET: mySecret.value },
-   ```
-3. Set the value:
-   ```bash
-   npx sst secret set MyNewSecret "value" --stage dev
-   ```
-4. Add to `.github/workflows/deploy.yml` secrets step.
-5. Add to GitHub repository secrets.
-
-### Add a cron job
-```ts
-// In sst.config.ts run()
-new sst.aws.Cron("DailyScheduleOptimizer", {
-  schedule: "cron(0 8 * * ? *)",
-  function: {
-    handler: "packages/copilot/src/jobs/daily-schedule.handler",
-    link: [database, eventQueue],
-  },
-});
-```
-
-### Scale the API service
-```ts
-// In sst.config.ts, adjust the ApiServer config:
-cpu: "0.5 vCPU",       // was 0.25
-memory: "1 GB",         // was 0.5
-scaling: { min: 2, max: 4 },  // was min:1, max:1
+npx sst deploy --stage feature-xyz
+npx sst remove --stage feature-xyz
 ```
 
 ---
 
-## Workflow Summary
+## Mistaken Deploy Recovery
 
+If a deploy starts against the wrong stage:
+
+1. Stop it immediately.
+2. For `dev` or an ad hoc stage:
+
+```bash
+npx sst unlock --stage <stage>
+npx sst remove --stage <stage>
 ```
-Developer machine                    GitHub Actions
-┌───────────────┐                   ┌───────────────────┐
-│ pnpm build    │                   │ Checkout + Install│
-│ npx sst diff  │                   │ pnpm build        │
-│ --stage dev   │                   │ Set SST secrets   │
-│ npx sst deploy│                   │ npx sst deploy    │
-│ --stage dev   │                   │ --stage dev       │
-└───────┬───────┘                   │ prod only with    │
-        │                           │ explicit approval │
-        ▼                           └────────┬──────────┘
-┌───────────────┐                            │
-│ Docker build  │◄───────────────────────────┘
-│ Push to ECR   │
-│ Update ECS    │
-│ Rolling deploy│
-│ Run migrations│
-│ Health check  │
-└───────────────┘
+
+3. For `prod`, verify resources before attempting cleanup:
+
+```bash
+aws resourcegroupstaggingapi get-resources \
+  --region us-east-1 \
+  --tag-filters Key=sst:app,Values=dcop Key=sst:stage,Values=prod
 ```
+
+4. Do not remove retained production resources unless you have explicitly confirmed they were created by mistake.
+
+---
+
+## Recommended Operating Model
+
+Use this mental model:
+
+- `dev` = terminal deploy or GitHub Actions deploy
+- `prod` = GitHub Actions deploy
+- local `db:migrate` = local Postgres only
+- remote stage migrations = handled by the ECS container on startup
+
+That is the intended deployment model for this repository.

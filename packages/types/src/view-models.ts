@@ -2,7 +2,7 @@ import type { CopilotSuggestion } from "./copilot";
 import type {
   Additive, Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
   Extra, ExtraCalcMethod, ExtraTrigger, ExtraType,
-  FeatureFlags, FuelType, JobStatus, Material, MaterialStatus, MaterialType, MaxTruckSize, Mix, MixSpecs, MixStatus,
+  FeatureFlags, FuelType, Material, MaterialStatus, MaterialType, MaxTruckSize, Mix, MixSpecs, MixStatus, ProjectStatus,
   OperationalDefaults, OrderPriority, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
   PriorityTier, Segment, SpecType, Tenant, TenantMembership, Ticket, Truck,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
@@ -20,7 +20,7 @@ export interface TruckViewModel {
   tone: UiTone;
   locationLabel: string;
   etaLabel: string | null;
-  assignedJobCode: string;
+  assignedProjectCode: string;
   drumTimeMin: number;
   speed: number;
 }
@@ -47,7 +47,7 @@ export interface LoadViewModel {
   quantityYd: number;
 }
 
-export interface JobViewModel {
+export interface ProjectViewModel {
   id: string;
   code: string;
   customerName: string;
@@ -67,7 +67,7 @@ export interface SuggestionViewModel {
   title: string;
   category: string;
   priorityTone: UiTone;
-  jobCode: string;
+  projectCode: string;
   reasoning: string;
   impact: string;
   recommendedAction: string;
@@ -222,7 +222,7 @@ export interface QuickLinkViewModel {
   href: string;
 }
 
-export type AttentionSource = "job" | "plant" | "copilot";
+export type AttentionSource = "project" | "plant" | "copilot";
 
 export interface AttentionItemViewModel {
   id: string;
@@ -533,18 +533,18 @@ export interface DispatchOrderViewModel {
 
 export type DispatchTimeGroup = "now" | "next_hour" | "later" | "completed";
 
-export interface DispatchJobViewModel {
+export interface DispatchProjectViewModel {
   id: string;
   code: string;
   customerName: string;
   siteAddress: string;
   priority: UiTone;
   stageLabel: string;
-  /** Human-readable reason behind the stageLabel (shown as subtitle on the job card) */
+  /** Human-readable reason behind the stageLabel (shown as subtitle on the project card) */
   stageReason?: string;
   urgencyLabel?: string;
   orders: DispatchOrderViewModel[];
-  /** Copilot suggestions related to this job */
+  /** Copilot suggestions related to this project */
   suggestions: SuggestionViewModel[];
   timeGroup: DispatchTimeGroup;
 }
@@ -560,7 +560,7 @@ export interface FleetSidebarTruckViewModel {
   stage: TicketStage | "idle" | "down";
   tone: UiTone;
   statusLabel: string;
-  assignedJobCode: string | null;
+  assignedProjectCode: string | null;
   homePlantId: string;
   homePlantName: string;
   assignedPlantId: string | null;
@@ -614,7 +614,7 @@ export interface PlantCapacityViewModel {
 export interface TimelineTicketViewModel {
   ticketId: string;
   ticketCode: string;
-  jobCode: string;
+  projectCode: string;
   stage: TicketStage;
   tone: UiTone;
   /** Minutes offset from "now" — positions the dot on the time axis (0–180) */
@@ -1035,8 +1035,8 @@ export interface CustomerCatalogPage {
   hasNext: boolean;
 }
 
-export interface JobCatalogPage {
-  items: import("./entities").Job[];
+export interface ProjectCatalogPage {
+  items: import("./entities").Project[];
   page: number;
   pageSize: number;
   totalItems: number;
@@ -1272,7 +1272,7 @@ export interface CustomerConfigViewModel {
   lifetimeVolumeYd: number;
   avgMarginPct: number | null;
   avgSiteWaitMin: number | null;
-  jobCount: number;
+  projectCount: number;
 
   // Notes
   notes: string | null;
@@ -1281,10 +1281,10 @@ export interface CustomerConfigViewModel {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Job config view-model (job/project management)                     */
+/*  Project config view-model                                          */
 /* ------------------------------------------------------------------ */
 
-/** Job row for the /jobs configuration page. */
+/** Project row for the /projects configuration page. */
 /* ------------------------------------------------------------------ */
 /*  Order & Ticket management view-models                              */
 /* ------------------------------------------------------------------ */
@@ -1312,9 +1312,9 @@ export interface OrderListViewModel {
   // Resolved names
   customerId: string;
   customerName: string;
-  jobId: string;
-  jobCode: string | null;
-  jobName: string | null;
+  projectId: string;
+  projectCode: string | null;
+  projectName: string | null;
   plantId: string;
   plantName: string | null;
   mixId: string;
@@ -1415,8 +1415,8 @@ export interface TicketListViewModel {
   orderNumber: string;
   customerId: string;
   customerName: string;
-  jobId: string | null;
-  jobCode: string | null;
+  projectId: string | null;
+  projectCode: string | null;
   plantId: string;
   plantName: string;
   truckId: string | null;
@@ -1540,10 +1540,10 @@ export interface TicketTimelineEventViewModel {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Job config view-model (job/project management)                     */
+/*  Project config view-model                                          */
 /* ------------------------------------------------------------------ */
 
-export interface JobConfigViewModel {
+export interface ProjectConfigViewModel {
   id: string;
   externalId: string | null;
   code: string;
@@ -1554,7 +1554,7 @@ export interface JobConfigViewModel {
   customerName: string;
 
   // Status
-  status: JobStatus;
+  status: ProjectStatus;
   statusTone: UiTone;
 
   // Location
@@ -1606,4 +1606,34 @@ export interface JobConfigViewModel {
   notes: string | null;
 
   lastUpdateLabel: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Project Line view-model                                            */
+/* ------------------------------------------------------------------ */
+
+export interface ProjectLineViewModel {
+  id: string;
+  projectId: string;
+  lineNo: number;
+  lineType: import("./entities").ProjectLineType;
+  productId: string;
+  productCode: string | null;
+  productName: string;
+  committedQty: number | null;
+  committedUnit: string;
+  committedUnitPrice: number;
+  committedUnitPriceLabel: string;
+  committedTotal: number | null;
+  committedTotalLabel: string;
+  deliveredQty: number;
+  deliveredQtyLabel: string;
+  remainingQty: number | null;
+  fillPct: number | null;
+  status: import("./entities").ProjectLineStatus;
+  statusTone: UiTone;
+  sourcePriceScope: import("./entities").PriceSourceScope | null;
+  /** "from area" / "(project negotiated)" — short badge text for the UI */
+  sourceBadgeLabel: string | null;
+  notes: string | null;
 }

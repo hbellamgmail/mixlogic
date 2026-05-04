@@ -144,8 +144,8 @@ export function OrderSearchView() {
         (o) =>
           o.orderNumber.toLowerCase().includes(q) ||
           o.customerName.toLowerCase().includes(q) ||
-          (o.jobCode ?? "").toLowerCase().includes(q) ||
-          (o.jobName ?? "").toLowerCase().includes(q) ||
+          (o.projectCode ?? "").toLowerCase().includes(q) ||
+          (o.projectName ?? "").toLowerCase().includes(q) ||
           (o.poNumber ?? "").toLowerCase().includes(q) ||
           o.mixName.toLowerCase().includes(q),
       );
@@ -194,7 +194,7 @@ export function OrderSearchView() {
               <TableRow>
                 <TableHead>Order #</TableHead>
                 <TableHead>Customer</TableHead>
-                <TableHead>Job</TableHead>
+                <TableHead>Project</TableHead>
                 <TableHead>Mix</TableHead>
                 <TableHead className="text-right">Fulfilled</TableHead>
                 <TableHead className="text-right">Fulfillment %</TableHead>
@@ -212,7 +212,7 @@ export function OrderSearchView() {
                     </Link>
                   </TableCell>
                   <TableCell>{o.customerName}</TableCell>
-                  <TableCell className="text-muted-foreground">{o.jobCode ?? "\u2014"}</TableCell>
+                  <TableCell className="text-muted-foreground">{o.projectCode ?? "\u2014"}</TableCell>
                   <TableCell className="max-w-[160px] truncate">{o.mixName}</TableCell>
                   <TableCell className="text-right">
                     {o.quantityDelivered}/{o.quantityOrdered} {o.quantityUnit}

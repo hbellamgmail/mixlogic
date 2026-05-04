@@ -1,5 +1,5 @@
 import type {
-  DispatchJobViewModel,
+  DispatchProjectViewModel,
   DispatchTimeGroup,
   FleetSidebarSummaryViewModel,
   FleetSidebarTruckViewModel,
@@ -12,13 +12,13 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { shouldIncludeFleetTruck } from "@/lib/dispatch/dispatch-selectors";
 import { cn } from "@/lib/utils";
-import { useDispatchJobs } from "@/hooks/use-dispatch-jobs";
+import { useDispatchProjects } from "@/hooks/use-dispatch-projects";
 
 import { DispatchConfirmDialog, type DispatchDraftViewModel } from "./components/dispatch-confirm-dialog";
 import { DispatchMetrics } from "./components/dispatch-metrics";
 import { FleetSheet } from "./components/fleet-sheet";
 import { FleetSidebar, TruckDragOverlay } from "./components/fleet-sidebar";
-import { JobCard } from "./components/job-card";
+import { ProjectCard } from "./components/project-card";
 import { OrderSidebar } from "./components/order-sidebar";
 import { PlantCapacityStrip } from "./components/plant-capacity-strip";
 import { TicketSidebar } from "./components/ticket-sidebar";
@@ -33,14 +33,14 @@ const timeGroupLabel: Record<DispatchTimeGroup, string> = {
 
 const activeTimeGroupOrder: DispatchTimeGroup[] = ["now", "next_hour", "later"];
 
-function groupByTime(jobs: DispatchJobViewModel[]) {
+function groupByTime(projects: DispatchProjectViewModel[]) {
   return activeTimeGroupOrder
     .map((key) => ({
       key,
       label: timeGroupLabel[key],
-      jobs: jobs.filter((job) => job.timeGroup === key),
+      projects: projects.filter((project) => project.timeGroup === key),
     }))
-    .filter((group) => group.jobs.length > 0);
+    .filter((group) => group.projects.length > 0);
 }
 
 function summarizeFleet(trucks: FleetSidebarTruckViewModel[]): FleetSidebarSummaryViewModel {
@@ -55,7 +55,7 @@ function summarizeFleet(trucks: FleetSidebarTruckViewModel[]): FleetSidebarSumma
 
 export function DispatchPage() {
   const {
-    dispatchJobs,
+    dispatchProjects,
     fleetSidebar,
     plantCapacity,
     plants,
@@ -66,7 +66,7 @@ export function DispatchPage() {
     availableDrivers,
     assignDriver,
     releaseOrder,
-  } = useDispatchJobs();
+  } = useDispatchProjects();
 
   const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
   const [activeTruck, setActiveTruck] = useState<FleetSidebarTruckViewModel | null>(null);
@@ -97,10 +97,10 @@ export function DispatchPage() {
     setFleetSheetOpen(false);
   }, []);
 
-  const filteredJobs = useMemo(() => {
-    if (!selectedPlantId) return dispatchJobs;
-    return dispatchJobs.filter((job) => job.orders.some((order) => order.plantId === selectedPlantId));
-  }, [dispatchJobs, selectedPlantId]);
+  const filteredProjects = useMemo(() => {
+    if (!selectedPlantId) return dispatchProjects;
+    return dispatchProjects.filter((project) => project.orders.some((order) => order.plantId === selectedPlantId));
+  }, [dispatchProjects, selectedPlantId]);
 
   const filteredPlantCapacity = useMemo(() => {
     if (!selectedPlantId) return plantCapacity;
@@ -122,63 +122,63 @@ export function DispatchPage() {
     [fleetSidebar, sidebarTruckId],
   );
 
-  const activeJobs = useMemo(
-    () => filteredJobs.filter((job) => job.timeGroup !== "completed"),
-    [filteredJobs],
+  const activeProjects = useMemo(
+    () => filteredProjects.filter((project) => project.timeGroup !== "completed"),
+    [filteredProjects],
   );
-  const completedJobs = useMemo(
-    () => filteredJobs.filter((job) => job.timeGroup === "completed"),
-    [filteredJobs],
+  const completedProjects = useMemo(
+    () => filteredProjects.filter((project) => project.timeGroup === "completed"),
+    [filteredProjects],
   );
-  const groups = useMemo(() => groupByTime(activeJobs), [activeJobs]);
+  const groups = useMemo(() => groupByTime(activeProjects), [activeProjects]);
   const visibleActiveOrders = useMemo(() => {
-    const orders = activeJobs.flatMap((job) => job.orders);
+    const orders = activeProjects.flatMap((project) => project.orders);
     if (!selectedPlantId) return orders;
     return orders.filter((order) => order.plantId === selectedPlantId);
-  }, [activeJobs, selectedPlantId]);
+  }, [activeProjects, selectedPlantId]);
   const visibleActiveTickets = useMemo(
     () => visibleActiveOrders.flatMap((order) => order.tickets),
     [visibleActiveOrders],
   );
 
-  // Auto-expand danger/warning jobs; user overrides persist across data refreshes
+  // Auto-expand danger/warning projects; user overrides persist across data refreshes
   const expandedMap = useMemo(() => {
     const map: Record<string, boolean> = {};
-    for (const job of activeJobs) {
-      const autoExpand = job.priority === "danger" || job.priority === "warning";
-      map[job.id] = expandOverrides[job.id] ?? autoExpand;
+    for (const project of activeProjects) {
+      const autoExpand = project.priority === "danger" || project.priority === "warning";
+      map[project.id] = expandOverrides[project.id] ?? autoExpand;
     }
     return map;
-  }, [activeJobs, expandOverrides]);
+  }, [activeProjects, expandOverrides]);
 
-  const allExpanded = activeJobs.length > 0 && activeJobs.every((job) => expandedMap[job.id]);
+  const allExpanded = activeProjects.length > 0 && activeProjects.every((project) => expandedMap[project.id]);
 
   const expandAll = useCallback(() => {
     const next: Record<string, boolean> = {};
-    for (const job of activeJobs) next[job.id] = true;
+    for (const project of activeProjects) next[project.id] = true;
     setExpandOverrides(next);
-  }, [activeJobs]);
+  }, [activeProjects]);
 
   const collapseAll = useCallback(() => {
     const next: Record<string, boolean> = {};
-    for (const job of activeJobs) next[job.id] = false;
+    for (const project of activeProjects) next[project.id] = false;
     setExpandOverrides(next);
-  }, [activeJobs]);
+  }, [activeProjects]);
 
-  const toggleJob = useCallback((id: string) => {
+  const toggleProject = useCallback((id: string) => {
     setExpandOverrides((prev) => ({ ...prev, [id]: !prev[id] }));
   }, []);
 
   const draftByOrderId = useMemo(() => {
     const map = new Map<string, Omit<DispatchDraftViewModel, "presetTruckId">>();
-    for (const job of dispatchJobs) {
-      for (const order of job.orders) {
+    for (const project of dispatchProjects) {
+      for (const order of project.orders) {
         if (!order.nextLoad) continue;
         map.set(order.id, {
           orderId: order.id,
           orderCode: order.code,
-          customerName: job.customerName,
-          jobCode: job.code === "Unassigned" ? null : job.code,
+          customerName: project.customerName,
+          projectCode: project.code === "Unassigned" ? null : project.code,
           mixDescription: order.mixDescription,
           plantName: order.plantName,
           nextLoad: order.nextLoad,
@@ -186,7 +186,7 @@ export function DispatchPage() {
       }
     }
     return map;
-  }, [dispatchJobs]);
+  }, [dispatchProjects]);
 
   const openDispatchDraft = useCallback((orderId: string, presetTruckId: string | null = null) => {
     const draft = draftByOrderId.get(orderId);
@@ -227,8 +227,8 @@ export function DispatchPage() {
   }, []);
 
   const completedYards = useMemo(
-    () => completedJobs.reduce((sum, job) => sum + job.orders.reduce((orderSum, order) => orderSum + order.deliveredYd, 0), 0),
-    [completedJobs],
+    () => completedProjects.reduce((sum, project) => sum + project.orders.reduce((orderSum, order) => orderSum + order.deliveredYd, 0), 0),
+    [completedProjects],
   );
 
   const inFlightCount = useMemo(() => {
@@ -318,9 +318,9 @@ export function DispatchPage() {
               </div>
 
               <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6 lg:px-8">
-                {groups.length === 0 && completedJobs.length === 0 ? (
+                {groups.length === 0 && completedProjects.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-16 text-center">
-                    <p className="text-sm text-muted-foreground">No jobs scheduled for today.</p>
+                    <p className="text-sm text-muted-foreground">No projects scheduled for today.</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Orders with today&apos;s delivery date will appear here.
                     </p>
@@ -330,9 +330,9 @@ export function DispatchPage() {
                     <section className="space-y-4">
                       <div className="flex items-center justify-between gap-3">
                         <div>
-                          <h2 className="text-sm font-semibold text-foreground">All Jobs</h2>
+                          <h2 className="text-sm font-semibold text-foreground">All Projects</h2>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            All jobs grouped by timing with dispatch actions inline on each order.
+                            All projects grouped by timing with dispatch actions inline on each order.
                           </p>
                         </div>
                       </div>
@@ -344,16 +344,16 @@ export function DispatchPage() {
                               {group.label}
                             </h3>
                             <span className="text-xs text-muted-foreground">
-                              ({group.jobs.length} {group.jobs.length === 1 ? "job" : "jobs"})
+                              ({group.projects.length} {group.projects.length === 1 ? "project" : "projects"})
                             </span>
                           </div>
                           <div className="space-y-2">
-                            {group.jobs.map((job) => (
-                              <JobCard
-                                key={job.id}
-                                job={job}
-                                expanded={!!expandedMap[job.id]}
-                                onToggle={toggleJob}
+                            {group.projects.map((project) => (
+                              <ProjectCard
+                                key={project.id}
+                                project={project}
+                                expanded={!!expandedMap[project.id]}
+                                onToggle={toggleProject}
                                 onReleaseOrder={releaseOrder}
                                 onAssignTruck={handleAssignTruck}
                                 onOrderClick={handleOrderClick}
@@ -366,7 +366,7 @@ export function DispatchPage() {
                       ))}
                     </section>
 
-                    {completedJobs.length > 0 && (
+                    {completedProjects.length > 0 && (
                       <section>
                         <button
                           type="button"
@@ -384,18 +384,18 @@ export function DispatchPage() {
                             Completed
                           </h2>
                           <span className="text-xs text-muted-foreground">
-                            ({completedJobs.length} {completedJobs.length === 1 ? "job" : "jobs"}
+                            ({completedProjects.length} {completedProjects.length === 1 ? "project" : "projects"}
                             {completedYards > 0 && ` · ${completedYards} yd`})
                           </span>
                         </button>
                         {completedExpanded && (
                           <div className="space-y-2 opacity-75">
-                            {completedJobs.map((job) => (
-                              <JobCard
-                                key={job.id}
-                                job={job}
-                                expanded={!!expandedMap[job.id]}
-                                onToggle={toggleJob}
+                            {completedProjects.map((project) => (
+                              <ProjectCard
+                                key={project.id}
+                                project={project}
+                                expanded={!!expandedMap[project.id]}
+                                onToggle={toggleProject}
                                 onReleaseOrder={releaseOrder}
                                 onAssignTruck={handleAssignTruck}
                                 onOrderClick={handleOrderClick}

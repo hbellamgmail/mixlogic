@@ -25,9 +25,9 @@ export const orderCreateSchema = z.object({
   orderType: orderTypeSchema.default("standard"),
   status: orderStatusSchema.default("draft"),
 
-  // Customer, Job & Plant
+  // Customer, Project & Plant
   customerId: z.string().min(1),
-  jobId: z.string().min(1),
+  projectId: z.string().min(1),
   plantId: z.string().min(1),
   mixId: z.string().min(1),
   additiveIds: z.array(z.string()).default([]),
@@ -39,7 +39,7 @@ export const orderCreateSchema = z.object({
   loadSize: z.number().min(0).nullable().optional(),
   loadSpacingMin: z.number().int().min(1).max(240).nullable().optional(),
 
-  // Pour (overrides Job defaults)
+  // Pour (overrides Project defaults)
   pourType: pourTypeSchema.nullable().optional(),
   placementMethod: placementMethodSchema.nullable().optional(),
 

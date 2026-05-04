@@ -63,7 +63,7 @@ export function OrderDetailPage() {
     order,
     tickets,
     customers,
-    jobs,
+    projects,
     mixes,
     additives,
     plants,
@@ -368,7 +368,7 @@ export function OrderDetailPage() {
             key={order.id}
             order={order}
             customers={customers}
-            jobs={jobs}
+            projects={projects}
             mixes={mixes}
             additives={additives}
             plants={plants}

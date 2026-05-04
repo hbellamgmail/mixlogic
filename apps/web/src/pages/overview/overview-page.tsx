@@ -107,7 +107,7 @@ export function OverviewPage() {
 
         {/* Footer */}
         <p className="text-center text-xs text-muted-foreground">
-          {data.healthyJobsCount} jobs on track &middot; {data.healthyPlantsCount} plants healthy
+          {data.healthyProjectsCount} projects on track &middot; {data.healthyPlantsCount} plants healthy
         </p>
       </div>
     </AppShell>

@@ -1,6 +1,6 @@
 import type {
-  Additive, Customer, Job, Mix, Plant, OrderCreateInput, OrderUpdateInput,
-  OrderListViewModel,
+  Additive, Customer, Mix, Plant, OrderCreateInput, OrderUpdateInput,
+  OrderListViewModel, Project,
 } from "@dcop/types";
 import { useMemo } from "react";
 
@@ -71,7 +71,7 @@ export function useQueueOrders(startDate: string, endDate: string) {
 
   // Reference data with long staleTime (cached across tabs)
   const customersQuery = trpc.customer.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
-  const jobsQuery = trpc.job.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const projectsQuery = trpc.project.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const additivesQuery = trpc.additive.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
@@ -93,11 +93,11 @@ export function useQueueOrders(startDate: string, endDate: string) {
     return map;
   }, [customersQuery.data]);
 
-  const jobLookup = useMemo(() => {
-    const map = new Map<string, Job>();
-    for (const j of jobsQuery.data ?? []) map.set(j.id, j);
+  const projectLookup = useMemo(() => {
+    const map = new Map<string, Project>();
+    for (const p of projectsQuery.data ?? []) map.set(p.id, p);
     return map;
-  }, [jobsQuery.data]);
+  }, [projectsQuery.data]);
 
   const mixLookup = useMemo(() => {
     const map = new Map<string, Mix>();
@@ -123,23 +123,23 @@ export function useQueueOrders(startDate: string, endDate: string) {
   // Map to view models
   const orders: OrderListViewModel[] = useMemo(() =>
     (queueQuery.data?.orders ?? []).map((o) =>
-      mapOrderToViewModel(o, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCounts, tz, plantLookup),
+      mapOrderToViewModel(o, customerLookup, projectLookup, mixLookup, additiveLookup, ticketCounts, tz, plantLookup),
     ),
-    [queueQuery.data?.orders, customerLookup, jobLookup, mixLookup, additiveLookup, ticketCounts, tz, plantLookup],
+    [queueQuery.data?.orders, customerLookup, projectLookup, mixLookup, additiveLookup, ticketCounts, tz, plantLookup],
   );
 
   return {
     orders,
     customers: customersQuery.data ?? [],
-    jobs: jobsQuery.data ?? [],
+    projects: projectsQuery.data ?? [],
     mixes: mixesQuery.data ?? [],
     additives: additivesQuery.data ?? [],
     plants: plantsQuery.data ?? [],
     isLoading:
-      queueQuery.isLoading || customersQuery.isLoading || jobsQuery.isLoading ||
+      queueQuery.isLoading || customersQuery.isLoading || projectsQuery.isLoading ||
       mixesQuery.isLoading || additivesQuery.isLoading || plantsQuery.isLoading,
     error:
-      queueQuery.error || customersQuery.error || jobsQuery.error ||
+      queueQuery.error || customersQuery.error || projectsQuery.error ||
       mixesQuery.error || additivesQuery.error || plantsQuery.error,
     addOrder: (input: OrderCreateInput) => createMut.mutateAsync(input),
     updateOrder: (orderId: string, input: OrderUpdateInput) =>

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const priceProductTypeSchema = z.enum(["mix", "additive", "extra"]);
-export const priceScopeSchema = z.enum(["base", "area", "plant", "customer", "job"]);
+export const priceScopeSchema = z.enum(["base", "area", "plant", "customer", "project"]);
 export const priceStatusSchema = z.enum(["draft", "active"]);
 export const priceActivationBlockedReasonSchema = z.enum([
   "multiple_active_overlaps",
@@ -98,7 +98,7 @@ export const priceUpdateSchema = z.object({
 export const priceResolveInputSchema = z.object({
   productType: priceProductTypeSchema,
   productId: z.string().min(1),
-  /** Scope candidates. Server normalizes to job > customer > plant > area > base and appends base if omitted. */
+  /** Scope candidates. Server normalizes to project > customer > plant > area > base and appends base if omitted. */
   scopeChain: z
     .array(
       z.object({

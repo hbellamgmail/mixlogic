@@ -10,7 +10,7 @@ export interface OrderConfigRepository {
   getById(orderId: string, tenantId: string): Promise<Order | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Order[]>;
   listByCustomer(customerId: string, tenantId: string): Promise<Order[]>;
-  listByJob(jobId: string, tenantId: string): Promise<Order[]>;
+  listByProject(projectId: string, tenantId: string): Promise<Order[]>;
   listByDate(tenantId: string, deliveryDate: string): Promise<Order[]>;
   listByDateRange(tenantId: string, startDate: string, endDate: string): Promise<Order[]>;
   listByStatus(tenantId: string, status: string): Promise<Order[]>;
@@ -55,12 +55,12 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
       return rows.map(mapOrder);
     },
 
-    async listByJob(jobId, tenantId) {
+    async listByProject(projectId, tenantId) {
       const db = requireDatabase(clients);
       const rows = await db
         .select()
         .from(orders)
-        .where(and(eq(orders.jobId, jobId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt)))
+        .where(and(eq(orders.projectId, projectId), eq(orders.tenantId, tenantId), isNull(orders.deletedAt)))
         .orderBy(desc(orders.requestedTime));
       return rows.map(mapOrder);
     },
@@ -113,7 +113,7 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
           orderType: data.orderType ?? "standard",
           status: data.status ?? "draft",
           customerId: data.customerId,
-          jobId: data.jobId,
+          projectId: data.projectId,
           plantId: data.plantId,
           mixId: data.mixId,
           additiveIds: data.additiveIds ?? [],
@@ -152,7 +152,7 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
       if (data.orderType !== undefined) setData.orderType = data.orderType;
       if (data.status !== undefined) setData.status = data.status;
       if (data.customerId !== undefined) setData.customerId = data.customerId;
-      if (data.jobId !== undefined) setData.jobId = data.jobId;
+      if (data.projectId !== undefined) setData.projectId = data.projectId;
       if (data.plantId !== undefined) setData.plantId = data.plantId;
       if (data.mixId !== undefined) setData.mixId = data.mixId;
       if (data.additiveIds !== undefined) setData.additiveIds = data.additiveIds;

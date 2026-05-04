@@ -95,7 +95,7 @@ function matchesTicketSearch(ticket: TicketListViewModel, query: string): boolea
     ticket.ticketNumber.toLowerCase().includes(query) ||
     ticket.orderNumber.toLowerCase().includes(query) ||
     ticket.customerName.toLowerCase().includes(query) ||
-    (ticket.jobCode ?? "").toLowerCase().includes(query) ||
+    (ticket.projectCode ?? "").toLowerCase().includes(query) ||
     ticket.plantName.toLowerCase().includes(query) ||
     ticket.mixName.toLowerCase().includes(query) ||
     (ticket.truckNumber ?? "").toLowerCase().includes(query) ||

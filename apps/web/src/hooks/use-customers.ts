@@ -46,7 +46,7 @@ const priorityTierLabels: Record<string, string> = {
 function mapCustomerToViewModel(
   customer: Customer,
   plantLookup: Map<string, Plant>,
-  jobCountMap: Map<string, number>,
+  projectCountMap: Map<string, number>,
 ): CustomerConfigViewModel {
   const defaultPlant = customer.defaultPlantId ? plantLookup.get(customer.defaultPlantId) : null;
 
@@ -87,7 +87,7 @@ function mapCustomerToViewModel(
     lifetimeVolumeYd: customer.lifetimeVolumeYd,
     avgMarginPct: customer.avgMarginPct,
     avgSiteWaitMin: customer.avgSiteWaitMin,
-    jobCount: jobCountMap.get(customer.id) ?? 0,
+    projectCount: projectCountMap.get(customer.id) ?? 0,
     notes: customer.notes,
     lastUpdateLabel: formatLastUpdate(customer.updatedAt),
   };
@@ -111,7 +111,7 @@ export function useCustomers(catalogInput?: CustomerCatalogQueryInput) {
   });
 
   const plantsQuery = trpc.plant.list.useQuery();
-  const jobsQuery = trpc.job.list.useQuery();
+  const projectsQuery = trpc.project.list.useQuery();
 
   const createCustomerMut = trpc.customer.create.useMutation({
     onSuccess: () => {
@@ -138,20 +138,20 @@ export function useCustomers(catalogInput?: CustomerCatalogQueryInput) {
     plantLookup.set(plant.id, plant);
   }
 
-  // Job count per customer
-  const jobCountMap = new Map<string, number>();
-  for (const job of jobsQuery.data ?? []) {
-    jobCountMap.set(job.customerId, (jobCountMap.get(job.customerId) ?? 0) + 1);
+  // Project count per customer
+  const projectCountMap = new Map<string, number>();
+  for (const project of projectsQuery.data ?? []) {
+    projectCountMap.set(project.customerId, (projectCountMap.get(project.customerId) ?? 0) + 1);
   }
 
   // Paginated items from server
   const catalogItems: CustomerConfigViewModel[] = (catalogQuery.data?.items ?? []).map((c) =>
-    mapCustomerToViewModel(c, plantLookup, jobCountMap),
+    mapCustomerToViewModel(c, plantLookup, projectCountMap),
   );
 
   // All items for summary metrics
   const allCustomers: CustomerConfigViewModel[] = (allCustomersQuery.data ?? []).map((c) =>
-    mapCustomerToViewModel(c, plantLookup, jobCountMap),
+    mapCustomerToViewModel(c, plantLookup, projectCountMap),
   );
 
   return {
@@ -171,8 +171,8 @@ export function useCustomers(catalogInput?: CustomerCatalogQueryInput) {
     // Loading / error
     isLoading: catalogInput
       ? catalogQuery.isLoading
-      : allCustomersQuery.isLoading || plantsQuery.isLoading || jobsQuery.isLoading,
-    error: catalogQuery.error ?? allCustomersQuery.error ?? plantsQuery.error ?? jobsQuery.error,
+      : allCustomersQuery.isLoading || plantsQuery.isLoading || projectsQuery.isLoading,
+    error: catalogQuery.error ?? allCustomersQuery.error ?? plantsQuery.error ?? projectsQuery.error,
     // Mutations
     addCustomer: (input: CustomerCreateInput) => createCustomerMut.mutateAsync(input),
     updateCustomer: (customerId: string, input: CustomerUpdateInput) =>

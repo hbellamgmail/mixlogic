@@ -1,4 +1,4 @@
-import type { Customer, CustomerConfigViewModel, CustomerUpdateInput, Job, JobConfigViewModel, Plant } from "@dcop/types";
+import type { Customer, CustomerConfigViewModel, CustomerUpdateInput, Plant, Project, ProjectConfigViewModel } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
 import { formatLastUpdate, formatAddress } from "@/lib/format";
@@ -43,7 +43,7 @@ const priorityTierLabels: Record<string, string> = {
   small: "Small",
 };
 
-const jobStatusToneMap: Record<string, "success" | "neutral" | "warning" | "danger"> = {
+const projectStatusToneMap: Record<string, "success" | "neutral" | "warning" | "danger"> = {
   active: "success",
   completed: "neutral",
   on_hold: "warning",
@@ -80,7 +80,7 @@ const segmentLabels: Record<string, string> = {
 function mapCustomer(
   customer: Customer,
   plantLookup: Map<string, Plant>,
-  jobCount: number,
+  projectCount: number,
 ): CustomerConfigViewModel {
   const defaultPlant = customer.defaultPlantId ? plantLookup.get(customer.defaultPlantId) : null;
 
@@ -121,72 +121,72 @@ function mapCustomer(
     lifetimeVolumeYd: customer.lifetimeVolumeYd,
     avgMarginPct: customer.avgMarginPct,
     avgSiteWaitMin: customer.avgSiteWaitMin,
-    jobCount,
+    projectCount,
     notes: customer.notes,
     lastUpdateLabel: formatLastUpdate(customer.updatedAt),
   };
 }
 
-function mapJob(
-  job: Job,
+function mapProject(
+  project: Project,
   customerName: string,
   plantLookup: Map<string, Plant>,
-): JobConfigViewModel {
-  const defaultPlant = job.defaultPlantId ? plantLookup.get(job.defaultPlantId) : null;
-  const delivered = job.deliveredVolumeYd;
-  const estimated = job.estimatedVolumeYd;
+): ProjectConfigViewModel {
+  const defaultPlant = project.defaultPlantId ? plantLookup.get(project.defaultPlantId) : null;
+  const delivered = project.deliveredVolumeYd;
+  const estimated = project.estimatedVolumeYd;
   const volumeProgressLabel = estimated
     ? `${delivered.toLocaleString()} / ${estimated.toLocaleString()} yd\u00B3`
     : `${delivered.toLocaleString()} yd\u00B3`;
   const dateRangeLabel =
-    job.startDate && job.estimatedEndDate
-      ? `${job.startDate} \u2013 ${job.estimatedEndDate}`
-      : job.startDate ?? null;
+    project.startDate && project.estimatedEndDate
+      ? `${project.startDate} \u2013 ${project.estimatedEndDate}`
+      : project.startDate ?? null;
 
   return {
-    id: job.id,
-    externalId: job.externalId,
-    code: job.code,
-    name: job.name,
-    customerId: job.customerId,
+    id: project.id,
+    externalId: project.externalId,
+    code: project.code,
+    name: project.name,
+    customerId: project.customerId,
     customerName,
-    status: job.status,
-    statusTone: jobStatusToneMap[job.status] ?? "neutral",
-    siteAddress: job.siteAddress,
-    siteAddressLabel: formatAddress(job.siteAddress) ?? "",
-    county: job.county,
-    lat: job.lat,
-    lng: job.lng,
-    accessNotes: job.accessNotes,
-    maxTruckSize: job.maxTruckSize,
-    pourType: job.pourType,
-    pourTypeLabel: job.pourType ? (pourTypeLabels[job.pourType] ?? job.pourType) : null,
-    placementMethod: job.placementMethod,
-    placementMethodLabel: job.placementMethod ? (placementMethodLabels[job.placementMethod] ?? job.placementMethod) : null,
-    segment: job.segment,
-    segmentLabel: job.segment ? (segmentLabels[job.segment] ?? job.segment) : null,
-    defaultMixId: job.defaultMixId,
+    status: project.status,
+    statusTone: projectStatusToneMap[project.status] ?? "neutral",
+    siteAddress: project.siteAddress,
+    siteAddressLabel: formatAddress(project.siteAddress) ?? "",
+    county: project.county,
+    lat: project.lat,
+    lng: project.lng,
+    accessNotes: project.accessNotes,
+    maxTruckSize: project.maxTruckSize,
+    pourType: project.pourType,
+    pourTypeLabel: project.pourType ? (pourTypeLabels[project.pourType] ?? project.pourType) : null,
+    placementMethod: project.placementMethod,
+    placementMethodLabel: project.placementMethod ? (placementMethodLabels[project.placementMethod] ?? project.placementMethod) : null,
+    segment: project.segment,
+    segmentLabel: project.segment ? (segmentLabels[project.segment] ?? project.segment) : null,
+    defaultMixId: project.defaultMixId,
     defaultMixName: null, // Would need mix lookup — omitted for customer-detail context
-    estimatedVolumeYd: job.estimatedVolumeYd,
-    deliveredVolumeYd: job.deliveredVolumeYd,
+    estimatedVolumeYd: project.estimatedVolumeYd,
+    deliveredVolumeYd: project.deliveredVolumeYd,
     volumeProgressLabel,
-    startDate: job.startDate,
-    estimatedEndDate: job.estimatedEndDate,
+    startDate: project.startDate,
+    estimatedEndDate: project.estimatedEndDate,
     dateRangeLabel,
-    preferredDeliveryWindow: job.preferredDeliveryWindow,
-    loadSpacingMin: job.loadSpacingMin,
-    poNumber: job.poNumber,
-    contractId: job.contractId,
-    isDotJob: job.isDotJob,
-    isPrevailingWage: job.isPrevailingWage,
-    defaultPlantId: job.defaultPlantId,
+    preferredDeliveryWindow: project.preferredDeliveryWindow,
+    loadSpacingMin: project.loadSpacingMin,
+    poNumber: project.poNumber,
+    contractId: project.contractId,
+    isDotJob: project.isDotJob,
+    isPrevailingWage: project.isPrevailingWage,
+    defaultPlantId: project.defaultPlantId,
     defaultPlantName: defaultPlant?.name ?? null,
-    travelTimeMin: job.travelTimeMin,
-    siteContactName: job.siteContactName,
-    siteContactPhone: job.siteContactPhone,
-    salesRepId: job.salesRepId,
-    notes: job.notes,
-    lastUpdateLabel: formatLastUpdate(job.updatedAt),
+    travelTimeMin: project.travelTimeMin,
+    siteContactName: project.siteContactName,
+    siteContactPhone: project.siteContactPhone,
+    salesRepId: project.salesRepId,
+    notes: project.notes,
+    lastUpdateLabel: formatLastUpdate(project.updatedAt),
   };
 }
 
@@ -197,7 +197,7 @@ export function useCustomerDetail(customerId: string) {
     { customerId },
     { enabled: !!customerId },
   );
-  const jobsQuery = trpc.job.listByCustomer.useQuery(
+  const projectsQuery = trpc.project.listByCustomer.useQuery(
     { customerId },
     { enabled: !!customerId },
   );
@@ -215,24 +215,24 @@ export function useCustomerDetail(customerId: string) {
     plantLookup.set(plant.id, plant);
   }
 
-  const jobs = jobsQuery.data ?? [];
+  const projects = projectsQuery.data ?? [];
   const customerData = customerQuery.data ?? null;
   const customerName = customerData?.name ?? "";
 
   const customer: CustomerConfigViewModel | null = customerData
-    ? mapCustomer(customerData, plantLookup, jobs.length)
+    ? mapCustomer(customerData, plantLookup, projects.length)
     : null;
 
-  const jobViewModels: JobConfigViewModel[] = jobs.map((j) =>
-    mapJob(j, customerName, plantLookup),
+  const projectViewModels: ProjectConfigViewModel[] = projects.map((p) =>
+    mapProject(p, customerName, plantLookup),
   );
 
   return {
     customer,
-    jobs: jobViewModels,
+    projects: projectViewModels,
     plants: plantsQuery.data ?? [],
-    isLoading: customerQuery.isLoading || jobsQuery.isLoading || plantsQuery.isLoading,
-    error: customerQuery.error || jobsQuery.error || plantsQuery.error,
+    isLoading: customerQuery.isLoading || projectsQuery.isLoading || plantsQuery.isLoading,
+    error: customerQuery.error || projectsQuery.error || plantsQuery.error,
     updateCustomer: (input: CustomerUpdateInput) =>
       updateCustomerMut.mutateAsync({ customerId, ...input }),
   };

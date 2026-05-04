@@ -147,7 +147,7 @@ function mapSuggestionToViewModel(suggestion: CopilotSuggestion): SuggestionView
     title: suggestion.title,
     category: formatSuggestionCategory(suggestion.type),
     priorityTone: suggestionTone(suggestion.severity),
-    jobCode: suggestion.relatedEntities.orderIds?.[0] ?? "",
+    projectCode: suggestion.relatedEntities.orderIds?.[0] ?? "",
     reasoning: suggestion.reasoning,
     impact: suggestion.description,
     recommendedAction: actionSummary,

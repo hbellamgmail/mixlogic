@@ -1,5 +1,5 @@
 import type {
-  CancelReason, Customer, Job, Mix, Order, Plant, Ticket, TicketStatus, TicketUpdateInput,
+  CancelReason, Customer, Mix, Order, Plant, Project, Ticket, TicketStatus, TicketUpdateInput,
   TicketListViewModel, TicketStatusPhase, UiTone, Worker,
 } from "@dcop/types";
 import { useMemo } from "react";
@@ -72,7 +72,7 @@ function mapTicketToViewModel(
   ticket: Ticket,
   orderLookup: Map<string, Order>,
   customerLookup: Map<string, Customer>,
-  jobLookup: Map<string, Job>,
+  projectLookup: Map<string, Project>,
   plantLookup: Map<string, Plant>,
   truckLookup: Map<string, { id: string; truckNumber: string; name: string }>,
   workerLookup: Map<string, Worker>,
@@ -81,7 +81,7 @@ function mapTicketToViewModel(
 ): TicketListViewModel {
   const order = orderLookup.get(ticket.orderId);
   const customer = customerLookup.get(ticket.customerId);
-  const job = ticket.jobId ? jobLookup.get(ticket.jobId) : null;
+  const project = ticket.projectId ? projectLookup.get(ticket.projectId) : null;
   const plant = plantLookup.get(ticket.plantId);
   const truck = ticket.truckId ? truckLookup.get(ticket.truckId) : null;
   const driver = ticket.driverId ? workerLookup.get(ticket.driverId) : null;
@@ -118,8 +118,8 @@ function mapTicketToViewModel(
     orderNumber: order?.orderNumber ?? "—",
     customerId: ticket.customerId,
     customerName: customer?.name ?? "Unknown",
-    jobId: ticket.jobId,
-    jobCode: job?.code ?? null,
+    projectId: ticket.projectId,
+    projectCode: project?.code ?? null,
     plantId: ticket.plantId,
     plantName: plant?.name ?? "Unknown",
     truckId: ticket.truckId,
@@ -170,7 +170,7 @@ export function useTickets(startDate: string, endDate: string) {
   const ticketsQuery = trpc.ticket.listByDateRange.useQuery({ startDate, endDate });
   const ordersQuery = trpc.order.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const customersQuery = trpc.customer.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
-  const jobsQuery = trpc.job.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const projectsQuery = trpc.project.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const trucksQuery = trpc.truck.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const workersQuery = trpc.worker.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
@@ -211,11 +211,11 @@ export function useTickets(startDate: string, endDate: string) {
     return map;
   }, [customersQuery.data]);
 
-  const jobLookup = useMemo(() => {
-    const map = new Map<string, Job>();
-    for (const j of jobsQuery.data ?? []) map.set(j.id, j);
+  const projectLookup = useMemo(() => {
+    const map = new Map<string, Project>();
+    for (const p of projectsQuery.data ?? []) map.set(p.id, p);
     return map;
-  }, [jobsQuery.data]);
+  }, [projectsQuery.data]);
 
   const plantLookup = useMemo(() => {
     const map = new Map<string, Plant>();
@@ -246,28 +246,28 @@ export function useTickets(startDate: string, endDate: string) {
   const tickets: TicketListViewModel[] = useMemo(() =>
     ((ticketsQuery.data ?? []) as Ticket[]).map((t) =>
       mapTicketToViewModel(
-        t, orderLookup, customerLookup, jobLookup, plantLookup, truckLookup, workerLookup, mixLookup, tz,
+        t, orderLookup, customerLookup, projectLookup, plantLookup, truckLookup, workerLookup, mixLookup, tz,
       ),
     ),
-    [ticketsQuery.data, orderLookup, customerLookup, jobLookup, plantLookup, truckLookup, workerLookup, mixLookup, tz],
+    [ticketsQuery.data, orderLookup, customerLookup, projectLookup, plantLookup, truckLookup, workerLookup, mixLookup, tz],
   );
 
   return {
     tickets,
     orders: ordersQuery.data ?? [],
     customers: customersQuery.data ?? [],
-    jobs: jobsQuery.data ?? [],
+    projects: projectsQuery.data ?? [],
     plants: plantsQuery.data ?? [],
     trucks: (trucksQuery.data ?? []) as { id: string; truckNumber: string; name: string }[],
     workers: workersQuery.data ?? [],
     mixes: mixesQuery.data ?? [],
     isLoading:
       ticketsQuery.isLoading || ordersQuery.isLoading || customersQuery.isLoading ||
-      jobsQuery.isLoading || plantsQuery.isLoading || trucksQuery.isLoading ||
+      projectsQuery.isLoading || plantsQuery.isLoading || trucksQuery.isLoading ||
       workersQuery.isLoading || mixesQuery.isLoading,
     error:
       ticketsQuery.error || ordersQuery.error || customersQuery.error ||
-      jobsQuery.error || plantsQuery.error || trucksQuery.error ||
+      projectsQuery.error || plantsQuery.error || trucksQuery.error ||
       workersQuery.error || mixesQuery.error,
     updateTicket: (ticketId: string, input: TicketUpdateInput) =>
       updateMut.mutateAsync({ ticketId, ...input }),

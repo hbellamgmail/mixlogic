@@ -42,9 +42,9 @@ export function generateCustomerCode(name: string): string {
 }
 
 /**
- * Generate a sequential job code like JOB-00001.
+ * Generate a sequential project code like PRJ-00001.
  * @param sequenceNumber — the next sequence number (1-based)
  */
-export function generateJobCode(sequenceNumber: number): string {
-  return `JOB-${String(sequenceNumber).padStart(5, "0")}`;
+export function generateProjectCode(sequenceNumber: number): string {
+  return `PRJ-${String(sequenceNumber).padStart(5, "0")}`;
 }

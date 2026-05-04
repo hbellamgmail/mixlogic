@@ -95,7 +95,7 @@ function createBaseTicket(tenantId: string, now: Date): Ticket {
     ticketNumber: "4829",
     orderId: "order-771",
     customerId: "customer-riverfront",
-    jobId: null,
+    projectId: null,
     plantId: "plant-north",
     truckId: "truck-12",
     driverId: null,

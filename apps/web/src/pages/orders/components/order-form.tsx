@@ -1,4 +1,4 @@
-import type { Additive, Customer, Job, Mix, OrderCreateInput, OrderListViewModel, Plant } from "@dcop/types";
+import type { Additive, Customer, Mix, OrderCreateInput, OrderListViewModel, Plant, Project } from "@dcop/types";
 import { useMemo } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -61,7 +61,7 @@ function utcToTimeStr(date: Date, timezone?: string | null): string {
 
 interface OrderFormValues {
   customerId: string;
-  jobId: string;
+  projectId: string;
   plantId: string;
   mixId: string;
   orderType: string;
@@ -84,7 +84,7 @@ interface OrderFormValues {
 interface OrderFormProps {
   order?: OrderListViewModel;
   customers: Customer[];
-  jobs: Job[];
+  projects: Project[];
   mixes: Mix[];
   additives: Additive[];
   plants: Plant[];
@@ -92,7 +92,7 @@ interface OrderFormProps {
   onCancel: () => void;
 }
 
-export function OrderForm({ order, customers, jobs, mixes, additives, plants, onSubmit, onCancel }: OrderFormProps) {
+export function OrderForm({ order, customers, projects, mixes, additives, plants, onSubmit, onCancel }: OrderFormProps) {
   const { tenantSettings } = useTenantSettings();
   const tz = tenantSettings?.timezone ?? null;
 
@@ -105,7 +105,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
   } = useForm<OrderFormValues>({
     defaultValues: {
       customerId: order?.customerId ?? "",
-      jobId: order?.jobId ?? "",
+      projectId: order?.projectId ?? "",
       plantId: order?.plantId ?? "",
       mixId: order?.mixId ?? "",
       orderType: order?.orderType ?? "standard",
@@ -130,10 +130,10 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
 
   const selectedCustomerId = watch("customerId");
 
-  // Filter jobs by selected customer
-  const filteredJobs = useMemo(
-    () => (selectedCustomerId ? jobs.filter((j) => j.customerId === selectedCustomerId) : jobs),
-    [jobs, selectedCustomerId],
+  // Filter projects by selected customer
+  const filteredProjects = useMemo(
+    () => (selectedCustomerId ? projects.filter((p) => p.customerId === selectedCustomerId) : projects),
+    [projects, selectedCustomerId],
   );
 
   // Filter mixes to active only
@@ -144,7 +144,7 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
     const datetimeLocal = `${values.deliveryDate}T${values.requestedTime}`;
     await onSubmit({
       customerId: values.customerId,
-      jobId: values.jobId,
+      projectId: values.projectId,
       plantId: values.plantId,
       mixId: values.mixId,
       orderType: values.orderType as OrderCreateInput["orderType"],
@@ -169,10 +169,10 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
   return (
     <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
       <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
-        {/* Customer, Job & Plant */}
+        {/* Customer, Project & Plant */}
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Customer, Job & Plant
+            Customer, Project & Plant
           </h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -195,23 +195,23 @@ export function OrderForm({ order, customers, jobs, mixes, additives, plants, on
               {errors.customerId && <p className="text-sm text-destructive">{errors.customerId.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="ord-job">Job *</Label>
+              <Label htmlFor="ord-project">Project *</Label>
               <Controller
-                name="jobId"
+                name="projectId"
                 control={control}
                 rules={{ required: "Required" }}
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="ord-job"><SelectValue placeholder="Select job" /></SelectTrigger>
+                    <SelectTrigger id="ord-project"><SelectValue placeholder="Select project" /></SelectTrigger>
                     <SelectContent>
-                      {filteredJobs.map((j) => (
-                        <SelectItem key={j.id} value={j.id}>{j.name} ({j.code})</SelectItem>
+                      {filteredProjects.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>{p.name} ({p.code})</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 )}
               />
-              {errors.jobId && <p className="text-sm text-destructive">{errors.jobId.message}</p>}
+              {errors.projectId && <p className="text-sm text-destructive">{errors.projectId.message}</p>}
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

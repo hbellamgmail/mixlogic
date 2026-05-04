@@ -164,7 +164,7 @@ Current shared components:
 - `ActivityFeed` — timeline of operational events
 - `PlantSnapshot` — compact plant status card
 - `FleetSnapshot` — compact truck status card
-- `JobStatusBadge` — priority badge for a job
+- `ProjectStatusBadge` — priority badge for a project
 
 ## AppShell
 
