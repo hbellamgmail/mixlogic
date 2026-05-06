@@ -403,10 +403,18 @@ export const ticketRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "No plant found. Please configure a default plant." });
       }
 
-      // Validate mix
-      const mix = await ctx.repositories.mix.getById(order.mixId, ctx.tenantId);
+      // Resolve the primary mix from the order's first 'primary' order_line.
+      const orderLines = await ctx.repositories.orderLine.listByOrder(order.id, ctx.tenantId);
+      const primaryLine = orderLines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
+      if (!primaryLine) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Order has no primary mix line; cannot queue loads.",
+        });
+      }
+      const mix = await ctx.repositories.mix.getById(primaryLine.productId, ctx.tenantId);
       if (!mix) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${order.mixId} not found.` });
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${primaryLine.productId} not found.` });
       }
 
       // Create all tickets as scheduled (no truck, no driver)
@@ -419,7 +427,7 @@ export const ticketRouter = router({
             orderId: order.id,
             customerId: order.customerId,
             projectId: order.projectId ?? undefined,
-            mixId: order.mixId,
+            mixId: primaryLine.productId,
             plantId,
             truckId: null,
             driverId: null,
@@ -607,10 +615,22 @@ export const ticketRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `Truck ${input.truckId} not found.` });
         }
       }
-      // Validate mixId FK
-      const mix = await ctx.repositories.mix.getById(input.mixId, ctx.tenantId);
+      // Resolve mixId: explicit input wins; otherwise derive from order's primary order_line.
+      let mixId = input.mixId;
+      if (!mixId) {
+        const lines = await ctx.repositories.orderLine.listByOrder(input.orderId, ctx.tenantId);
+        const primaryLine = lines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
+        if (!primaryLine) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Order has no primary mix line; cannot dispatch ticket.",
+          });
+        }
+        mixId = primaryLine.productId;
+      }
+      const mix = await ctx.repositories.mix.getById(mixId, ctx.tenantId);
       if (!mix) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${input.mixId} not found.` });
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${mixId} not found.` });
       }
       // Validate optional FKs
       const tenant = await ctx.repositories.tenant.getById(ctx.tenantId);
@@ -655,6 +675,7 @@ export const ticketRouter = router({
       try {
         let created = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
           ...input,
+          mixId,
           driverId: effectiveDriverId,
           status: initialStatus,
         });
@@ -698,7 +719,7 @@ export const ticketRouter = router({
         customerIds.add(t.customerId);
         plantIds.add(t.plantId);
         if (t.truckId) truckIds.add(t.truckId);
-        mixIds.add(t.mixId);
+        if (t.mixId) mixIds.add(t.mixId);
         if (t.driverId) driverIds.add(t.driverId);
         if (t.projectId) projectIds.add(t.projectId);
       }
@@ -733,13 +754,29 @@ export const ticketRouter = router({
         if (!project) throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${pid} not found.` });
       }
 
-      // Create all tickets
+      // Create all tickets — derive missing mixId from the order's primary order_line.
+      const primaryMixByOrder = new Map<string, string>();
+      for (const oid of orderIds) {
+        const lines = await ctx.repositories.orderLine.listByOrder(oid, ctx.tenantId);
+        const primary = lines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
+        if (primary) primaryMixByOrder.set(oid, primary.productId);
+      }
       const created = [];
       for (const t of input.tickets) {
+        const resolvedMixId = t.mixId ?? primaryMixByOrder.get(t.orderId);
+        if (!resolvedMixId) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `Order ${t.orderId} has no primary mix line; cannot dispatch ticket.`,
+          });
+        }
         const id = generateId("tkt");
         const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
         try {
-          const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, t);
+          const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
+            ...t,
+            mixId: resolvedMixId,
+          });
           created.push(ticket);
         } catch (err) {
           handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");

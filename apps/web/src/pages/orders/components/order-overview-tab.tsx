@@ -54,14 +54,55 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
           Product
         </p>
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
-          <DetailField label="Mix Design" value={order.mixName} />
+          <DetailField label="Mix Design" value={order.primaryMixName ?? "—"} />
           <DetailField label="Business Line" value={capitalize(order.businessLine)} />
           <DetailField label="Pour Type" value={order.pourTypeLabel ?? "\u2014"} />
           <DetailField label="Placement Method" value={order.placementMethodLabel ?? "\u2014"} />
           {order.additiveNames.length > 0 && (
             <DetailField label="Additives" value={order.additiveNames.join(", ")} />
           )}
+          {order.extraNames.length > 0 && (
+            <DetailField label="Extras" value={order.extraNames.join(", ")} />
+          )}
         </div>
+
+        {order.lines && order.lines.length > 0 && (
+          <div className="mt-6">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Order Lines
+            </p>
+            <div className="overflow-hidden rounded-md border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 text-left">#</th>
+                    <th className="px-3 py-2 text-left">Type</th>
+                    <th className="px-3 py-2 text-left">Product</th>
+                    <th className="px-3 py-2 text-right">Qty</th>
+                    <th className="px-3 py-2 text-left">Unit</th>
+                    <th className="px-3 py-2 text-right">Unit Price</th>
+                    <th className="px-3 py-2 text-right">Line Total</th>
+                    <th className="px-3 py-2 text-left">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {order.lines.map((l) => (
+                    <tr key={l.id} className="border-t">
+                      <td className="px-3 py-2 text-muted-foreground">{l.lineNo}</td>
+                      <td className="px-3 py-2 capitalize">{l.lineType}</td>
+                      <td className="px-3 py-2">{l.productLabel}</td>
+                      <td className="px-3 py-2 text-right">{l.orderQty ?? "—"}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{l.unit}</td>
+                      <td className="px-3 py-2 text-right">${l.unitPrice.toFixed(2)}</td>
+                      <td className="px-3 py-2 text-right">${l.lineTotal.toFixed(2)}</td>
+                      <td className="px-3 py-2 capitalize">{l.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Quantity & Scheduling */}

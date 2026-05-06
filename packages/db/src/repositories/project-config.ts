@@ -51,6 +51,7 @@ function mapProject(row: typeof projects.$inferSelect): Project {
     contractId: row.contractId,
     isDotJob: row.isDotJob,
     isPrevailingWage: row.isPrevailingWage,
+    isDefaultSpotSales: row.isDefaultSpotSales,
     defaultPlantId: row.defaultPlantId,
     travelTimeMin: row.travelTimeMin,
     siteContactName: row.siteContactName,
@@ -80,6 +81,16 @@ export interface ProjectConfigRepository {
   update(projectId: string, tenantId: string, data: ProjectUpdateInput): Promise<Project | null>;
   softDelete(projectId: string, tenantId: string): Promise<boolean>;
   countByTenant(tenantId: string): Promise<number>;
+  /** Lookup the (tenant, customer) Spot Sales project; null if none exists yet. */
+  findDefaultSpotSales(tenantId: string, customerId: string): Promise<Project | null>;
+  /**
+   * Create a Spot Sales project for a customer. Idempotent: if a default
+   * already exists for (tenant, customer), returns it instead of inserting.
+   */
+  createSpotSales(
+    id: string,
+    args: { tenantId: string; customerId: string; code: string; name?: string },
+  ): Promise<Project>;
 }
 
 function escapeLikeQuery(value: string): string {
@@ -310,6 +321,54 @@ export function createProjectConfigRepository(clients: DatabaseClients): Project
         }
       }
       return !!row;
+    },
+
+    async findDefaultSpotSales(tenantId, customerId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .select()
+        .from(projects)
+        .where(and(
+          eq(projects.tenantId, tenantId),
+          eq(projects.customerId, customerId),
+          eq(projects.isDefaultSpotSales, true),
+          isNull(projects.deletedAt),
+        ))
+        .limit(1);
+      return row ? mapProject(row) : null;
+    },
+
+    async createSpotSales(id, args) {
+      const db = requireDatabase(clients);
+      const existing = await db
+        .select()
+        .from(projects)
+        .where(and(
+          eq(projects.tenantId, args.tenantId),
+          eq(projects.customerId, args.customerId),
+          eq(projects.isDefaultSpotSales, true),
+          isNull(projects.deletedAt),
+        ))
+        .limit(1);
+      if (existing[0]) return mapProject(existing[0]);
+
+      const [row] = await db
+        .insert(projects)
+        .values({
+          id,
+          tenantId: args.tenantId,
+          customerId: args.customerId,
+          code: args.code,
+          name: args.name ?? "Spot Sales",
+          status: "active",
+          siteAddress: { street: "N/A", city: "N/A", state: "N/A", zip: "00000", country: "US" },
+          deliveredVolumeYd: "0",
+          isDotJob: false,
+          isPrevailingWage: false,
+          isDefaultSpotSales: true,
+        })
+        .returning();
+      return mapProject(row);
     },
   };
 }

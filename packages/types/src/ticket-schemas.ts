@@ -60,7 +60,8 @@ export const ticketCreateSchema = z.object({
   plantId: z.string().min(1),
   truckId: z.string().min(1).nullable().optional(),
   driverId: z.string().nullable().optional(),
-  mixId: z.string().min(1),
+  // Optional — server derives from the order's primary order_line if omitted.
+  mixId: z.string().min(1).optional(),
   plantMixId: z.string().nullable().optional(),
 
   // Load info

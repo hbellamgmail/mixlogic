@@ -575,6 +575,7 @@ export interface Project {
   // F. Compliance
   isDotJob: boolean;
   isPrevailingWage: boolean;
+  isDefaultSpotSales: boolean;
 
   // G. Operations
   defaultPlantId: string | null;
@@ -615,6 +616,34 @@ export interface ProjectLine {
   deliveredQty: number;
   status: ProjectLineStatus;
   sourcePriceScope: PriceSourceScope | null;
+  notes: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+  createdBy: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Order Lines (per-order dispatch commitments)                       */
+/* ------------------------------------------------------------------ */
+
+export type OrderLineType = "primary" | "extra" | "additive";
+export type OrderLineStatus = "active" | "fulfilled" | "cancelled";
+
+export interface OrderLine {
+  id: string;
+  tenantId: string;
+  orderId: string;
+  lineNo: number;
+  lineType: OrderLineType;
+  productId: string;
+  projectLineId: string;
+  orderQty: number | null;
+  unit: string;
+  unitPrice: number;
+  deliveredQty: number;
+  status: OrderLineStatus;
+  parentOrderLineId: string | null;
   notes: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -785,6 +814,7 @@ export interface PlantMixMaterial {
 /* ------------------------------------------------------------------ */
 
 export type ExtraType = "surcharge" | "fee" | "service";
+export type ExtraScope = "order" | "load";
 
 export type ExtraCalcMethod =
   | "flat"
@@ -809,6 +839,7 @@ export interface Extra {
   code: string;
   name: string;
   extraType: ExtraType;
+  scope: ExtraScope;
   status: "active" | "inactive";
   calcMethod: ExtraCalcMethod;
   calcRate: number;
@@ -905,8 +936,6 @@ export interface Order {
   customerId: string;
   projectId: string;
   plantId: string;
-  mixId: string;
-  additiveIds: string[];
 
   // C. Quantity
   quantityOrdered: number;

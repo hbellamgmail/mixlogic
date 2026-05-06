@@ -73,7 +73,7 @@ export function DispatchLoadDialog({
         orderId: order.id,
         customerId: order.customerId,
         projectId: order.projectId ?? undefined,
-        mixId: order.mixId,
+        // mixId omitted — server derives from the order's primary order_line
         plantId,
         truckId,
         driverId: resolvedDriver?.id ?? undefined,
@@ -114,7 +114,7 @@ export function DispatchLoadDialog({
             </div>
             <div>
               <span className="text-xs uppercase text-muted-foreground">Mix</span>
-              <p className="font-medium">{order.mixName}</p>
+              <p className="font-medium">{order.primaryMixName ?? "Pending"}</p>
             </div>
             <div>
               <span className="text-xs uppercase text-muted-foreground">Quantity</span>

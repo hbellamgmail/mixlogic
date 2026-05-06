@@ -2,6 +2,7 @@ import { z } from "zod";
 import { optionalCatalogSearchSchema, optionalCatalogFilterArray } from "./price-schemas";
 
 export const extraTypeSchema = z.enum(["surcharge", "fee", "service"]);
+export const extraScopeSchema = z.enum(["order", "load"]);
 
 export const extraCalcMethodSchema = z.enum([
   "flat",
@@ -26,6 +27,7 @@ export const extraCreateSchema = z.object({
   code: z.string().min(1).max(50),
   name: z.string().min(1).max(255),
   extraType: extraTypeSchema,
+  scope: extraScopeSchema.default("order"),
   status: z.enum(["active", "inactive"]).default("active"),
   calcMethod: extraCalcMethodSchema,
   calcRate: z.number().min(0),

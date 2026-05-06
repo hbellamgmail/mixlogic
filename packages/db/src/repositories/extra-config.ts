@@ -15,6 +15,7 @@ function mapExtra(row: typeof extras.$inferSelect): Extra {
     code: row.code,
     name: row.name,
     extraType: row.extraType as Extra["extraType"],
+    scope: row.scope as Extra["scope"],
     status: row.status as Extra["status"],
     calcMethod: row.calcMethod as Extra["calcMethod"],
     calcRate: Number(row.calcRate),

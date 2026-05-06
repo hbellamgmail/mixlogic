@@ -94,6 +94,9 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
     },
 
     async create(id, tenantId, ticketNumber, data) {
+      if (!data.mixId) {
+        throw new Error("ticket.create requires a resolved mixId (router derives it from the order's primary line if not supplied).");
+      }
       const db = requireDatabase(clients);
       const [row] = await db
         .insert(tickets)

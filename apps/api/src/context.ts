@@ -21,6 +21,7 @@ import {
   createProjectConfigRepository,
   createProjectLineConfigRepository,
   createOrderConfigRepository,
+  createOrderLineConfigRepository,
   createTicketConfigRepository,
   createScheduleAssignmentRepository,
   createPlantStaffingDemandRepository,
@@ -54,6 +55,7 @@ import {
   type ProjectConfigRepository,
   type ProjectLineConfigRepository,
   type OrderConfigRepository,
+  type OrderLineConfigRepository,
   type TicketConfigRepository,
   type ScheduleAssignmentRepository,
   type PlantStaffingDemandRepository,
@@ -132,6 +134,7 @@ export interface Context {
     project: ProjectConfigRepository;
     projectLine: ProjectLineConfigRepository;
     order: OrderConfigRepository;
+    orderLine: OrderLineConfigRepository;
     ticket: TicketConfigRepository;
     scheduleAssignment: ScheduleAssignmentRepository;
     plantStaffingDemand: PlantStaffingDemandRepository;
@@ -182,6 +185,7 @@ export async function createContext(args: {
     project: createProjectConfigRepository(args.clients),
     projectLine: createProjectLineConfigRepository(args.clients),
     order: createOrderConfigRepository(args.clients),
+    orderLine: createOrderLineConfigRepository(args.clients),
     ticket: createTicketConfigRepository(args.clients),
     scheduleAssignment: createScheduleAssignmentRepository(args.clients),
     plantStaffingDemand: createPlantStaffingDemandRepository(args.clients),

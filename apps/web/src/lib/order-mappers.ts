@@ -1,5 +1,5 @@
 import type {
-  Additive, Customer, Mix, Order, OrderListViewModel, Plant, Project, UiTone,
+  Additive, Customer, Extra, Mix, Order, OrderLine, OrderListViewModel, Plant, Project, UiTone,
 } from "@dcop/types";
 
 import { formatLastUpdate, formatTime } from "@/lib/format";
@@ -55,11 +55,18 @@ export function mapOrderToViewModel(
   ticketCountMap: Map<string, number> | Record<string, number>,
   timezone?: string | null,
   plantLookup?: Map<string, Plant>,
+  /** Active order_lines for this order (optional — list views can omit). */
+  orderLines: OrderLine[] = [],
+  extraLookup: Map<string, Extra> = new Map(),
 ): OrderListViewModel {
   const customer = customerLookup.get(order.customerId);
   const project = projectLookup.get(order.projectId);
   const plant = plantLookup ? plantLookup.get(order.plantId) : null;
-  const mix = mixLookup.get(order.mixId);
+
+  const primaryLine = orderLines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
+  const primaryMix = primaryLine ? mixLookup.get(primaryLine.productId) : undefined;
+  const additiveLines = orderLines.filter((l) => l.lineType === "additive" && l.status !== "cancelled");
+  const extraLines = orderLines.filter((l) => l.lineType === "extra" && l.status !== "cancelled");
 
   const fillPct =
     order.quantityOrdered > 0
@@ -88,10 +95,12 @@ export function mapOrderToViewModel(
     projectName: project?.name ?? null,
     plantId: order.plantId,
     plantName: plant?.name ?? null,
-    mixId: order.mixId,
-    mixName: mix ? `${mix.code} — ${mix.name}` : "Unknown",
-    additiveIds: order.additiveIds,
-    additiveNames: order.additiveIds.map((id) => additiveLookup.get(id)?.name ?? id),
+    primaryMixId: primaryLine?.productId ?? null,
+    primaryMixName: primaryMix ? `${primaryMix.code} — ${primaryMix.name}` : null,
+    additiveIds: additiveLines.map((l) => l.productId),
+    additiveNames: additiveLines.map((l) => additiveLookup.get(l.productId)?.name ?? l.productId),
+    extraIds: extraLines.map((l) => l.productId),
+    extraNames: extraLines.map((l) => extraLookup.get(l.productId)?.name ?? l.productId),
 
     quantityOrdered: order.quantityOrdered,
     quantityDelivered: order.quantityDelivered,

@@ -1,11 +1,62 @@
-import { orderCreateSchema, orderUpdateSchema } from "@dcop/types";
+import {
+  orderCreateSchema,
+  orderLineCreateSchema,
+  orderLineUpdateSchema,
+  orderUpdateSchema,
+  type OrderLineCreateInput,
+} from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
+import type { Context } from "../context";
 import { router, permissionProcedure } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
+import { resolveOrCreateProjectLine } from "../lib/order-line-resolver";
+
+const SPOT_SALES_CODE_PREFIX = "SPOT-SALES";
+
+/**
+ * Resolve (or lazy-create) the per-(tenant, customer) Spot Sales project.
+ * Used when an order is created without an explicit projectId (walk-up flow).
+ */
+async function resolveSpotSalesProjectId(ctx: Context, customerId: string): Promise<string> {
+  const existing = await ctx.repositories.project.findDefaultSpotSales(ctx.tenantId, customerId);
+  if (existing) return existing.id;
+  const id = generateId("project");
+  // Code must be unique per tenant; suffix by customerId to avoid collisions
+  // when multiple customers each get their own Spot Sales bucket.
+  const code = `${SPOT_SALES_CODE_PREFIX}-${customerId.slice(-8)}`;
+  const project = await ctx.repositories.project.createSpotSales(id, {
+    tenantId: ctx.tenantId,
+    customerId,
+    code,
+    name: "Spot Sales",
+  });
+  return project.id;
+}
+
+/** Validate a line's productId points at the right catalog table. */
+async function validateLineProduct(ctx: Context, line: OrderLineCreateInput): Promise<void> {
+  if (line.lineType === "primary") {
+    const mix = await ctx.repositories.mix.getById(line.productId, ctx.tenantId);
+    if (!mix) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${line.productId} not found.` });
+    }
+  } else if (line.lineType === "extra") {
+    const extra = await ctx.repositories.extra.getById(line.productId, ctx.tenantId);
+    if (!extra) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Extra ${line.productId} not found.` });
+    }
+  } else {
+    const additive = await ctx.repositories.additive.getById(line.productId, ctx.tenantId);
+    if (!additive) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Additive ${line.productId} not found.` });
+    }
+  }
+}
+
 export const orderRouter = router({
   list: permissionProcedure("orders", "read").query(({ ctx }) =>
     ctx.repositories.order.listByTenant(ctx.tenantId)),
@@ -63,52 +114,260 @@ export const orderRouter = router({
       return order;
     }),
 
+  /** List the active order_lines for an order. */
+  listLines: permissionProcedure("orders", "read")
+    .input(z.object({ orderId: z.string() }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.orderLine.listByOrder(input.orderId, ctx.tenantId)),
+
   create: permissionProcedure("orders", "write")
     .input(orderCreateSchema)
     .mutation(async ({ ctx, input }) => {
-      // Validate customerId FK
+      // 1. Validate customer + plant FKs.
       const customer = await ctx.repositories.customer.getById(input.customerId, ctx.tenantId);
       if (!customer) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Customer ${input.customerId} not found.` });
       }
-      // Validate projectId FK
-      if (input.projectId) {
-        const project = await ctx.repositories.project.getById(input.projectId, ctx.tenantId);
+      const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
+      if (!plant) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.plantId} not found.` });
+      }
+
+      // 2. Resolve projectId (lazy-create Spot Sales when omitted).
+      let projectId = input.projectId;
+      if (!projectId) {
+        projectId = await resolveSpotSalesProjectId(ctx, input.customerId);
+      } else {
+        const project = await ctx.repositories.project.getById(projectId, ctx.tenantId);
         if (!project) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${input.projectId} not found.` });
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${projectId} not found.` });
         }
       }
-      // Validate plantId FK
-      if (input.plantId) {
-        const plant = await ctx.repositories.plant.getById(input.plantId, ctx.tenantId);
-        if (!plant) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.plantId} not found.` });
+
+      // 3. Validate line products and require ≥1 primary line.
+      const primaryCount = input.lines.filter((l) => l.lineType === "primary").length;
+      if (primaryCount < 1) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "An order needs at least one primary mix line." });
+      }
+      for (const line of input.lines) {
+        await validateLineProduct(ctx, line);
+      }
+
+      // 3b. Validate parent-child rules:
+      //   - additive lines must reference a parent primary line
+      //   - extra lines may optionally reference a parent primary line
+      //   - parentLineRef must point at a primary line that exists in the same input
+      for (let i = 0; i < input.lines.length; i++) {
+        const line = input.lines[i];
+        const ref = line.parentLineRef;
+        if (line.lineType === "primary") {
+          if (ref != null) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Primary line ${i + 1} cannot have a parent.` });
+          }
+          continue;
         }
-      }
-      // Validate mixId FK
-      const mix = await ctx.repositories.mix.getById(input.mixId, ctx.tenantId);
-      if (!mix) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${input.mixId} not found.` });
-      }
-      // Validate additiveIds FK
-      if (input.additiveIds && input.additiveIds.length > 0) {
-        for (const additiveId of input.additiveIds) {
-          const additive = await ctx.repositories.additive.getById(additiveId, ctx.tenantId);
-          if (!additive) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: `Additive ${additiveId} not found.` });
+        if (line.lineType === "additive") {
+          if (ref == null) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Additive line ${i + 1} must attach to a primary mix line.`,
+            });
+          }
+        }
+        if (ref != null) {
+          if (ref < 0 || ref >= input.lines.length || ref === i) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Line ${i + 1} has an invalid parent reference.`,
+            });
+          }
+          if (input.lines[ref].lineType !== "primary") {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Line ${i + 1} can only attach to a primary mix line.`,
+            });
           }
         }
       }
+
+      // 4. Resolve / create project_lines and snapshot unit_price per order_line.
+      const deliveryDate = new Date(input.deliveryDate);
+      const linesWithRefs: { id: string; projectLineId: string; unitPrice: number; parentOrderLineId: string | null; input: OrderLineCreateInput }[] = [];
+      // First pass: handle non-parented (lookup in input order)
+      // parentLineRef on a child references the index of its parent in input.lines.
+      const inputIdToOrderLineId = new Map<number, string>();
+      for (let i = 0; i < input.lines.length; i++) {
+        const line = input.lines[i];
+        const resolved = await resolveOrCreateProjectLine(ctx, {
+          projectId,
+          customerId: input.customerId,
+          plantId: input.plantId,
+          plantAreaId: plant.areaId ?? null,
+          deliveryDate,
+          line,
+        });
+        const orderLineId = generateId("orl");
+        inputIdToOrderLineId.set(i, orderLineId);
+        const parentOrderLineId = line.parentLineRef != null
+          ? inputIdToOrderLineId.get(line.parentLineRef) ?? null
+          : null;
+        linesWithRefs.push({
+          id: orderLineId,
+          projectLineId: resolved.projectLine.id,
+          unitPrice: resolved.unitPrice,
+          parentOrderLineId,
+          input: line,
+        });
+      }
+
+      // 5. Atomic write: order + lines.
       const id = generateId("ord");
       const seq = await ctx.repositories.sequence.nextVal(ctx.tenantId, "order");
       const orderNumber = String(seq);
       try {
-        const created = await ctx.repositories.order.create(id, ctx.tenantId, orderNumber, input);
+        const created = await ctx.repositories.order.create(
+          id,
+          ctx.tenantId,
+          orderNumber,
+          { ...input, projectId },
+          linesWithRefs,
+          ctx.user?.id ?? null,
+        );
         ctx.publish(["orders"]);
         return created;
       } catch (err) {
         handleUniqueConstraint(err, "An order with this order number or external ID already exists.");
       }
+    }),
+
+  /** Append a line to an existing order. */
+  addLine: permissionProcedure("orders", "write")
+    .input(z.object({
+      orderId: z.string(),
+      line: orderLineCreateSchema,
+      reason: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const order = await ctx.repositories.order.getById(input.orderId, ctx.tenantId);
+      if (!order) throwNotFound("Order", input.orderId);
+      const plant = await ctx.repositories.plant.getById(order!.plantId, ctx.tenantId);
+
+      await validateLineProduct(ctx, input.line);
+
+      const resolved = await resolveOrCreateProjectLine(ctx, {
+        projectId: order!.projectId,
+        customerId: order!.customerId,
+        plantId: order!.plantId,
+        plantAreaId: plant?.areaId ?? null,
+        deliveryDate: new Date(order!.deliveryDate),
+        line: input.line,
+      });
+
+      const lineId = generateId("orl");
+      const line = await ctx.repositories.orderLine.add(
+        lineId,
+        {
+          tenantId: ctx.tenantId,
+          orderId: input.orderId,
+          projectLineId: resolved.projectLine.id,
+          unitPrice: resolved.unitPrice,
+          parentOrderLineId: null,
+          createdBy: ctx.user?.id ?? null,
+        },
+        input.line,
+      );
+
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user?.id ?? "system",
+        resource: "orders",
+        action: "write",
+        entityType: "order_line",
+        entityId: line.id,
+        detail: {
+          changeType: "add",
+          before: null,
+          after: line,
+          reason: input.reason ?? null,
+        },
+      });
+
+      ctx.publish(["orders"]);
+      return line;
+    }),
+
+  /** Update qty / unit / status / notes only. unit_price is frozen. */
+  updateLine: permissionProcedure("orders", "write")
+    .input(z.object({ lineId: z.string(), changes: orderLineUpdateSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const before = await ctx.repositories.orderLine.getById(input.lineId, ctx.tenantId);
+      if (!before) throwNotFound("OrderLine", input.lineId);
+
+      let after;
+      try {
+        after = await ctx.repositories.orderLine.update(input.lineId, ctx.tenantId, input.changes);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to update line.";
+        throw new TRPCError({ code: "BAD_REQUEST", message });
+      }
+      if (!after) throwNotFound("OrderLine", input.lineId);
+
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user?.id ?? "system",
+        resource: "orders",
+        action: "write",
+        entityType: "order_line",
+        entityId: input.lineId,
+        detail: {
+          changeType: "update",
+          before,
+          after,
+          reason: input.changes.reason,
+        },
+      });
+
+      ctx.publish(["orders"]);
+      return after;
+    }),
+
+  /** Soft-cancel a line. */
+  cancelLine: permissionProcedure("orders", "write")
+    .input(z.object({ lineId: z.string(), reason: z.string().min(1).max(1000) }))
+    .mutation(async ({ ctx, input }) => {
+      const before = await ctx.repositories.orderLine.getById(input.lineId, ctx.tenantId);
+      if (!before) throwNotFound("OrderLine", input.lineId);
+
+      const after = await ctx.repositories.orderLine.cancel(input.lineId, ctx.tenantId);
+      if (!after) throwNotFound("OrderLine", input.lineId);
+
+      await ctx.repositories.auditLog.append(generateId("aud"), {
+        tenantId: ctx.tenantId,
+        userId: ctx.user?.id ?? "system",
+        resource: "orders",
+        action: "delete",
+        entityType: "order_line",
+        entityId: input.lineId,
+        detail: {
+          changeType: "cancel",
+          before,
+          after,
+          reason: input.reason,
+        },
+      });
+
+      ctx.publish(["orders"]);
+      return after;
+    }),
+
+  /** Audit history for order_lines on this order. */
+  lineHistory: permissionProcedure("orders", "read")
+    .input(z.object({ orderId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const lines = await ctx.repositories.orderLine.listByOrder(input.orderId, ctx.tenantId);
+      const lineIds = new Set(lines.map((l) => l.id));
+      const tenantEntries = await ctx.repositories.auditLog.listByTenant(ctx.tenantId, { limit: 200 });
+      return tenantEntries.filter((e) => e.entityType === "order_line" && e.entityId && lineIds.has(e.entityId));
     }),
 
   update: permissionProcedure("orders", "write")
@@ -131,20 +390,6 @@ export const orderRouter = router({
         const plant = await ctx.repositories.plant.getById(data.plantId, ctx.tenantId);
         if (!plant) {
           throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${data.plantId} not found.` });
-        }
-      }
-      if (data.mixId) {
-        const mix = await ctx.repositories.mix.getById(data.mixId, ctx.tenantId);
-        if (!mix) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${data.mixId} not found.` });
-        }
-      }
-      if (data.additiveIds && data.additiveIds.length > 0) {
-        for (const additiveId of data.additiveIds) {
-          const additive = await ctx.repositories.additive.getById(additiveId, ctx.tenantId);
-          if (!additive) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: `Additive ${additiveId} not found.` });
-          }
         }
       }
       try {

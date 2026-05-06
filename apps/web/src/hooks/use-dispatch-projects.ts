@@ -320,9 +320,13 @@ export function useDispatchProjects() {
   }
 
   function mapOrder(order: Order): DispatchOrderViewModel {
-    const mix = mixMap.get(order.mixId);
     const plant = plantMap.get(order.plantId);
     const rawOrderTickets = ticketsByOrderMap.get(order.id) ?? [];
+    // Derive primary mix from any existing ticket of this order. The first
+    // ticket created for an order carries the primary mix forward; if no
+    // ticket exists yet, mix is shown as pending.
+    const mixIdFromTicket = rawOrderTickets[0]?.mixId ?? null;
+    const mix = mixIdFromTicket ? mixMap.get(mixIdFromTicket) : undefined;
     const orderTickets = rawOrderTickets.map(mapTicket);
     const pipeline = getDispatchPipelineSummary(order, rawOrderTickets, tz);
     const { dispatchState, dispatchBlockReason } = getDispatchOrderState(order, pipeline);
@@ -337,7 +341,7 @@ export function useDispatchProjects() {
       id: order.id,
       code: order.orderNumber,
       orderType: order.orderType,
-      mixDescription: mix ? `${mix.code} — ${mix.name}` : "Unknown mix",
+      mixDescription: mix ? `${mix.code} — ${mix.name}` : "Pending mix",
       windowLabel: order.requestedTime ? formatTime(order.requestedTime, tz) : "—",
       totalYd: order.quantityOrdered,
       deliveredYd: order.quantityDelivered,
@@ -852,7 +856,7 @@ export function useDispatchProjects() {
         plantId: order.plantId,
         truckId,
         driverId: driverId ?? undefined,
-        mixId: order.mixId,
+        // mixId omitted — server derives from order's primary order_line
         loadNumber: nextLoad.loadNumber,
         totalLoads: nextLoad.totalLoads,
         quantityYd: nextLoad.quantityYd,

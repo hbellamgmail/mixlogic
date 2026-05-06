@@ -1,6 +1,7 @@
-import type { Additive, Customer, Mix, OrderCreateInput, OrderListViewModel, Plant, Project } from "@dcop/types";
+import type { Additive, Customer, Extra, Mix, OrderCreateInput, OrderDetailViewModel, OrderListViewModel, Plant, Project } from "@dcop/types";
 import { useMemo } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, useFieldArray } from "react-hook-form";
+import { Trash2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,6 +11,7 @@ import { SheetFooter } from "@/components/ui/sheet";
 import { emptyToNull } from "@/lib/form-utils";
 import { offsetDateStr, datetimeLocalToUtc } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
+import { trpc } from "@/lib/trpc";
 
 const orderTypeOptions = [
   { value: "standard", label: "Standard" },
@@ -59,11 +61,26 @@ function utcToTimeStr(date: Date, timezone?: string | null): string {
   return `${hour}:${get("minute")}`;
 }
 
+type LineTypeKey = "primary" | "extra" | "additive";
+
+interface LineFormRow {
+  lineType: LineTypeKey;
+  productId: string;
+  orderQty: number | "";
+  unit: string;
+  /**
+   * Stable react-hook-form field.id of the parent primary line.
+   * Required for additive rows. Optional for extra rows ("" = standalone).
+   * Always "" for primary rows.
+   */
+  parentRef: string;
+}
+
 interface OrderFormValues {
   customerId: string;
   projectId: string;
   plantId: string;
-  mixId: string;
+  lines: LineFormRow[];
   orderType: string;
   quantityOrdered: number;
   loadSize: number;
@@ -81,33 +98,66 @@ interface OrderFormValues {
   notes: string;
 }
 
+const LINE_TYPE_OPTIONS: { value: LineTypeKey; label: string }[] = [
+  { value: "primary",  label: "Primary (Mix)" },
+  { value: "extra",    label: "Extra" },
+  { value: "additive", label: "Additive" },
+];
+
+const DEFAULT_UNIT_BY_TYPE: Record<LineTypeKey, string> = {
+  primary:  "yd",
+  extra:    "load",
+  additive: "yd",
+};
+
 interface OrderFormProps {
-  order?: OrderListViewModel;
+  /**
+   * Optional existing order. If editing, prefer OrderDetailViewModel so we can
+   * pre-fill the primary mix from the loaded order_lines.
+   */
+  order?: OrderListViewModel | OrderDetailViewModel;
   customers: Customer[];
   projects: Project[];
   mixes: Mix[];
   additives: Additive[];
+  extras?: Extra[];
   plants: Plant[];
   onSubmit: (values: OrderCreateInput) => Promise<void> | void;
   onCancel: () => void;
 }
 
-export function OrderForm({ order, customers, projects, mixes, additives, plants, onSubmit, onCancel }: OrderFormProps) {
+export function OrderForm({ order, customers, projects, mixes, additives, extras = [], plants, onSubmit, onCancel }: OrderFormProps) {
   const { tenantSettings } = useTenantSettings();
   const tz = tenantSettings?.timezone ?? null;
+
+  // Seed lines from existing order detail (when editing) or with one empty primary line.
+  const initialLines: LineFormRow[] = useMemo(() => {
+    const orderDetail = order as Partial<OrderDetailViewModel> | undefined;
+    if (orderDetail?.lines && orderDetail.lines.length > 0) {
+      return orderDetail.lines.map((l) => ({
+        lineType: l.lineType,
+        productId: l.productId,
+        orderQty: l.orderQty ?? "",
+        unit: l.unit,
+        parentRef: "", // editing existing lines: parent linkage isn't editable here yet
+      }));
+    }
+    return [{ lineType: "primary", productId: "", orderQty: "", unit: "yd", parentRef: "" }];
+  }, [order]);
 
   const {
     register,
     handleSubmit,
     control,
     watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<OrderFormValues>({
     defaultValues: {
       customerId: order?.customerId ?? "",
       projectId: order?.projectId ?? "",
       plantId: order?.plantId ?? "",
-      mixId: order?.mixId ?? "",
+      lines: initialLines,
       orderType: order?.orderType ?? "standard",
       quantityOrdered: order?.quantityOrdered ?? 10,
       loadSize: order?.loadSize ?? 10,
@@ -128,7 +178,11 @@ export function OrderForm({ order, customers, projects, mixes, additives, plants
     },
   });
 
+  const { fields: lineFields, append: appendLine, remove: removeLine } = useFieldArray({ control, name: "lines" });
+
   const selectedCustomerId = watch("customerId");
+  const selectedProjectId = watch("projectId");
+  const watchedLines = watch("lines");
 
   // Filter projects by selected customer
   const filteredProjects = useMemo(
@@ -136,17 +190,94 @@ export function OrderForm({ order, customers, projects, mixes, additives, plants
     [projects, selectedCustomerId],
   );
 
-  // Filter mixes to active only
   const activeMixes = useMemo(() => mixes.filter((m) => m.status === "active"), [mixes]);
+  const activeAdditives = useMemo(() => additives.filter((a) => a.status === "active"), [additives]);
+  const activeExtras = useMemo(() => extras.filter((e) => e.status === "active"), [extras]);
+
+  // Phase 1: restrict order line products to what's already on the project's bid.
+  // Operators must add the product to the project's Sold Products tab first.
+  const projectLinesQuery = trpc.project.listLines.useQuery(
+    { projectId: selectedProjectId },
+    { enabled: !!selectedProjectId },
+  );
+  const projectLines = projectLinesQuery.data ?? [];
+
+  // Lookup helpers to render labels
+  const mixById = useMemo(() => {
+    const m = new Map<string, Mix>();
+    for (const x of activeMixes) m.set(x.id, x);
+    return m;
+  }, [activeMixes]);
+  const additiveById = useMemo(() => {
+    const m = new Map<string, Additive>();
+    for (const x of activeAdditives) m.set(x.id, x);
+    return m;
+  }, [activeAdditives]);
+  const extraById = useMemo(() => {
+    const m = new Map<string, Extra>();
+    for (const x of activeExtras) m.set(x.id, x);
+    return m;
+  }, [activeExtras]);
+
+  function productOptions(lineType: LineTypeKey): { id: string; label: string; unit?: string; price?: number }[] {
+    // Map order_line.lineType ('primary'|'extra'|'additive') to project_line.line_type ('mix'|'extra'|'additive')
+    const projectLineType = lineType === "primary" ? "mix" : lineType;
+    const eligible = projectLines.filter((l) => l.lineType === projectLineType && l.status === "active");
+
+    return eligible.map((l) => {
+      let label = l.productId;
+      if (lineType === "primary") {
+        const m = mixById.get(l.productId);
+        label = m ? `${m.code} — ${m.name}` : l.productId;
+      } else if (lineType === "additive") {
+        const a = additiveById.get(l.productId);
+        label = a ? `${a.code} — ${a.name}` : l.productId;
+      } else {
+        const e = extraById.get(l.productId);
+        label = e ? `${e.code} — ${e.name}` : l.productId;
+      }
+      return { id: l.productId, label: `${label} — $${l.committedUnitPrice.toFixed(2)}/${l.committedUnit}`, unit: l.committedUnit, price: l.committedUnitPrice };
+    });
+  }
 
   async function handleFormSubmit(values: OrderFormValues) {
     // Combine deliveryDate + requestedTime (HH:MM) into a full datetime
     const datetimeLocal = `${values.deliveryDate}T${values.requestedTime}`;
+
+    // Build a stable id → final index map after filtering empty rows.
+    const filtered = values.lines
+      .map((l, originalIdx) => ({ row: l, fieldId: lineFields[originalIdx]?.id ?? "" }))
+      .filter((entry) => entry.row.productId && entry.row.productId.length > 0);
+
+    const fieldIdToIndex = new Map<string, number>();
+    filtered.forEach((entry, finalIdx) => fieldIdToIndex.set(entry.fieldId, finalIdx));
+
+    const cleanedLines = filtered.map((entry) => ({
+      lineType: entry.row.lineType,
+      productId: entry.row.productId,
+      orderQty: typeof entry.row.orderQty === "number" ? entry.row.orderQty : Number(entry.row.orderQty || 0),
+      unit: entry.row.unit || DEFAULT_UNIT_BY_TYPE[entry.row.lineType],
+      parentLineRef: entry.row.parentRef ? fieldIdToIndex.get(entry.row.parentRef) ?? null : null,
+    }));
+
+    if (cleanedLines.length === 0 || !cleanedLines.some((l) => l.lineType === "primary")) {
+      throw new Error("An order needs at least one primary mix line.");
+    }
+    // Additives must reference a parent primary line
+    for (const l of cleanedLines) {
+      if (l.lineType === "additive" && (l.parentLineRef == null || cleanedLines[l.parentLineRef]?.lineType !== "primary")) {
+        throw new Error("Each additive must be attached to a primary mix line.");
+      }
+      if (l.lineType === "extra" && l.parentLineRef != null && cleanedLines[l.parentLineRef]?.lineType !== "primary") {
+        throw new Error("Extras can only attach to a primary mix line.");
+      }
+    }
+
     await onSubmit({
       customerId: values.customerId,
-      projectId: values.projectId,
+      projectId: values.projectId || undefined,
       plantId: values.plantId,
-      mixId: values.mixId,
+      lines: cleanedLines,
       orderType: values.orderType as OrderCreateInput["orderType"],
       quantityOrdered: values.quantityOrdered,
       quantityUnit: "yd",
@@ -247,31 +378,183 @@ export function OrderForm({ order, customers, projects, mixes, additives, plants
           </div>
         </div>
 
-        {/* Product */}
+        {/* Order Lines */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Order Lines
+            </h3>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => appendLine({ lineType: "extra", productId: "", orderQty: "", unit: "load", parentRef: "" })}
+            >
+              <Plus className="mr-1 size-3.5" />
+              Add Line
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Pick from products committed on this project's bid. To sell something not yet on the bid, add it on the project's Sold Products tab first.
+          </p>
+          {!selectedProjectId && (
+            <p className="text-xs text-amber-500">Select a project above to see available bid items.</p>
+          )}
+
+          <div className="space-y-2">
+            {lineFields.map((field, index) => {
+              const lineType = (watchedLines?.[index]?.lineType ?? "primary") as LineTypeKey;
+              const products = productOptions(lineType);
+              // Eligible parents: primary rows other than this one, by stable field.id.
+              const parentOptions = lineFields
+                .map((f, i) => ({ id: f.id, idx: i, type: watchedLines?.[i]?.lineType ?? "primary" }))
+                .filter((p) => p.idx !== index && p.type === "primary");
+              const parentRequired = lineType === "additive";
+              return (
+                <div key={field.id} className="space-y-2 rounded-md border p-3">
+                  <div className="grid gap-2 sm:grid-cols-[140px_1fr_100px_80px_auto]">
+                    {/* Type */}
+                    <Controller
+                      name={`lines.${index}.lineType`}
+                      control={control}
+                      render={({ field: typeField }) => (
+                        <Select
+                          value={typeField.value}
+                          onValueChange={(next) => {
+                            typeField.onChange(next);
+                            // Reset product + unit when type changes; clear parent when becoming primary
+                            setValue(`lines.${index}.productId`, "");
+                            setValue(`lines.${index}.unit`, DEFAULT_UNIT_BY_TYPE[next as LineTypeKey]);
+                            if (next === "primary") setValue(`lines.${index}.parentRef`, "");
+                          }}
+                        >
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {LINE_TYPE_OPTIONS.map((o) => (
+                              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  {/* Product */}
+                  <Controller
+                    name={`lines.${index}.productId`}
+                    control={control}
+                    rules={{ required: "Required" }}
+                    render={({ field: productField }) => (
+                      <Select
+                        value={productField.value}
+                        onValueChange={(next) => {
+                          productField.onChange(next);
+                          // Auto-fill unit from the chosen project_line
+                          const picked = products.find((p) => p.id === next);
+                          if (picked?.unit) setValue(`lines.${index}.unit`, picked.unit);
+                        }}
+                        disabled={!selectedProjectId}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder={selectedProjectId ? `Select ${lineType}` : "Pick project first"} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {selectedProjectId && products.length === 0 && (
+                            <div className="px-2 py-1 text-xs text-muted-foreground">
+                              No {lineType === "primary" ? "mix" : lineType} on this project's bid.
+                              Add it via Projects → Sold Products.
+                            </div>
+                          )}
+                          {products.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {/* Qty */}
+                  <Input
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="Qty"
+                    {...register(`lines.${index}.orderQty`, { valueAsNumber: true })}
+                  />
+                  {/* Unit */}
+                  <Input placeholder="unit" {...register(`lines.${index}.unit`)} />
+                  {/* Remove */}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removeLine(index)}
+                    disabled={lineFields.length === 1}
+                    aria-label="Remove line"
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                  </div>
+
+                  {/* Parent (extra: optional; additive: required) */}
+                  {lineType !== "primary" && (
+                    <div className="flex items-center gap-3 pl-1 text-xs">
+                      <span className="text-muted-foreground">
+                        Attach to{parentRequired ? " *" : ""}:
+                      </span>
+                      <Controller
+                        name={`lines.${index}.parentRef`}
+                        control={control}
+                        rules={parentRequired ? { required: "Additives must attach to a primary mix line" } : undefined}
+                        render={({ field: parentField, fieldState }) => (
+                          <>
+                            <Select
+                              value={parentField.value || (parentRequired ? "" : "__standalone")}
+                              onValueChange={(next) =>
+                                parentField.onChange(next === "__standalone" ? "" : next)
+                              }
+                            >
+                              <SelectTrigger className="h-8 w-auto min-w-[200px]">
+                                <SelectValue placeholder={parentRequired ? "Select primary line" : "Standalone"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {!parentRequired && (
+                                  <SelectItem value="__standalone">Standalone (order-level)</SelectItem>
+                                )}
+                                {parentOptions.length === 0 && (
+                                  <div className="px-2 py-1 text-muted-foreground">
+                                    No primary lines yet — add one first.
+                                  </div>
+                                )}
+                                {parentOptions.map((p) => {
+                                  const productId = watchedLines?.[p.idx]?.productId;
+                                  const mix = productId ? mixById.get(productId) : undefined;
+                                  const label = mix
+                                    ? `Line ${p.idx + 1}: ${mix.code} — ${mix.name}`
+                                    : `Line ${p.idx + 1}: (no mix selected)`;
+                                  return (
+                                    <SelectItem key={p.id} value={p.id}>{label}</SelectItem>
+                                  );
+                                })}
+                              </SelectContent>
+                            </Select>
+                            {fieldState.error && (
+                              <span className="text-destructive">{fieldState.error.message}</span>
+                            )}
+                          </>
+                        )}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Order Type & Pour */}
         <div className="space-y-3">
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Product
+            Pour & Type
           </h3>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="ord-mix">Mix Design *</Label>
-              <Controller
-                name="mixId"
-                control={control}
-                rules={{ required: "Required" }}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="ord-mix"><SelectValue placeholder="Select mix" /></SelectTrigger>
-                    <SelectContent>
-                      {activeMixes.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>{m.code} — {m.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              {errors.mixId && <p className="text-sm text-destructive">{errors.mixId.message}</p>}
-            </div>
             <div className="space-y-2">
               <Label htmlFor="ord-order-type">Order Type</Label>
               <Controller
@@ -289,6 +572,7 @@ export function OrderForm({ order, customers, projects, mixes, additives, plants
                 )}
               />
             </div>
+            <div /> {/* spacer */}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">

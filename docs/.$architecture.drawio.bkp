@@ -1,0 +1,325 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/29.6.1 Chrome/142.0.7444.265 Electron/39.8.0 Safari/537.36" version="29.6.1">
+  <diagram id="dcop-architecture" name="DCOP Architecture">
+    <mxGraphModel dx="1539" dy="1047" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="3300" pageHeight="2400" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;fontSize=26;fontStyle=1;fillColor=none;strokeColor=none;fontColor=#000000;" value="DCOP — ReadyMix Copilot Architecture" vertex="1">
+          <mxGeometry height="35" width="550" x="800" as="geometry" />
+        </mxCell>
+        <mxCell id="zone1" parent="1" style="swimlane;startSize=35;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=16;fontColor=#000000;rounded=1;arcSize=8;swimlaneLine=1;strokeWidth=2;" value="Client / Browser" vertex="1">
+          <mxGeometry height="560" width="360" x="40" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="react-spa" parent="zone1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#333333;fontStyle=1;fontSize=13;fontColor=#000000;strokeWidth=2;" value="React 18 SPA&#xa;(Vite Build)" vertex="1">
+          <mxGeometry height="40" width="300" x="30" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="react-router" parent="zone1" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="React Router v6&#xa;Pages: Dispatch · Orders · Fleet · Plants&#xa;Drivers · Customers · Jobs · Copilot · Schedule" vertex="1">
+          <mxGeometry height="60" width="300" x="30" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="trpc-client" parent="zone1" style="rounded=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;fontStyle=1;fontColor=#000000;strokeWidth=1.5;" value="tRPC Client&#xa;(httpBatchLink + SuperJSON)" vertex="1">
+          <mxGeometry height="40" width="300" x="30" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="ws-client" parent="zone1" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="WebSocket Client&#xa;useRealtimeInvalidation()&#xa;Auto-reconnect · debounced cache invalidation" vertex="1">
+          <mxGeometry height="55" width="300" x="30" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="copilot-ui" parent="zone1" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="Copilot Stream UI&#xa;useCopilotStream() · SSE → reasoning + suggestions" vertex="1">
+          <mxGeometry height="45" width="300" x="30" y="325" as="geometry" />
+        </mxCell>
+        <mxCell id="map-ui" parent="zone1" style="rounded=1;whiteSpace=wrap;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="MapLibre GL + react-map-gl&#xa;Live truck positions · plant locations" vertex="1">
+          <mxGeometry height="45" width="300" x="30" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="ui-framework" parent="zone1" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#333333;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="Radix UI + Tailwind CSS + Lucide Icons&#xa;React Hook Form + Zod validation" vertex="1">
+          <mxGeometry height="45" width="300" x="30" y="455" as="geometry" />
+        </mxCell>
+        <mxCell id="zone2" parent="1" style="swimlane;startSize=35;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=16;fontColor=#000000;rounded=1;arcSize=8;strokeWidth=2;" value="Authentication" vertex="1">
+          <mxGeometry height="180" width="700" x="40" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="workos" parent="zone2" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;fontStyle=1;fontColor=#000000;strokeWidth=1.5;" value="WorkOS AuthKit&#xa;(Hosted Login)" vertex="1">
+          <mxGeometry height="45" width="180" x="30" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="sso-providers" parent="zone2" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#333333;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="SSO: Google · Microsoft · SAML" vertex="1">
+          <mxGeometry height="35" width="180" x="30" y="115" as="geometry" />
+        </mxCell>
+        <mxCell id="auth-flow-box" parent="zone2" style="rounded=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#d6b656;fontSize=12;fontColor=#000000;align=left;spacingLeft=10;strokeWidth=1.5;" value="Auth Flow&#xa;1. Browser → /auth/login → WorkOS redirect&#xa;2. User authenticates with SSO provider&#xa;3. WorkOS → /auth/callback?code=...&#xa;4. API exchanges code → sealed session cookie&#xa;5. provisionWorkOSUser() → create or link user&#xa;6. Cookie: wos-session (HttpOnly, 14-day)" vertex="1">
+          <mxGeometry height="125" width="410" x="260" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="sso-arrow" edge="1" parent="zone2" source="sso-providers" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#333333;strokeWidth=2;" target="workos" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="zone3" parent="1" style="swimlane;startSize=35;fillColor=#FFE6CC;strokeColor=#d79b00;fontStyle=1;fontSize=16;fontColor=#000000;rounded=1;arcSize=5;strokeWidth=2;" value="AWS Cloud (us-east-1)" vertex="1">
+          <mxGeometry height="880" width="1100" x="460" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="vpc" parent="zone3" style="swimlane;startSize=28;fillColor=#FFF3E0;strokeColor=#E65100;fontStyle=1;fontSize=14;fontColor=#000000;rounded=1;dashed=1;dashPattern=5 5;strokeWidth=2;" value="VPC" vertex="1">
+          <mxGeometry height="510" width="780" x="20" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="pub-subnet" parent="vpc" style="swimlane;startSize=25;fillColor=#E8F5E9;strokeColor=#2E7D32;fontSize=13;fontStyle=1;fontColor=#000000;rounded=1;strokeWidth=1.5;" value="Public Subnet" vertex="1">
+          <mxGeometry height="120" width="200" x="20" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="alb" parent="pub-subnet" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#8C4FFF;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=12;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.application_load_balancer;" value="ALB&#xa;:80 → :3000" vertex="1">
+          <mxGeometry height="48" width="48" x="76" y="32" as="geometry" />
+        </mxCell>
+        <mxCell id="nat" parent="vpc" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#8C4FFF;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=12;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.nat_gateway;" value="NAT&#xa;Gateway" vertex="1">
+          <mxGeometry height="48" width="48" x="690" y="55" as="geometry" />
+        </mxCell>
+        <mxCell id="flow-ws-browser" edge="1" parent="vpc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#2E7D32;strokeWidth=3;fontSize=12;fontColor=#000000;fontStyle=1;dashed=1;dashPattern=8 4;" value="WebSocket invalidation">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-30" y="242.5" />
+              <mxPoint x="-30" y="275.5" />
+              <mxPoint x="-60" y="275.5" />
+            </Array>
+            <mxPoint x="395" y="340.5" as="sourcePoint" />
+            <mxPoint x="-100" y="235" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="sqs" parent="zone3" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#E7157B;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=12;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.queue;" value="SQS FIFO&#xa;EventQueue" vertex="1">
+          <mxGeometry height="48" width="48" x="860" y="65" as="geometry" />
+        </mxCell>
+        <mxCell id="dlq" parent="zone3" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#E7157B;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.queue;" value="Dead Letter&#xa;Queue" vertex="1">
+          <mxGeometry height="40" width="40" x="1000" y="65" as="geometry" />
+        </mxCell>
+        <mxCell id="s3" parent="zone3" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#3F8624;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=12;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.bucket;" value="S3 EventArchive&#xa;(Parquet / ML)" vertex="1">
+          <mxGeometry height="48" width="48" x="860" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="ssm" parent="zone3" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#E7157B;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.parameter_store;" value="SSM Parameter Store&#xa;8 Secrets / stage" vertex="1">
+          <mxGeometry height="40" width="40" x="1000" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="sqs-dlq" edge="1" parent="zone3" source="sqs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#E7157B;dashed=1;fontSize=11;fontColor=#000000;strokeWidth=2;" target="dlq" value="failed msgs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eventbridge" parent="zone3" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#E7157B;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.eventbridge;" value="EventBridge&#xa;(Future: cron)" vertex="1">
+          <mxGeometry height="48" width="48" x="860" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="ecr" parent="zone3" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#ED7100;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.ecr;" value="ECR&#xa;Registry" vertex="1">
+          <mxGeometry height="40" width="40" x="1000" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="priv-subnet" parent="zone3" style="swimlane;startSize=25;fillColor=#FFEBEE;strokeColor=#C62828;fontSize=13;fontStyle=1;fontColor=#000000;rounded=1;strokeWidth=1.5;" value="Private Subnet" vertex="1">
+          <mxGeometry height="305" width="740" x="40" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="ecs-container" parent="priv-subnet" style="swimlane;startSize=28;fillColor=#E3F2FD;strokeColor=#1565C0;fontStyle=1;fontSize=13;fontColor=#000000;rounded=1;strokeWidth=2;" value="ECS Fargate — ApiServer (0.25 vCPU / 0.5 GB)" vertex="1">
+          <mxGeometry height="250" width="470" x="20" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="hono" parent="ecs-container" style="rounded=1;whiteSpace=wrap;fillColor=#bbdefb;strokeColor=#1565C0;fontStyle=1;fontSize=13;fontColor=#000000;strokeWidth=1.5;" value="Hono HTTP Framework" vertex="1">
+          <mxGeometry height="32" width="200" x="15" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="trpc-server" parent="ecs-container" style="rounded=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;fontColor=#000000;align=left;spacingLeft=10;strokeWidth=1.5;" value="tRPC Server (21 routers)&#xa;tenant · user · truck · ticket · order&#xa;plant · worker · schedule · customer&#xa;job · material · mix · pricing · copilot&#xa;role · tracking · area · membership" vertex="1">
+          <mxGeometry height="90" width="200" x="15" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ws-server" parent="ecs-container" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="WebSocket Server (/ws)&#xa;nudgeBus → broadcast&#xa;heartbeat 30s" vertex="1">
+          <mxGeometry height="52" width="220" x="235" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="copilot-sse" parent="ecs-container" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontColor=#000000;fontStyle=0;strokeWidth=1.5;" value="Copilot SSE Endpoint&#xa;/api/copilot/stream-generate&#xa;Vercel AI SDK → AI Gateway" vertex="1">
+          <mxGeometry height="52" width="220" x="235" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="static-serve" parent="ecs-container" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#333333;fontSize=11;fontColor=#000000;strokeWidth=1.5;" value="Static SPA Serving (Vite build → /* fallback)" vertex="1">
+          <mxGeometry height="30" width="220" x="235" y="162" as="geometry" />
+        </mxCell>
+        <mxCell id="auth-endpoints" parent="ecs-container" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;fontColor=#000000;strokeWidth=1.5;" value="Auth: /auth/login · /callback · /logout" vertex="1">
+          <mxGeometry height="28" width="200" x="15" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="health-ep" parent="ecs-container" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;fontColor=#000000;strokeWidth=1.5;" value="Health: /health · /api/status" vertex="1">
+          <mxGeometry height="28" width="200" x="15" y="214" as="geometry" />
+        </mxCell>
+        <mxCell id="drizzle" parent="ecs-container" style="rounded=1;whiteSpace=wrap;fillColor=#bbdefb;strokeColor=#1565C0;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="Drizzle ORM · Connection Pool" vertex="1">
+          <mxGeometry height="35" width="220" x="235" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="rds" parent="priv-subnet" style="outlineConnect=0;fontColor=#000000;gradientColor=none;fillColor=#C925D1;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=12;fontStyle=1;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.rds_postgresql_instance;" value="RDS PostgreSQL 16&#xa;(Single Instance)" vertex="1">
+          <mxGeometry height="48" width="48" x="570" y="55" as="geometry" />
+        </mxCell>
+        <mxCell id="rds-tables" parent="priv-subnet" style="rounded=1;whiteSpace=wrap;fillColor=#F3E5F5;strokeColor=#7B1FA2;fontSize=11;fontColor=#000000;align=left;spacingLeft=8;strokeWidth=1.5;" value="Core: tenants, users, plants, trucks,&#xa;workers, customers, jobs, orders,&#xa;tickets, materials, mixes, extras&#xa;Schedule: assignments, demands,&#xa;templates, suggestions&#xa;RBAC: roles, user_roles,&#xa;plant_scope, audit_logs" vertex="1">
+          <mxGeometry height="125" width="210" x="520" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="ecs-rds-arrow" edge="1" parent="priv-subnet" source="drizzle" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#7B1FA2;fontSize=11;fontColor=#000000;fontStyle=1;strokeWidth=2;" target="rds" value="Drizzle/pg :5432">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="flow-ecs-sqs" edge="1" parent="zone3" source="hono" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#E7157B;strokeWidth=3;fontSize=12;fontColor=#000000;fontStyle=1;" target="sqs" value="Push events">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="590" y="265" />
+              <mxPoint x="880" y="265" />
+              <mxPoint x="880" y="89" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="alb-ecs-arrow" edge="1" parent="zone3" source="alb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#1565C0;fontSize=11;fontColor=#000000;fontStyle=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;strokeWidth=2;" target="ecs-container" value="HTTP :3000">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="zone5" parent="1" style="swimlane;startSize=35;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;fontSize=16;fontColor=#000000;rounded=1;arcSize=8;strokeWidth=2;" value="Background Processing &amp; AI" vertex="1">
+          <mxGeometry height="370" width="700" x="460" y="1190" as="geometry" />
+        </mxCell>
+        <mxCell id="worker-box" parent="zone5" style="rounded=1;whiteSpace=wrap;fillColor=#E8EAF6;strokeColor=#3F51B5;fontStyle=1;fontSize=13;fontColor=#000000;strokeWidth=2;" value="Worker Process (apps/worker)&#xa;AdapterManager + Registry" vertex="1">
+          <mxGeometry height="45" width="300" x="20" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="adapter-gps" parent="zone5" style="rounded=1;whiteSpace=wrap;fillColor=#C8E6C9;strokeColor=#2E7D32;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="GPS Adapter&#xa;(stub_gps)" vertex="1">
+          <mxGeometry height="40" width="130" x="20" y="125" as="geometry" />
+        </mxCell>
+        <mxCell id="adapter-dispatch" parent="zone5" style="rounded=1;whiteSpace=wrap;fillColor=#E0E0E0;strokeColor=#666666;fontSize=12;fontColor=#000000;dashed=1;dashPattern=5 5;strokeWidth=1.5;" value="Dispatch&#xa;(future)" vertex="1">
+          <mxGeometry height="40" width="130" x="160" y="125" as="geometry" />
+        </mxCell>
+        <mxCell id="adapter-batch" parent="zone5" style="rounded=1;whiteSpace=wrap;fillColor=#E0E0E0;strokeColor=#666666;fontSize=12;fontColor=#000000;dashed=1;dashPattern=5 5;strokeWidth=1.5;" value="Batch Panel&#xa;(future)" vertex="1">
+          <mxGeometry height="40" width="130" x="20" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="adapter-crm" parent="zone5" style="rounded=1;whiteSpace=wrap;fillColor=#E0E0E0;strokeColor=#666666;fontSize=12;fontColor=#000000;dashed=1;dashPattern=5 5;strokeWidth=1.5;" value="CRM / QC / Acct&#xa;(future)" vertex="1">
+          <mxGeometry height="40" width="130" x="160" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-agent" parent="zone5" style="rounded=1;whiteSpace=wrap;fillColor=#FFF9C4;strokeColor=#F9A825;fontStyle=1;fontSize=12;fontColor=#000000;align=left;spacingLeft=10;strokeWidth=2;" value="AI Copilot Agent&#xa;Vercel AI SDK + OpenAI&#xa;Tools: getOrders, getDriverCoverage,&#xa;getAvailableDrivers" vertex="1">
+          <mxGeometry height="80" width="300" x="370" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-gateway" parent="zone5" style="rounded=1;whiteSpace=wrap;fillColor=#FFF9C4;strokeColor=#F9A825;fontSize=13;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="AI Gateway → LLM" vertex="1">
+          <mxGeometry height="40" width="240" x="400" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="suggestion-types" parent="zone5" style="rounded=1;whiteSpace=wrap;fillColor=#FFF9C4;strokeColor=#F9A825;fontSize=11;fontColor=#000000;align=left;spacingLeft=10;strokeWidth=1.5;" value="Suggestion Types:&#xa;reassign_driver · change_start_time&#xa;move_order_to_plant · flag_capacity_gap&#xa;severity: critical | warning | info&#xa;confidence: 0–1 · reasoning: transparent" vertex="1">
+          <mxGeometry height="100" width="300" x="370" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-gw-arrow" edge="1" parent="zone5" source="ai-agent" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#000000;strokeWidth=2;" target="ai-gateway" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="zone6" parent="1" style="swimlane;startSize=35;fillColor=#f5f5f5;strokeColor=#333333;fontStyle=1;fontSize=16;fontColor=#000000;rounded=1;arcSize=8;strokeWidth=2;" value="External Systems" vertex="1">
+          <mxGeometry height="370" width="360" x="40" y="1190" as="geometry" />
+        </mxCell>
+        <mxCell id="ext-gps" parent="zone6" style="rounded=1;whiteSpace=wrap;fillColor=#C8E6C9;strokeColor=#2E7D32;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="GPS Providers&#xa;(Truck Tracking)" vertex="1">
+          <mxGeometry height="45" width="140" x="30" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ext-dispatch" parent="zone6" style="rounded=1;whiteSpace=wrap;fillColor=#E0E0E0;strokeColor=#333333;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="Dispatch / TMS&#xa;(Orders, Tickets)" vertex="1">
+          <mxGeometry height="45" width="140" x="190" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ext-batch" parent="zone6" style="rounded=1;whiteSpace=wrap;fillColor=#E0E0E0;strokeColor=#333333;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="Batch Panel&#xa;(Silo, Queue)" vertex="1">
+          <mxGeometry height="45" width="140" x="30" y="115" as="geometry" />
+        </mxCell>
+        <mxCell id="ext-crm" parent="zone6" style="rounded=1;whiteSpace=wrap;fillColor=#E0E0E0;strokeColor=#333333;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="CRM / Salesforce" vertex="1">
+          <mxGeometry height="45" width="140" x="190" y="115" as="geometry" />
+        </mxCell>
+        <mxCell id="ext-qc" parent="zone6" style="rounded=1;whiteSpace=wrap;fillColor=#E0E0E0;strokeColor=#333333;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="QC / Lab Systems" vertex="1">
+          <mxGeometry height="45" width="140" x="30" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="ext-acct" parent="zone6" style="rounded=1;whiteSpace=wrap;fillColor=#E0E0E0;strokeColor=#333333;fontSize=12;fontColor=#000000;strokeWidth=1.5;" value="Accounting" vertex="1">
+          <mxGeometry height="45" width="140" x="190" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="ext-legend" parent="zone6" style="text;fontSize=13;fillColor=none;strokeColor=none;fontColor=#000000;fontStyle=1;" value="■ Active     ■ Planned" vertex="1">
+          <mxGeometry height="25" width="160" x="30" y="245" as="geometry" />
+        </mxCell>
+        <mxCell id="zone-cicd" parent="1" style="swimlane;startSize=35;fillColor=#F3E5F5;strokeColor=#7B1FA2;fontStyle=1;fontSize=16;fontColor=#000000;rounded=1;arcSize=8;strokeWidth=2;" value="CI/CD Pipeline (GitHub Actions)" vertex="1">
+          <mxGeometry height="370" width="540" x="1220" y="1190" as="geometry" />
+        </mxCell>
+        <mxCell id="ci-trigger" parent="zone-cicd" style="rounded=1;whiteSpace=wrap;fillColor=#E8EAF6;strokeColor=#3F51B5;fontStyle=1;fontSize=13;fontColor=#000000;strokeWidth=2;" value="Push to main / PR" vertex="1">
+          <mxGeometry height="40" width="200" x="30" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ci-steps" parent="zone-cicd" style="rounded=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#3F51B5;fontSize=12;fontColor=#000000;align=left;spacingLeft=10;strokeWidth=1.5;" value="CI Pipeline&#xa;1. pnpm install --frozen-lockfile&#xa;2. pnpm typecheck (TypeScript)&#xa;3. pnpm build (Turbo)&#xa;4. pnpm harness (Copilot eval)" vertex="1">
+          <mxGeometry height="90" width="200" x="30" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="deploy-trigger" parent="zone-cicd" style="rounded=1;whiteSpace=wrap;fillColor=#C8E6C9;strokeColor=#2E7D32;fontStyle=1;fontSize=13;fontColor=#000000;strokeWidth=2;" value="Manual Dispatch (dev / prod)" vertex="1">
+          <mxGeometry height="40" width="210" x="290" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="deploy-steps" parent="zone-cicd" style="rounded=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#2E7D32;fontSize=12;fontColor=#000000;align=left;spacingLeft=10;strokeWidth=1.5;" value="Deploy Pipeline&#xa;1. OIDC → AWS credentials&#xa;2. ECR login + Docker build&#xa;3. sst secret set (8 secrets)&#xa;4. sst deploy --stage &lt;stage&gt;&#xa;5. ECS rolling update" vertex="1">
+          <mxGeometry height="100" width="210" x="290" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="stage-iso" parent="zone-cicd" style="rounded=1;whiteSpace=wrap;fillColor=#FFF3E0;strokeColor=#E65100;fontSize=12;fontColor=#000000;fontStyle=0;align=left;spacingLeft=10;strokeWidth=1.5;" value="Stage Isolation&#xa;dev: removal=&quot;remove&quot; (clean up)&#xa;prod: removal=&quot;retain&quot; (preserve data)&#xa;Separate VPC, RDS, ECS, SQS per stage" vertex="1">
+          <mxGeometry height="65" width="470" x="30" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="sst-badge" parent="zone-cicd" style="rounded=1;whiteSpace=wrap;fillColor=#E8EAF6;strokeColor=#3F51B5;fontSize=13;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="SST v3 — Infrastructure-as-Code in TypeScript" vertex="1">
+          <mxGeometry height="30" width="470" x="30" y="315" as="geometry" />
+        </mxCell>
+        <mxCell id="ci-arrow1" edge="1" parent="zone-cicd" source="ci-trigger" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#000000;strokeWidth=2;" target="ci-steps" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ci-arrow2" edge="1" parent="zone-cicd" source="deploy-trigger" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#000000;strokeWidth=2;" target="deploy-steps" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="zone-mono" parent="1" style="swimlane;startSize=35;fillColor=#E3F2FD;strokeColor=#1565C0;fontStyle=1;fontSize=16;fontColor=#000000;rounded=1;arcSize=8;strokeWidth=2;" value="Monorepo (pnpm + Turborepo)" vertex="1">
+          <mxGeometry height="560" width="340" x="1620" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-apps" parent="zone-mono" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;" value="apps/" vertex="1">
+          <mxGeometry height="22" width="60" x="20" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-api" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#bbdefb;strokeColor=#1565C0;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="apps/api — Hono + tRPC + WS" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="72" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-web" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="apps/web — React + Vite SPA" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-worker" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#E8EAF6;strokeColor=#3F51B5;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="apps/worker — Adapter manager" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="148" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-pkgs" parent="zone-mono" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;" value="packages/" vertex="1">
+          <mxGeometry height="22" width="80" x="20" y="195" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-db" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#F3E5F5;strokeColor=#9673a6;fontSize=12;fontColor=#000000;fontStyle=0;strokeWidth=1.5;" value="packages/db — Drizzle ORM + migrations" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="222" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-copilot" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#FFF9C4;strokeColor=#F9A825;fontSize=12;fontColor=#000000;fontStyle=0;strokeWidth=1.5;" value="packages/copilot — Rules engine + AI agent" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-adapters" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#C8E6C9;strokeColor=#2E7D32;fontSize=12;fontColor=#000000;fontStyle=0;strokeWidth=1.5;" value="packages/adapters — External connectors" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="298" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-types" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#333333;fontSize=12;fontColor=#000000;fontStyle=0;strokeWidth=1.5;" value="packages/types — Shared TypeScript types" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="336" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-shared" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#333333;fontSize=12;fontColor=#000000;fontStyle=0;strokeWidth=1.5;" value="packages/shared — Utils, logging, permissions" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="374" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-tools" parent="zone-mono" style="text;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=none;strokeColor=none;" value="Tooling" vertex="1">
+          <mxGeometry height="22" width="80" x="20" y="420" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-ts" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#333333;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="TypeScript 5 · Node 22 · pnpm 10" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="448" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-sst" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#333333;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="SST v3 · Turbo · tsup · tsx" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="486" as="geometry" />
+        </mxCell>
+        <mxCell id="mono-harness" parent="zone-mono" style="rounded=1;whiteSpace=wrap;fillColor=#FFF9C4;strokeColor=#F9A825;fontSize=12;fontColor=#000000;fontStyle=1;strokeWidth=1.5;" value="Harness-first dev (pnpm harness)" vertex="1">
+          <mxGeometry height="30" width="280" x="30" y="524" as="geometry" />
+        </mxCell>
+        <mxCell id="flow-browser-alb" edge="1" parent="1" source="trpc-client" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#1565C0;strokeWidth=3;fontSize=12;fontColor=#000000;fontStyle=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;" target="alb" value="tRPC / HTTP + WS upgrade">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="430" y="540" />
+              <mxPoint x="430" y="437" />
+              <mxPoint x="576" y="437" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-sse-browser" edge="1" parent="1" source="copilot-sse" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#F9A825;strokeWidth=3;fontSize=12;fontColor=#000000;fontStyle=1;dashed=1;dashPattern=8 4;" target="copilot-ui" value="SSE stream (reasoning + suggestions)">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="450" y="625" />
+              <mxPoint x="450" y="647" />
+              <mxPoint x="410" y="647" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-copilot-ai" edge="1" parent="1" source="copilot-sse" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#F9A825;strokeWidth=3;fontSize=12;fontColor=#000000;fontStyle=1;" target="ai-agent" value="LLM API calls">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="900" y="625" />
+              <mxPoint x="900" y="1100" />
+              <mxPoint x="520" y="1100" />
+              <mxPoint x="520" y="1240" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-ext-worker" edge="1" parent="1" source="ext-gps" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#2E7D32;strokeWidth=3;fontSize=12;fontColor=#000000;fontStyle=1;" target="adapter-gps" value="Poll / Webhook">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="420" y="1283" />
+              <mxPoint x="420" y="1338" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-worker-api" edge="1" parent="1" source="worker-box" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#3F51B5;strokeWidth=3;fontSize=12;fontColor=#000000;fontStyle=1;dashed=1;dashPattern=8 4;" target="hono" value="tRPC calls (update data)">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="760" y="1262" />
+              <mxPoint x="760" y="1150" />
+              <mxPoint x="1200" y="1150" />
+              <mxPoint x="1200" y="535" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cost-note" parent="1" style="shape=note;size=15;fillColor=#FFF9C4;strokeColor=#F9A825;fontSize=13;fontColor=#000000;fontStyle=1;align=left;spacingLeft=10;whiteSpace=wrap;strokeWidth=1.5;" value="Estimated Cost: ~$57/mo (dev stage)&#xa;NAT Gateway $32 · ALB $16 · ECS $9 · RDS free tier&#xa;SQS + S3 + SSM &lt; $1" vertex="1">
+          <mxGeometry height="75" width="340" x="1620" y="860" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

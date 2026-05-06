@@ -74,6 +74,7 @@ export function useQueueOrders(startDate: string, endDate: string) {
   const projectsQuery = trpc.project.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const additivesQuery = trpc.additive.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const extrasQuery = trpc.extra.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
 
   // Mutations — invalidate all order queries so both queue and search stay in sync
@@ -134,6 +135,7 @@ export function useQueueOrders(startDate: string, endDate: string) {
     projects: projectsQuery.data ?? [],
     mixes: mixesQuery.data ?? [],
     additives: additivesQuery.data ?? [],
+    extras: extrasQuery.data ?? [],
     plants: plantsQuery.data ?? [],
     isLoading:
       queueQuery.isLoading || customersQuery.isLoading || projectsQuery.isLoading ||

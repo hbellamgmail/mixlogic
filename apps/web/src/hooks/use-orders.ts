@@ -1,5 +1,5 @@
 import type {
-  Additive, Customer, Mix, Plant, OrderCreateInput, OrderUpdateInput,
+  Additive, Customer, Extra, Mix, Plant, OrderCreateInput, OrderUpdateInput,
   OrderListViewModel, Project, Ticket,
 } from "@dcop/types";
 import { useMemo } from "react";
@@ -26,6 +26,7 @@ export function useOrders() {
   const projectsQuery = trpc.project.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const additivesQuery = trpc.additive.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
+  const extrasQuery = trpc.extra.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const plantsQuery = trpc.plant.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const ticketsQuery = trpc.ticket.listToday.useQuery();
 
@@ -92,6 +93,7 @@ export function useOrders() {
     projects: projectsQuery.data ?? [],
     mixes: mixesQuery.data ?? [],
     additives: additivesQuery.data ?? [],
+    extras: (extrasQuery.data ?? []) as Extra[],
     plants: plantsQuery.data ?? [],
     isLoading:
       ordersQuery.isLoading || customersQuery.isLoading || projectsQuery.isLoading ||

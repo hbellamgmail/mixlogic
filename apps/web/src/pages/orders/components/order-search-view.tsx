@@ -147,7 +147,7 @@ export function OrderSearchView() {
           (o.projectCode ?? "").toLowerCase().includes(q) ||
           (o.projectName ?? "").toLowerCase().includes(q) ||
           (o.poNumber ?? "").toLowerCase().includes(q) ||
-          o.mixName.toLowerCase().includes(q),
+          (o.primaryMixName ?? "").toLowerCase().includes(q),
       );
     }
     return result;
@@ -213,7 +213,7 @@ export function OrderSearchView() {
                   </TableCell>
                   <TableCell>{o.customerName}</TableCell>
                   <TableCell className="text-muted-foreground">{o.projectCode ?? "\u2014"}</TableCell>
-                  <TableCell className="max-w-[160px] truncate">{o.mixName}</TableCell>
+                  <TableCell className="max-w-[160px] truncate">{o.primaryMixName ?? "—"}</TableCell>
                   <TableCell className="text-right">
                     {o.quantityDelivered}/{o.quantityOrdered} {o.quantityUnit}
                   </TableCell>

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   date,
@@ -468,6 +469,7 @@ export const projects = pgTable(
     // F. Compliance
     isDotJob: boolean("is_dot_job").notNull().default(false),
     isPrevailingWage: boolean("is_prevailing_wage").notNull().default(false),
+    isDefaultSpotSales: boolean("is_default_spot_sales").notNull().default(false),
 
     // G. Operations
     defaultPlantId: text("default_plant_id"),
@@ -492,6 +494,9 @@ export const projects = pgTable(
     customerIdx: index("projects_customer_idx").on(table.tenantId, table.customerId),
     statusIdx: index("projects_status_idx").on(table.tenantId, table.status),
     segmentIdx: index("projects_segment_idx").on(table.tenantId, table.segment),
+    defaultSpotSalesIdx: uniqueIndex("projects_default_spot_sales_idx")
+      .on(table.tenantId, table.customerId)
+      .where(sql`${table.isDefaultSpotSales} = true AND ${table.deletedAt} IS NULL`),
   }),
 );
 
@@ -549,8 +554,6 @@ export const orders = pgTable(
     customerId: text("customer_id").notNull(),
     projectId: text("project_id").notNull(),
     plantId: text("plant_id").notNull(),
-    mixId: text("mix_id").notNull(),
-    additiveIds: text("additive_ids").array().notNull().default([]),
 
     // C. Quantity
     quantityOrdered: doublePrecision("quantity_ordered").notNull(),
@@ -611,6 +614,45 @@ export const orders = pgTable(
     customerIdx: index("orders_customer_idx").on(table.tenantId, table.customerId),
     projectIdx: index("orders_project_idx").on(table.tenantId, table.projectId),
     plantIdx: index("orders_plant_idx").on(table.tenantId, table.plantId),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/*  Order Lines (per-order dispatch commitments)                       */
+/* ------------------------------------------------------------------ */
+
+export const orderLines = pgTable(
+  "order_lines",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    orderId: text("order_id").notNull(),
+    lineNo: integer("line_no").notNull(),
+    lineType: text("line_type").notNull(),                          // 'primary' | 'extra' | 'additive'
+    productId: text("product_id").notNull(),
+    projectLineId: text("project_line_id").notNull(),
+    orderQty: numeric("order_qty", { precision: 12, scale: 2 }),
+    unit: text("unit").notNull(),
+    unitPrice: numeric("unit_price", { precision: 10, scale: 2 }).notNull(),
+    deliveredQty: numeric("delivered_qty", { precision: 12, scale: 2 }).notNull().default("0"),
+    status: text("status").notNull().default("active"),             // 'active' | 'fulfilled' | 'cancelled'
+    parentOrderLineId: text("parent_order_line_id"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+    createdBy: text("created_by"),
+  },
+  (table) => ({
+    tenantIdx: index("order_lines_tenant_idx").on(table.tenantId),
+    orderIdx: index("order_lines_order_idx").on(table.orderId),
+    orderLineNoIdx: uniqueIndex("order_lines_order_lineno_idx").on(table.orderId, table.lineNo),
+    tenantProductIdx: index("order_lines_tenant_product_idx").on(table.tenantId, table.productId),
+    statusIdx: index("order_lines_status_idx").on(table.tenantId, table.status),
+    projectLineIdx: index("order_lines_project_line_idx").on(table.projectLineId),
+    parentIdx: index("order_lines_parent_idx")
+      .on(table.parentOrderLineId)
+      .where(sql`${table.parentOrderLineId} IS NOT NULL`),
   }),
 );
 
@@ -1148,6 +1190,7 @@ export const extras = pgTable(
     code: text("code").notNull(),
     name: text("name").notNull(),
     extraType: text("extra_type").notNull(),
+    scope: text("scope").notNull().default("order"),                // 'order' (fee) | 'load' (physical)
     status: text("status").notNull().default("active"),
     calcMethod: text("calc_method").notNull(),
     calcRate: numeric("calc_rate", { precision: 10, scale: 4 }).notNull(),
@@ -1167,6 +1210,7 @@ export const extras = pgTable(
     tenantExternalIdx: uniqueIndex("extras_tenant_external_idx").on(table.tenantId, table.externalId),
     tenantCodeIdx: uniqueIndex("extras_tenant_code_idx").on(table.tenantId, table.code),
     typeIdx: index("extras_type_idx").on(table.tenantId, table.extraType),
+    tenantScopeIdx: index("extras_tenant_scope_idx").on(table.tenantId, table.scope),
   }),
 );
 

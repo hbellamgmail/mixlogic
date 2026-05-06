@@ -72,6 +72,7 @@ export function OrdersPage() {
     projects,
     mixes,
     additives,
+    extras,
     plants,
     isLoading,
     error,
@@ -381,6 +382,7 @@ export function OrdersPage() {
             projects={projects}
             mixes={mixes}
             additives={additives}
+            extras={extras}
             plants={plants}
             onSubmit={handleAdd}
             onCancel={() => setAddOpen(false)}
@@ -403,6 +405,7 @@ export function OrdersPage() {
               projects={projects}
               mixes={mixes}
               additives={additives}
+              extras={extras}
               plants={plants}
               onSubmit={handleUpdate}
               onCancel={() => setEditingOrder(null)}

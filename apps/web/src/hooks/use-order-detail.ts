@@ -1,5 +1,5 @@
 import type {
-  Additive, Customer, Mix, Order, OrderCreateInput, OrderDetailViewModel,
+  Additive, Customer, Extra, Mix, Order, OrderCreateInput, OrderDetailViewModel, OrderLine, OrderLineViewModel,
   Plant, Project, Ticket, TicketCreateInput, TicketListViewModel, Truck, UiTone, Worker,
 } from "@dcop/types";
 
@@ -64,10 +64,12 @@ const statusPhaseMap: Record<string, TicketStatusPhase> = {
 
 function mapOrderDetail(
   order: Order,
+  orderLines: OrderLine[],
   customerLookup: Map<string, Customer>,
   projectLookup: Map<string, Project>,
   mixLookup: Map<string, Mix>,
   additiveLookup: Map<string, Additive>,
+  extraLookup: Map<string, Extra>,
   plantLookup: Map<string, Plant>,
   ticketCount: number,
   timezone?: string | null,
@@ -75,7 +77,40 @@ function mapOrderDetail(
   const customer = customerLookup.get(order.customerId);
   const project = projectLookup.get(order.projectId);
   const plant = plantLookup.get(order.plantId);
-  const mix = mixLookup.get(order.mixId);
+
+  const primaryLine = orderLines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
+  const primaryMix = primaryLine ? mixLookup.get(primaryLine.productId) : undefined;
+  const additiveLines = orderLines.filter((l) => l.lineType === "additive" && l.status !== "cancelled");
+  const extraLines = orderLines.filter((l) => l.lineType === "extra" && l.status !== "cancelled");
+
+  const labelForLine = (line: OrderLine): string => {
+    if (line.lineType === "primary") {
+      const m = mixLookup.get(line.productId);
+      return m ? `${m.code} — ${m.name}` : line.productId;
+    }
+    if (line.lineType === "additive") {
+      return additiveLookup.get(line.productId)?.name ?? line.productId;
+    }
+    return extraLookup.get(line.productId)?.name ?? line.productId;
+  };
+
+  const lines: OrderLineViewModel[] = orderLines.map((l) => ({
+    id: l.id,
+    lineNo: l.lineNo,
+    lineType: l.lineType,
+    productId: l.productId,
+    productLabel: labelForLine(l),
+    projectLineId: l.projectLineId,
+    parentOrderLineId: l.parentOrderLineId,
+    orderQty: l.orderQty,
+    unit: l.unit,
+    unitPrice: l.unitPrice,
+    lineTotal: (l.orderQty ?? 0) * l.unitPrice,
+    deliveredQty: l.deliveredQty,
+    status: l.status,
+    notes: l.notes,
+  }));
+
   const fillPct = order.quantityOrdered > 0
     ? Math.round((order.quantityDelivered / order.quantityOrdered) * 100)
     : 0;
@@ -97,10 +132,13 @@ function mapOrderDetail(
     projectName: project?.name ?? null,
     plantId: order.plantId,
     plantName: plant?.name ?? null,
-    mixId: order.mixId,
-    mixName: mix ? `${mix.code} — ${mix.name}` : "Unknown",
-    additiveIds: order.additiveIds,
-    additiveNames: order.additiveIds.map((id) => additiveLookup.get(id)?.name ?? id),
+    primaryMixId: primaryLine?.productId ?? null,
+    primaryMixName: primaryMix ? `${primaryMix.code} — ${primaryMix.name}` : null,
+    additiveIds: additiveLines.map((l) => l.productId),
+    additiveNames: additiveLines.map((l) => additiveLookup.get(l.productId)?.name ?? l.productId),
+    extraIds: extraLines.map((l) => l.productId),
+    extraNames: extraLines.map((l) => extraLookup.get(l.productId)?.name ?? l.productId),
+    lines,
     quantityOrdered: order.quantityOrdered,
     quantityDelivered: order.quantityDelivered,
     quantityUnit: order.quantityUnit,
@@ -229,11 +267,13 @@ export function useOrderDetail(orderId: string) {
   const tz = tenantSettings?.timezone ?? null;
 
   const orderQuery = trpc.order.getById.useQuery({ orderId }, { enabled: !!orderId });
+  const orderLinesQuery = trpc.order.listLines.useQuery({ orderId }, { enabled: !!orderId });
   const ticketsQuery = trpc.ticket.listByOrder.useQuery({ orderId }, { enabled: !!orderId });
   const customersQuery = trpc.customer.list.useQuery();
   const projectsQuery = trpc.project.list.useQuery();
   const mixesQuery = trpc.mix.list.useQuery();
   const additivesQuery = trpc.additive.list.useQuery();
+  const extrasQuery = trpc.extra.list.useQuery();
   const plantsQuery = trpc.plant.list.useQuery();
   const trucksQuery = trpc.truck.list.useQuery();
   const workersQuery = trpc.worker.list.useQuery();
@@ -302,6 +342,9 @@ export function useOrderDetail(orderId: string) {
   const additiveLookup = new Map<string, Additive>();
   for (const a of additivesQuery.data ?? []) additiveLookup.set(a.id, a);
 
+  const extraLookup = new Map<string, Extra>();
+  for (const e of extrasQuery.data ?? []) extraLookup.set(e.id, e);
+
   const plantLookup = new Map<string, Plant>();
   for (const p of plantsQuery.data ?? []) plantLookup.set(p.id, p);
 
@@ -316,13 +359,17 @@ export function useOrderDetail(orderId: string) {
 
   const tickets = (ticketsQuery.data ?? []) as Ticket[];
 
+  const orderLines: OrderLine[] = orderLinesQuery.data ?? [];
+
   const order: OrderDetailViewModel | null = orderQuery.data
     ? mapOrderDetail(
         orderQuery.data,
+        orderLines,
         customerLookup,
         projectLookup,
         mixLookup,
         additiveLookup,
+        extraLookup,
         plantLookup,
         tickets.length,
         tz,

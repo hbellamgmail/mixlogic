@@ -189,6 +189,13 @@ export async function nextLineNoInTx(
 export interface ProjectLineConfigRepository {
   getById(lineId: string, tenantId: string): Promise<ProjectLine | null>;
   listByProject(projectId: string, tenantId: string): Promise<ProjectLine[]>;
+  /** Find the active project_line matching (project, lineType, productId); null if none. */
+  findActiveByProduct(
+    projectId: string,
+    tenantId: string,
+    lineType: ProjectLineType,
+    productId: string,
+  ): Promise<ProjectLine | null>;
   /** Append a new line to an existing project. Atomically writes line + prices row. */
   add(
     id: string,
@@ -236,6 +243,23 @@ export function createProjectLineConfigRepository(clients: DatabaseClients): Pro
         ))
         .orderBy(asc(projectLines.lineNo));
       return rows.map(mapProjectLine);
+    },
+
+    async findActiveByProduct(projectId, tenantId, lineType, productId) {
+      const db = requireDatabase(clients);
+      const [row] = await db
+        .select()
+        .from(projectLines)
+        .where(and(
+          eq(projectLines.projectId, projectId),
+          eq(projectLines.tenantId, tenantId),
+          eq(projectLines.lineType, lineType),
+          eq(projectLines.productId, productId),
+          eq(projectLines.status, "active"),
+          isNull(projectLines.deletedAt),
+        ))
+        .limit(1);
+      return row ? mapProjectLine(row) : null;
     },
 
     async add(id, priceId, args, input) {

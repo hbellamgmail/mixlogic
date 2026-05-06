@@ -9,6 +9,35 @@ export const orderTypeSchema = z.enum(["standard", "will_call"]);
 export const orderPrioritySchema = z.enum(["normal", "rush", "hot_load"]);
 export const quantityUnitSchema = z.enum(["yd", "tons"]);
 
+export const orderLineTypeSchema = z.enum(["primary", "extra", "additive"]);
+export const orderLineStatusSchema = z.enum(["active", "fulfilled", "cancelled"]);
+
+// Client-facing input. The CLIENT does NOT pass projectLineId; the server
+// resolves or lazy-creates one from (lineType, productId, order's projectId).
+// unitPriceOverride is optional — if set, server creates a project_line at
+// that explicit price (stamped 'override' on source_price_scope).
+export const orderLineCreateSchema = z.object({
+  lineType: orderLineTypeSchema,
+  productId: z.string().min(1),
+  orderQty: z.number().min(0).nullable().optional(),
+  unit: z.string().min(1).max(20),
+  unitPriceOverride: z.number().min(0).optional(),
+  parentLineRef: z.number().int().min(0).nullable().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+});
+
+export const orderLineUpdateSchema = z.object({
+  orderQty: z.number().min(0).nullable().optional(),
+  unit: z.string().min(1).max(20).optional(),
+  status: orderLineStatusSchema.optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  reason: z.string().min(1).max(1000),
+  // unit_price deliberately absent — frozen. Repricing = cancel + re-add.
+});
+
+export type OrderLineCreateInput = z.infer<typeof orderLineCreateSchema>;
+export type OrderLineUpdateInput = z.infer<typeof orderLineUpdateSchema>;
+
 const pourTypeSchema = z.enum([
   "flatwork", "structural", "foundation", "walls",
   "paving", "grout", "other",
@@ -27,10 +56,15 @@ export const orderCreateSchema = z.object({
 
   // Customer, Project & Plant
   customerId: z.string().min(1),
-  projectId: z.string().min(1),
+  // projectId is optional. When omitted, the server lazily resolves (or
+  // creates) the customer's "Spot Sales" default project.
+  projectId: z.string().min(1).optional(),
   plantId: z.string().min(1),
-  mixId: z.string().min(1),
-  additiveIds: z.array(z.string()).default([]),
+
+  // Order lines — replaces legacy mixId + additiveIds. Must include at
+  // least one line of lineType='primary'. Server snapshots unit_price from
+  // the parent project_line at write time.
+  lines: z.array(orderLineCreateSchema).min(1, "An order needs at least one line."),
 
   // Quantity
   quantityOrdered: z.number().min(0),

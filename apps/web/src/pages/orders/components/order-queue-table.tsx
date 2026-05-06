@@ -128,7 +128,7 @@ export function OrderQueueTable({
                       {o.projectCode ?? "\u2014"}
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-muted-foreground text-xs">
-                      {o.mixName}
+                      {o.primaryMixName ?? "—"}
                     </TableCell>
                     <TableCell className="text-right">
                       <span className="font-medium">{o.quantityDelivered}</span>

@@ -1317,10 +1317,15 @@ export interface OrderListViewModel {
   projectName: string | null;
   plantId: string;
   plantName: string | null;
-  mixId: string;
-  mixName: string;
+
+  // Primary product (derived from order_lines.lineType='primary' first row)
+  primaryMixId: string | null;
+  primaryMixName: string | null;
+  // Per-line catalog labels (derived from order_lines)
   additiveIds: string[];
   additiveNames: string[];
+  extraIds: string[];
+  extraNames: string[];
 
   // Quantity
   quantityOrdered: number;
@@ -1367,7 +1372,25 @@ export interface OrderListViewModel {
   lastUpdateLabel: string;
 }
 
-/** Extended order detail with lifecycle and copilot fields. */
+/** Per-order-line view-model used in the detail and create-form UIs. */
+export interface OrderLineViewModel {
+  id: string;
+  lineNo: number;
+  lineType: import("./entities").OrderLineType;
+  productId: string;
+  productLabel: string;
+  projectLineId: string;
+  parentOrderLineId: string | null;
+  orderQty: number | null;
+  unit: string;
+  unitPrice: number;
+  lineTotal: number;
+  deliveredQty: number;
+  status: import("./entities").OrderLineStatus;
+  notes: string | null;
+}
+
+/** Extended order detail with lifecycle, copilot fields, and order lines. */
 export interface OrderDetailViewModel extends OrderListViewModel {
   cancelledAt: Date | null;
   cancelReason: string | null;
@@ -1376,6 +1399,7 @@ export interface OrderDetailViewModel extends OrderListViewModel {
   createdByUserId: string | null;
   copilotReasoning: string | null;
   metadata: Record<string, unknown> | null;
+  lines: OrderLineViewModel[];
 }
 
 /** Row for the daily reconciliation view. */
