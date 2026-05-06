@@ -24,6 +24,7 @@ export * from "./repositories/project-line-config";
 export * from "./repositories/order-config";
 export * from "./repositories/order-line-config";
 export * from "./repositories/ticket-config";
+export * from "./repositories/ticket-line-config";
 export * from "./repositories/schedule-assignment";
 export * from "./repositories/plant-staffing-demand";
 export * from "./repositories/shift-template";

@@ -23,6 +23,8 @@ export function QueueAllDialog({
 }: QueueAllDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const remainingLoads = loadPlan.loads.filter((l) => l.status === "planned");
+  const primaryLine = order.lines.find((line) => line.lineType === "primary" && line.status !== "cancelled");
+  const includedLines = order.lines.filter((line) => line.status !== "cancelled" && line.lineType !== "primary");
 
   async function handleSubmit() {
     setSubmitting(true);
@@ -55,6 +57,10 @@ export function QueueAllDialog({
 
         <div className="rounded-md border p-3 text-sm">
           <div className="flex justify-between">
+            <span className="text-muted-foreground">Primary line</span>
+            <span className="max-w-48 truncate font-medium">{primaryLine?.productLabel ?? order.primaryMixName ?? "Pending"}</span>
+          </div>
+          <div className="flex justify-between">
             <span className="text-muted-foreground">Loads to queue</span>
             <span className="font-medium">{remainingLoads.length}</span>
           </div>
@@ -64,6 +70,19 @@ export function QueueAllDialog({
               {remainingLoads.reduce((sum, l) => sum + l.quantityYd, 0)} {order.quantityUnit}
             </span>
           </div>
+          {includedLines.length > 0 && (
+            <div className="mt-2 border-t pt-2">
+              <span className="text-muted-foreground">Included</span>
+              <div className="mt-1 space-y-1">
+                {includedLines.map((line) => (
+                  <div key={line.id} className="flex justify-between gap-3">
+                    <span className="truncate">{line.productLabel}</span>
+                    <span className="shrink-0 text-muted-foreground">{line.lineType}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <DialogFooter>

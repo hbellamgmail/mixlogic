@@ -1,6 +1,6 @@
 import type {
   CancelReason, Customer, Mix, Order, Plant, Project, RejectReason, ReturnReason, Ticket,
-  TicketDetailViewModel, TicketResponsibility, TicketTimelineEventViewModel,
+  TicketDetailViewModel, TicketLine, TicketLineViewModel, TicketResponsibility, TicketTimelineEventViewModel,
   TicketStatus, TicketUpdateInput, UiTone, Worker,
 } from "@dcop/types";
 
@@ -45,6 +45,7 @@ const statusPhaseMap: Record<string, TicketStatusPhase> = {
 
 function mapTicketDetail(
   ticket: Ticket,
+  ticketLines: TicketLine[],
   orderLookup: Map<string, Order>,
   customerLookup: Map<string, Customer>,
   projectLookup: Map<string, Project>,
@@ -73,6 +74,32 @@ function mapTicketDetail(
 
   const outcomeType = getEffectiveOutcomeType(ticket);
   const responsibility = getEffectiveResponsibility(ticket);
+  const lines: TicketLineViewModel[] = ticketLines.map((line) => {
+    const productLabel = line.productCodeSnapshot && line.productNameSnapshot
+      ? `${line.productCodeSnapshot} - ${line.productNameSnapshot}`
+      : line.productNameSnapshot ?? line.productCodeSnapshot ?? line.productId;
+
+    return {
+      id: line.id,
+      lineNo: line.lineNo,
+      lineType: line.lineType,
+      orderLineId: line.orderLineId,
+      projectLineId: line.projectLineId,
+      productId: line.productId,
+      productLabel,
+      plannedQty: line.plannedQty,
+      shippedQty: line.shippedQty,
+      dischargedQty: line.dischargedQty,
+      returnedQty: line.returnedQty,
+      billableQty: line.billableQty,
+      unit: line.unit,
+      unitPrice: line.unitPrice,
+      amount: line.amount,
+      source: line.source,
+      waived: line.waived,
+      notes: line.notes,
+    };
+  });
 
   return {
     // List fields
@@ -188,6 +215,8 @@ function mapTicketDetail(
     predictedWaitAtSite: ticket.predictedWaitAtSite,
     predictedRoundTrip: ticket.predictedRoundTrip,
 
+    lines,
+
     notes: ticket.notes,
   };
 }
@@ -250,18 +279,21 @@ export function useTicketDetail(ticketId: string) {
   const trucksQuery = trpc.truck.list.useQuery();
   const workersQuery = trpc.worker.list.useQuery();
   const mixesQuery = trpc.mix.list.useQuery();
+  const ticketLinesQuery = trpc.ticket.listLines.useQuery({ ticketId }, { enabled: !!ticketId });
   const extrasQuery = trpc.ticket.listExtras.useQuery({ ticketId }, { enabled: !!ticketId });
   const additivesQuery = trpc.ticket.listAdditives.useQuery({ ticketId }, { enabled: !!ticketId });
 
   const updateMut = trpc.ticket.update.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
+      utils.ticket.listLines.invalidate({ ticketId });
       utils.ticket.invalidate();
     },
   });
   const cancelMut = trpc.ticket.cancel.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
+      utils.ticket.listLines.invalidate({ ticketId });
       utils.ticket.invalidate();
       utils.order.invalidate();
     },
@@ -281,6 +313,7 @@ export function useTicketDetail(ticketId: string) {
   const transitionMut = trpc.ticket.transition.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
+      utils.ticket.listLines.invalidate({ ticketId });
       utils.ticket.invalidate();
       utils.order.invalidate();
     },
@@ -288,6 +321,7 @@ export function useTicketDetail(ticketId: string) {
   const markReturnedMut = trpc.ticket.markReturned.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
+      utils.ticket.listLines.invalidate({ ticketId });
       utils.ticket.invalidate();
       utils.order.invalidate();
     },
@@ -295,6 +329,7 @@ export function useTicketDetail(ticketId: string) {
   const markRejectedMut = trpc.ticket.markRejected.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
+      utils.ticket.listLines.invalidate({ ticketId });
       utils.ticket.invalidate();
       utils.order.invalidate();
     },
@@ -303,6 +338,7 @@ export function useTicketDetail(ticketId: string) {
   const voidMut = trpc.ticket.void.useMutation({
     onSuccess: () => {
       utils.ticket.getById.invalidate({ ticketId });
+      utils.ticket.listLines.invalidate({ ticketId });
       utils.ticket.invalidate();
       utils.order.invalidate();
     },
@@ -331,9 +367,10 @@ export function useTicketDetail(ticketId: string) {
   for (const m of mixesQuery.data ?? []) mixLookup.set(m.id, m);
 
   const rawTicket = ticketQuery.data as Ticket | undefined;
+  const rawTicketLines = ticketLinesQuery.data ?? [];
 
   const ticket: TicketDetailViewModel | null = rawTicket
-    ? mapTicketDetail(rawTicket, orderLookup, customerLookup, projectLookup, plantLookup, truckLookup, workerLookup, mixLookup, tz)
+    ? mapTicketDetail(rawTicket, rawTicketLines, orderLookup, customerLookup, projectLookup, plantLookup, truckLookup, workerLookup, mixLookup, tz)
     : null;
 
   const timeline: TicketTimelineEventViewModel[] = rawTicket ? buildTimeline(rawTicket, tz) : [];
@@ -346,8 +383,8 @@ export function useTicketDetail(ticketId: string) {
     isLoading:
       ticketQuery.isLoading || ordersQuery.isLoading || customersQuery.isLoading ||
       projectsQuery.isLoading || plantsQuery.isLoading || trucksQuery.isLoading ||
-      workersQuery.isLoading || mixesQuery.isLoading,
-    error: ticketQuery.error,
+      workersQuery.isLoading || mixesQuery.isLoading || ticketLinesQuery.isLoading,
+    error: ticketQuery.error || ticketLinesQuery.error,
     updateTicket: (input: TicketUpdateInput) => updateMut.mutateAsync({ ticketId, ...input }),
     cancelTicket: (reason: CancelReason, notes?: string) =>
       cancelMut.mutateAsync({ ticketId, reason, notes }),

@@ -105,14 +105,16 @@ export const orderCreateSchema = z.object({
   metadata: z.record(z.unknown()).nullable().optional(),
 });
 
-export const orderUpdateSchema = orderCreateSchema.partial().extend({
+export const orderHeaderUpdateSchema = orderCreateSchema.omit({ lines: true }).partial();
+
+export const orderUpdateSchema = orderHeaderUpdateSchema.extend({
   // Lifecycle fields settable by cancel/hold/resume mutations
   cancelledAt: z.coerce.date().nullable().optional(),
   cancelReason: z.string().max(2000).nullable().optional(),
   holdReason: z.string().max(2000).nullable().optional(),
   releasedAt: z.coerce.date().nullable().optional(),
   heldAt: z.coerce.date().nullable().optional(),
-});
+}).strict();
 
 export type OrderCreateInput = z.infer<typeof orderCreateSchema>;
 export type OrderUpdateInput = z.infer<typeof orderUpdateSchema>;

@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 
 import type {
   OrderLine,
@@ -109,6 +109,7 @@ export interface OrderLineAddArgs {
 export interface OrderLineConfigRepository {
   getById(lineId: string, tenantId: string): Promise<OrderLine | null>;
   listByOrder(orderId: string, tenantId: string): Promise<OrderLine[]>;
+  listByOrderIds(orderIds: string[], tenantId: string): Promise<OrderLine[]>;
   /**
    * Append a new line to an existing order. Caller must already have
    * resolved/created the parent project_line and snapshotted unit_price.
@@ -123,6 +124,8 @@ export interface OrderLineConfigRepository {
   cancel(lineId: string, tenantId: string): Promise<OrderLine | null>;
   /** For the future ticket-line auto-slicer: bump delivered_qty as tickets complete. */
   bumpDeliveredQty(lineId: string, tenantId: string, delta: number): Promise<void>;
+  /** Replace delivered_qty for every order line on an order from ticket-line rollups. */
+  setDeliveredQtysForOrder(orderId: string, tenantId: string, deliveredByLineId: Record<string, number>): Promise<void>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -156,6 +159,21 @@ export function createOrderLineConfigRepository(clients: DatabaseClients): Order
           isNull(orderLines.deletedAt),
         ))
         .orderBy(asc(orderLines.lineNo));
+      return rows.map(mapOrderLine);
+    },
+
+    async listByOrderIds(orderIds, tenantId) {
+      if (orderIds.length === 0) return [];
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select()
+        .from(orderLines)
+        .where(and(
+          inArray(orderLines.orderId, orderIds),
+          eq(orderLines.tenantId, tenantId),
+          isNull(orderLines.deletedAt),
+        ))
+        .orderBy(asc(orderLines.orderId), asc(orderLines.lineNo));
       return rows.map(mapOrderLine);
     },
 
@@ -247,6 +265,35 @@ export function createOrderLineConfigRepository(clients: DatabaseClients): Order
           eq(orderLines.tenantId, tenantId),
           isNull(orderLines.deletedAt),
         ));
+    },
+
+    async setDeliveredQtysForOrder(orderId, tenantId, deliveredByLineId) {
+      const db = requireDatabase(clients);
+      const rows = await db
+        .select({ id: orderLines.id })
+        .from(orderLines)
+        .where(and(
+          eq(orderLines.orderId, orderId),
+          eq(orderLines.tenantId, tenantId),
+          isNull(orderLines.deletedAt),
+        ));
+
+      await db.transaction(async (tx) => {
+        for (const row of rows) {
+          const deliveredQty = deliveredByLineId[row.id] ?? 0;
+          await tx
+            .update(orderLines)
+            .set({
+              deliveredQty: String(deliveredQty),
+              updatedAt: new Date(),
+            })
+            .where(and(
+              eq(orderLines.id, row.id),
+              eq(orderLines.tenantId, tenantId),
+              isNull(orderLines.deletedAt),
+            ));
+        }
+      });
     },
   };
 }

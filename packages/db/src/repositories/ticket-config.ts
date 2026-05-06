@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 
 import type {
   Ticket,
@@ -7,12 +7,20 @@ import type {
   TicketCreateInput,
   TicketExtra,
   TicketExtraCreateInput,
+  TicketLine,
+  TicketLineCreateInput,
   TicketUpdateInput,
 } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
-import { ticketAdditives, ticketExtras, tickets } from "../schema";
+import { ticketAdditives, ticketExtras, ticketLines, tickets } from "../schema";
 import { mapTicket, mapTicketAdditive, mapTicketExtra, type ListOptions } from "./mappers";
+import { insertTicketLineInTx } from "./ticket-line-config";
+
+export interface TicketLineEntry {
+  id: string;
+  input: TicketLineCreateInput;
+}
 
 export interface TicketConfigRepository {
   getById(ticketId: string, tenantId: string): Promise<Ticket | null>;
@@ -21,6 +29,13 @@ export interface TicketConfigRepository {
   listByDriver(driverId: string, tenantId: string): Promise<Ticket[]>;
   listByStatus(tenantId: string, status: string): Promise<Ticket[]>;
   create(id: string, tenantId: string, ticketNumber: string, data: TicketCreateInput): Promise<Ticket>;
+  createWithLines(
+    id: string,
+    tenantId: string,
+    ticketNumber: string,
+    data: TicketCreateInput,
+    lineEntries: TicketLineEntry[],
+  ): Promise<{ ticket: Ticket; lines: TicketLine[] }>;
   update(ticketId: string, tenantId: string, data: TicketUpdateInput): Promise<Ticket | null>;
   softDelete(ticketId: string, tenantId: string): Promise<boolean>;
 
@@ -139,6 +154,72 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
       return mapTicket(row);
     },
 
+    async createWithLines(id, tenantId, ticketNumber, data, lineEntries) {
+      const mixId = data.mixId;
+      if (!mixId) {
+        throw new Error("ticket.createWithLines requires a resolved mixId.");
+      }
+      if (lineEntries.length === 0) {
+        throw new Error("ticket.createWithLines requires at least one ticket line.");
+      }
+
+      const db = requireDatabase(clients);
+      return db.transaction(async (tx) => {
+        const [ticketRow] = await tx
+          .insert(tickets)
+          .values({
+            id,
+            tenantId,
+            externalId: data.externalId ?? id,
+            ticketNumber,
+            orderId: data.orderId,
+            customerId: data.customerId,
+            projectId: data.projectId ?? null,
+            plantId: data.plantId,
+            truckId: data.truckId ?? null,
+            driverId: data.driverId ?? null,
+            mixId,
+            plantMixId: data.plantMixId ?? null,
+            loadNumber: data.loadNumber ?? null,
+            totalLoads: data.totalLoads ?? null,
+            quantityYd: data.quantityYd,
+            quantityOrdered: data.quantityOrdered ?? null,
+            quantityUnit: data.quantityUnit ?? "yd",
+            status: data.status ?? "scheduled",
+            billingStatus: data.billingStatus ?? "unbilled",
+            outcomeType: data.outcomeType ?? null,
+            responsibility: data.responsibility ?? "none",
+            scheduledTime: data.scheduledTime,
+            timeLimitForDischarge: data.timeLimitForDischarge ?? null,
+            createdBy: data.createdBy ?? "manual",
+            copilotReasoning: data.copilotReasoning ?? null,
+            copilotConfidence: data.copilotConfidence ?? null,
+            dispatcherOverride: data.dispatcherOverride ?? false,
+            overrideDetails: data.overrideDetails ?? null,
+            predictedEtaToSite: data.predictedEtaToSite ?? null,
+            predictedDrumTime: data.predictedDrumTime ?? null,
+            predictedWaitAtSite: data.predictedWaitAtSite ?? null,
+            predictedRoundTrip: data.predictedRoundTrip ?? null,
+            notes: data.notes ?? null,
+          })
+          .returning();
+
+        const lines: TicketLine[] = [];
+        for (let index = 0; index < lineEntries.length; index++) {
+          const entry = lineEntries[index]!;
+          lines.push(await insertTicketLineInTx(tx, {
+            id: entry.id,
+            tenantId,
+            ticketId: id,
+            lineNo: index + 1,
+            input: entry.input,
+          }));
+        }
+
+        return { ticket: mapTicket(ticketRow), lines };
+      });
+    },
+
     async update(ticketId, tenantId, data) {
       const db = requireDatabase(clients);
       const setData: Record<string, unknown> = { updatedAt: new Date() };
@@ -182,12 +263,46 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
       if (data.actualWeights !== undefined) setData.actualWeights = data.actualWeights ?? null;
       if (data.targetWeights !== undefined) setData.targetWeights = data.targetWeights ?? null;
 
-      const [row] = await db
-        .update(tickets)
-        .set(setData)
-        .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
-        .returning();
-      return row ? mapTicket(row) : null;
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(tickets)
+          .set(setData)
+          .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId), isNull(tickets.deletedAt)))
+          .returning();
+
+        if (!row) return null;
+
+        const lineSetData: Record<string, unknown> = { updatedAt: new Date() };
+        if (data.quantityBatched !== undefined) {
+          lineSetData.shippedQty = data.quantityBatched != null ? String(data.quantityBatched) : null;
+        }
+        if (data.quantityDischarged !== undefined) {
+          lineSetData.dischargedQty = data.quantityDischarged != null ? String(data.quantityDischarged) : null;
+        }
+        if (data.quantityReturned !== undefined) {
+          lineSetData.returnedQty = data.quantityReturned != null ? String(data.quantityReturned) : null;
+        }
+        if (data.fulfilledQuantityYd !== undefined) {
+          lineSetData.billableQty = data.fulfilledQuantityYd != null ? String(data.fulfilledQuantityYd) : null;
+          lineSetData.amount = data.fulfilledQuantityYd != null
+            ? sql`(${ticketLines.unitPrice} * ${String(data.fulfilledQuantityYd)})::numeric(12,2)`
+            : null;
+        }
+
+        if (Object.keys(lineSetData).length > 1) {
+          await tx
+            .update(ticketLines)
+            .set(lineSetData)
+            .where(and(
+              eq(ticketLines.ticketId, ticketId),
+              eq(ticketLines.tenantId, tenantId),
+              eq(ticketLines.lineType, "primary"),
+              isNull(ticketLines.deletedAt),
+            ));
+        }
+
+        return mapTicket(row);
+      });
     },
 
     async softDelete(ticketId, tenantId) {

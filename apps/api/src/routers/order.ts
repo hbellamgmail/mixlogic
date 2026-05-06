@@ -16,6 +16,7 @@ import { paginationInput, paginate } from "../lib/pagination";
 import { resolveOrCreateProjectLine } from "../lib/order-line-resolver";
 
 const SPOT_SALES_CODE_PREFIX = "SPOT-SALES";
+const orderUpdateInputSchema = z.object({ orderId: z.string() }).merge(orderUpdateSchema).strict();
 
 /**
  * Resolve (or lazy-create) the per-(tenant, customer) Spot Sales project.
@@ -120,6 +121,12 @@ export const orderRouter = router({
     .query(({ ctx, input }) =>
       ctx.repositories.orderLine.listByOrder(input.orderId, ctx.tenantId)),
 
+  /** Batch order_lines for list views. */
+  listLinesByOrderIds: permissionProcedure("orders", "read")
+    .input(z.object({ orderIds: z.array(z.string()) }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.orderLine.listByOrderIds(input.orderIds, ctx.tenantId)),
+
   create: permissionProcedure("orders", "write")
     .input(orderCreateSchema)
     .mutation(async ({ ctx, input }) => {
@@ -193,9 +200,9 @@ export const orderRouter = router({
       // 4. Resolve / create project_lines and snapshot unit_price per order_line.
       const deliveryDate = new Date(input.deliveryDate);
       const linesWithRefs: { id: string; projectLineId: string; unitPrice: number; parentOrderLineId: string | null; input: OrderLineCreateInput }[] = [];
-      // First pass: handle non-parented (lookup in input order)
       // parentLineRef on a child references the index of its parent in input.lines.
-      const inputIdToOrderLineId = new Map<number, string>();
+      // Pre-generate ids so forward parent references resolve deterministically.
+      const inputOrderLineIds = input.lines.map(() => generateId("orl"));
       for (let i = 0; i < input.lines.length; i++) {
         const line = input.lines[i];
         const resolved = await resolveOrCreateProjectLine(ctx, {
@@ -206,13 +213,11 @@ export const orderRouter = router({
           deliveryDate,
           line,
         });
-        const orderLineId = generateId("orl");
-        inputIdToOrderLineId.set(i, orderLineId);
         const parentOrderLineId = line.parentLineRef != null
-          ? inputIdToOrderLineId.get(line.parentLineRef) ?? null
+          ? inputOrderLineIds[line.parentLineRef]!
           : null;
         linesWithRefs.push({
-          id: orderLineId,
+          id: inputOrderLineIds[i]!,
           projectLineId: resolved.projectLine.id,
           unitPrice: resolved.unitPrice,
           parentOrderLineId,
@@ -245,6 +250,7 @@ export const orderRouter = router({
     .input(z.object({
       orderId: z.string(),
       line: orderLineCreateSchema,
+      parentOrderLineId: z.string().nullable().optional(),
       reason: z.string().max(1000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -253,6 +259,38 @@ export const orderRouter = router({
       const plant = await ctx.repositories.plant.getById(order!.plantId, ctx.tenantId);
 
       await validateLineProduct(ctx, input.line);
+      if (input.line.parentLineRef != null) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Use parentOrderLineId when adding a line to an existing order.",
+        });
+      }
+
+      const parentOrderLineId = input.parentOrderLineId ?? null;
+      if (input.line.lineType === "primary" && parentOrderLineId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Primary lines cannot have a parent." });
+      }
+      if (input.line.lineType === "additive" && !parentOrderLineId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Additive lines must attach to a primary mix line.",
+        });
+      }
+      if (parentOrderLineId) {
+        const parent = await ctx.repositories.orderLine.getById(parentOrderLineId, ctx.tenantId);
+        if (!parent || parent.orderId !== input.orderId) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Parent order line does not belong to this order.",
+          });
+        }
+        if (parent.lineType !== "primary" || parent.status !== "active") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Order lines can only attach to an active primary mix line.",
+          });
+        }
+      }
 
       const resolved = await resolveOrCreateProjectLine(ctx, {
         projectId: order!.projectId,
@@ -271,7 +309,7 @@ export const orderRouter = router({
           orderId: input.orderId,
           projectLineId: resolved.projectLine.id,
           unitPrice: resolved.unitPrice,
-          parentOrderLineId: null,
+          parentOrderLineId,
           createdBy: ctx.user?.id ?? null,
         },
         input.line,
@@ -371,7 +409,7 @@ export const orderRouter = router({
     }),
 
   update: permissionProcedure("orders", "write")
-    .input(z.object({ orderId: z.string() }).merge(orderUpdateSchema))
+    .input(orderUpdateInputSchema)
     .mutation(async ({ ctx, input }) => {
       const { orderId, ...data } = input;
       if (data.customerId) {

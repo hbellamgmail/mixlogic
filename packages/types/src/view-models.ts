@@ -1479,6 +1479,27 @@ export interface TicketListViewModel {
   lastUpdateLabel: string;
 }
 
+export interface TicketLineViewModel {
+  id: string;
+  lineNo: number;
+  lineType: import("./entities").TicketLineType;
+  orderLineId: string | null;
+  projectLineId: string | null;
+  productId: string;
+  productLabel: string;
+  plannedQty: number | null;
+  shippedQty: number | null;
+  dischargedQty: number | null;
+  returnedQty: number | null;
+  billableQty: number | null;
+  unit: string;
+  unitPrice: number | null;
+  amount: number | null;
+  source: import("./entities").TicketLineSource;
+  waived: boolean;
+  notes: string | null;
+}
+
 /** Full ticket detail with all timestamps, QC, exceptions. */
 export interface TicketDetailViewModel extends TicketListViewModel {
   plantMixId: string | null;
@@ -1549,6 +1570,8 @@ export interface TicketDetailViewModel extends TicketListViewModel {
   predictedDrumTime: number | null;
   predictedWaitAtSite: number | null;
   predictedRoundTrip: number | null;
+
+  lines: TicketLineViewModel[];
 
   // Notes
   notes: string | null;

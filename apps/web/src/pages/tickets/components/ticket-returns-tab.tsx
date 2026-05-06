@@ -47,7 +47,7 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
           <CardContent className="space-y-1">
             <Row label="Reason" value={ticket.returnReason ? returnReasonLabel(ticket.returnReason) : null} />
             <Row label="Disposition" value={ticket.returnDisposition ? capitalize(ticket.returnDisposition) : null} />
-            <Row label="Qty Returned" value={ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : null} />
+            <Row label="Returned Material" value={ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : "None"} />
             <Row label="Credited To Order" value={ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : null} />
             {ticket.returnNotes && (
               <div className="pt-2">

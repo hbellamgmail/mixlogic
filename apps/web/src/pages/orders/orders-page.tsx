@@ -1,4 +1,4 @@
-import type { OrderListViewModel, OrderCreateInput } from "@dcop/types";
+import type { OrderListViewModel, OrderCreateInput, OrderUpdateInput } from "@dcop/types";
 import { useCallback, useMemo, useState } from "react";
 import { ClipboardList, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -194,7 +194,7 @@ export function OrdersPage() {
     }
   }
 
-  async function handleUpdate(values: OrderCreateInput) {
+  async function handleUpdate(values: OrderUpdateInput) {
     if (!editingOrder) return;
     try {
       await updateOrder(editingOrder.id, values);
@@ -372,7 +372,7 @@ export function OrdersPage() {
 
       {/* Add Order sheet */}
       <Sheet open={addOpen} onOpenChange={setAddOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-xl">
+        <SheetContent side="right" className="w-full sm:max-w-4xl">
           <SheetHeader>
             <SheetTitle>New Order</SheetTitle>
             <SheetDescription>Create a new delivery order.</SheetDescription>

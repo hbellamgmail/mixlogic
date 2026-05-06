@@ -1,5 +1,5 @@
 import type {
-  Additive, Customer, Extra, Mix, Order, OrderCreateInput, OrderDetailViewModel, OrderLine, OrderLineViewModel,
+  Additive, Customer, Extra, Mix, Order, OrderDetailViewModel, OrderLine, OrderLineViewModel, OrderUpdateInput,
   Plant, Project, Ticket, TicketCreateInput, TicketListViewModel, Truck, UiTone, Worker,
 } from "@dcop/types";
 
@@ -394,7 +394,7 @@ export function useOrderDetail(orderId: string) {
       orderQuery.isLoading || ticketsQuery.isLoading || customersQuery.isLoading ||
       projectsQuery.isLoading || mixesQuery.isLoading,
     error: orderQuery.error || ticketsQuery.error,
-    updateOrder: (input: OrderCreateInput) => updateMut.mutateAsync({ orderId, ...input }),
+    updateOrder: (input: OrderUpdateInput) => updateMut.mutateAsync({ orderId, ...input }),
     cancelOrder: (reason: string) => cancelMut.mutateAsync({ orderId, reason }),
     holdOrder: (reason: string) => holdMut.mutateAsync({ orderId, reason }),
     resumeOrder: () => resumeMut.mutateAsync({ orderId }),

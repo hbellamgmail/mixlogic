@@ -1,7 +1,9 @@
-import type { Ticket } from "@dcop/types";
+import type { Order, OrderLine, Ticket, TicketLineCreateInput } from "@dcop/types";
 import {
   ticketCreateSchema,
   ticketUpdateSchema,
+  ticketLineCreateSchema,
+  ticketLineUpdateSchema,
   ticketExtraCreateSchema,
   ticketAdditiveCreateSchema,
   ticketStatusSchema,
@@ -15,6 +17,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { router, permissionProcedure, assertPlantInScope } from "../lib/trpc";
+import type { Context } from "../context";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import {
@@ -232,10 +235,19 @@ function buildExceptionOutcomeUpdate(args: {
 async function recalcDelivered(
   orderId: string,
   tenantId: string,
-  repos: { order: { update: Function }; ticket: { listByOrder: Function } },
+  repos: {
+    order: { update: Function };
+    ticket: { listByOrder: Function };
+    ticketLine?: { billableQtyByOrderLine: Function };
+    orderLine?: { setDeliveredQtysForOrder: Function };
+  },
 ) {
   const orderTickets = await repos.ticket.listByOrder(orderId, tenantId);
   const total = getTotalFulfilledQuantity(orderTickets);
+  if (repos.ticketLine && repos.orderLine) {
+    const deliveredByLineId = await repos.ticketLine.billableQtyByOrderLine(orderId, tenantId);
+    await repos.orderLine.setDeliveredQtysForOrder(orderId, tenantId, deliveredByLineId);
+  }
   await repos.order.update(orderId, tenantId, { quantityDelivered: total });
   return total;
 }
@@ -271,6 +283,119 @@ async function resolveDefaultPlantId(
   // 4. First plant in tenant
   const plants = await repos.plant.listByTenant(tenantId);
   return plants.length > 0 ? plants[0].id : null;
+}
+
+function selectPrimaryOrderLine(
+  orderLines: OrderLine[],
+  primaryOrderLineId?: string,
+): OrderLine {
+  const activePrimaryLines = orderLines.filter((line) => line.lineType === "primary" && line.status !== "cancelled");
+  const primaryLine = primaryOrderLineId
+    ? activePrimaryLines.find((line) => line.id === primaryOrderLineId)
+    : activePrimaryLines[0];
+
+  if (!primaryLine) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: primaryOrderLineId
+        ? "Selected primary order line is not active on this order."
+        : "Order has no primary mix line; cannot dispatch ticket.",
+    });
+  }
+
+  if (!primaryOrderLineId && activePrimaryLines.length > 1) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Order has multiple primary mix lines; select primaryOrderLineId before creating a ticket.",
+    });
+  }
+
+  return primaryLine;
+}
+
+function selectTicketOrderLines(orderLines: OrderLine[], primaryLine: OrderLine): OrderLine[] {
+  const activeLines = orderLines.filter((line) => line.status !== "cancelled");
+  const primaryCount = activeLines.filter((line) => line.lineType === "primary").length;
+
+  return activeLines.filter((line) => {
+    if (line.id === primaryLine.id) return true;
+    if (line.parentOrderLineId === primaryLine.id) return true;
+    if (primaryCount === 1 && line.lineType !== "primary" && !line.parentOrderLineId) return true;
+    if (line.lineType === "extra" && !line.parentOrderLineId) return true;
+    return false;
+  });
+}
+
+function plannedQtyForTicketLine(order: Order, line: OrderLine, ticketQty: number): number | null {
+  if (line.lineType === "primary") return ticketQty;
+  if (line.lineType === "additive" && line.unit === order.quantityUnit) return ticketQty;
+  if (line.lineType === "extra" && ["load", "each"].includes(line.unit)) return 1;
+  return line.orderQty ?? null;
+}
+
+function projectLineTypeForTicketLine(lineType: "primary" | "additive" | "extra") {
+  return lineType === "primary" ? "mix" : lineType;
+}
+
+async function getTicketLineSnapshot(
+  ctx: Context,
+  line: Pick<OrderLine, "lineType" | "productId">,
+): Promise<{ code: string | null; name: string | null }> {
+  if (line.lineType === "primary") {
+    const mix = await ctx.repositories.mix.getById(line.productId, ctx.tenantId);
+    return { code: mix?.code ?? null, name: mix?.name ?? null };
+  }
+  if (line.lineType === "additive") {
+    const additive = await ctx.repositories.additive.getById(line.productId, ctx.tenantId);
+    return { code: additive?.code ?? null, name: additive?.name ?? null };
+  }
+
+  const extra = await ctx.repositories.extra.getById(line.productId, ctx.tenantId);
+  return { code: extra?.code ?? null, name: extra?.name ?? null };
+}
+
+async function buildTicketLineEntries(
+  ctx: Context,
+  args: {
+    order: Order;
+    orderLines: OrderLine[];
+    primaryLine: OrderLine;
+    ticketQuantity: number;
+    quantityUnit: string;
+  },
+): Promise<{ id: string; input: TicketLineCreateInput }[]> {
+  const selectedLines = selectTicketOrderLines(args.orderLines, args.primaryLine);
+  const entries: { id: string; input: TicketLineCreateInput }[] = [];
+
+  for (const line of selectedLines) {
+    const snapshot = await getTicketLineSnapshot(ctx, line);
+    const plannedQty = plannedQtyForTicketLine(args.order, line, args.ticketQuantity);
+
+    entries.push({
+      id: generateId("tln"),
+      input: {
+        lineType: line.lineType,
+        orderLineId: line.id,
+        projectLineId: line.projectLineId,
+        productId: line.productId,
+        productCodeSnapshot: snapshot.code,
+        productNameSnapshot: snapshot.name,
+        plannedQty,
+        shippedQty: null,
+        dischargedQty: null,
+        returnedQty: null,
+        billableQty: null,
+        unit: line.lineType === "primary" ? args.quantityUnit : line.unit,
+        unitPrice: line.unitPrice,
+        amount: null,
+        source: "order_line",
+        waived: false,
+        notes: line.notes,
+      },
+    });
+  }
+
+  return entries;
 }
 
 export const ticketRouter = router({
@@ -311,6 +436,116 @@ export const ticketRouter = router({
     .input(z.object({ status: z.string() }))
     .query(({ ctx, input }) =>
       ctx.repositories.ticket.listByStatus(ctx.tenantId, input.status)),
+
+  listLines: permissionProcedure("dispatch", "read")
+    .input(z.object({ ticketId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+      return ctx.repositories.ticketLine.listByTicket(input.ticketId, ctx.tenantId);
+    }),
+
+  listLinesByTicketIds: permissionProcedure("dispatch", "read")
+    .input(z.object({ ticketIds: z.array(z.string()) }))
+    .query(({ ctx, input }) =>
+      ctx.repositories.ticketLine.listByTicketIds(input.ticketIds, ctx.tenantId)),
+
+  addLine: permissionProcedure("dispatch", "write")
+    .input(z.object({ ticketId: z.string(), line: ticketLineCreateSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
+      if (!ticket) throwNotFound("Ticket", input.ticketId);
+
+      if (input.line.lineType === "primary") {
+        const existing = await ctx.repositories.ticketLine.listByTicket(input.ticketId, ctx.tenantId);
+        if (existing.some((line) => line.lineType === "primary")) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "V1 tickets support only one primary line." });
+        }
+      }
+
+      if (input.line.orderLineId) {
+        const orderLine = await ctx.repositories.orderLine.getById(input.line.orderLineId, ctx.tenantId);
+        if (!orderLine || orderLine.orderId !== ticket.orderId) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Order line does not belong to this ticket's order." });
+        }
+        if (orderLine.lineType !== input.line.lineType || orderLine.productId !== input.line.productId) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket line product must match its order line." });
+        }
+        if (
+          orderLine.projectLineId &&
+          input.line.projectLineId &&
+          input.line.projectLineId !== orderLine.projectLineId
+        ) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket line project lineage must match its order line." });
+        }
+      }
+
+      if (input.line.projectLineId) {
+        const projectLine = await ctx.repositories.projectLine.getById(input.line.projectLineId, ctx.tenantId);
+        if (!projectLine) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Project line not found." });
+        }
+        if (ticket.projectId && projectLine.projectId !== ticket.projectId) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Project line does not belong to this ticket's project." });
+        }
+        if (
+          projectLine.lineType !== projectLineTypeForTicketLine(input.line.lineType) ||
+          projectLine.productId !== input.line.productId
+        ) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Ticket line product must match its project line." });
+        }
+      }
+
+      if (input.line.lineType === "primary") {
+        const mix = await ctx.repositories.mix.getById(input.line.productId, ctx.tenantId);
+        if (!mix) throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${input.line.productId} not found.` });
+      } else if (input.line.lineType === "additive") {
+        const additive = await ctx.repositories.additive.getById(input.line.productId, ctx.tenantId);
+        if (!additive) throw new TRPCError({ code: "BAD_REQUEST", message: `Additive ${input.line.productId} not found.` });
+      } else {
+        const extra = await ctx.repositories.extra.getById(input.line.productId, ctx.tenantId);
+        if (!extra) throw new TRPCError({ code: "BAD_REQUEST", message: `Extra ${input.line.productId} not found.` });
+      }
+
+      const line = await ctx.repositories.ticketLine.create(
+        generateId("tln"),
+        input.ticketId,
+        ctx.tenantId,
+        input.line,
+      );
+      if (line.orderLineId && line.billableQty != null) {
+        await recalcDelivered(ticket.orderId, ctx.tenantId, ctx.repositories);
+      }
+      ctx.publish(["tickets"]);
+      return line;
+    }),
+
+  updateLine: permissionProcedure("dispatch", "write")
+    .input(z.object({ lineId: z.string(), changes: ticketLineUpdateSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const line = await ctx.repositories.ticketLine.update(input.lineId, ctx.tenantId, input.changes);
+      if (!line) throwNotFound("TicketLine", input.lineId);
+
+      let ticket: Ticket | null = null;
+      if (line.lineType === "primary") {
+        const ticketPatch: Record<string, unknown> = {};
+        if (input.changes.shippedQty !== undefined) ticketPatch.quantityBatched = input.changes.shippedQty;
+        if (input.changes.dischargedQty !== undefined) ticketPatch.quantityDischarged = input.changes.dischargedQty;
+        if (input.changes.returnedQty !== undefined) ticketPatch.quantityReturned = input.changes.returnedQty;
+        if (input.changes.billableQty !== undefined) ticketPatch.fulfilledQuantityYd = input.changes.billableQty;
+        if (Object.keys(ticketPatch).length > 0) {
+          ticket = await ctx.repositories.ticket.getById(line.ticketId, ctx.tenantId);
+          if (ticket) await ctx.repositories.ticket.update(line.ticketId, ctx.tenantId, ticketPatch);
+        }
+      }
+
+      if (line.orderLineId && input.changes.billableQty !== undefined) {
+        ticket ??= await ctx.repositories.ticket.getById(line.ticketId, ctx.tenantId);
+        if (ticket) await recalcDelivered(ticket.orderId, ctx.tenantId, ctx.repositories);
+      }
+      ctx.publish(["tickets"]);
+      return line;
+    }),
 
   // -- Driver hours (computed from tickets) --
 
@@ -403,15 +638,8 @@ export const ticketRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "No plant found. Please configure a default plant." });
       }
 
-      // Resolve the primary mix from the order's first 'primary' order_line.
       const orderLines = await ctx.repositories.orderLine.listByOrder(order.id, ctx.tenantId);
-      const primaryLine = orderLines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
-      if (!primaryLine) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Order has no primary mix line; cannot queue loads.",
-        });
-      }
+      const primaryLine = selectPrimaryOrderLine(orderLines);
       const mix = await ctx.repositories.mix.getById(primaryLine.productId, ctx.tenantId);
       if (!mix) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${primaryLine.productId} not found.` });
@@ -422,8 +650,15 @@ export const ticketRouter = router({
       for (const load of input.loads) {
         const id = generateId("tkt");
         const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
+        const lineEntries = await buildTicketLineEntries(ctx, {
+          order,
+          orderLines,
+          primaryLine,
+          ticketQuantity: load.quantityYd,
+          quantityUnit: order.quantityUnit,
+        });
         try {
-          const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
+          const { ticket } = await ctx.repositories.ticket.createWithLines(id, ctx.tenantId, ticketNumber, {
             orderId: order.id,
             customerId: order.customerId,
             projectId: order.projectId ?? undefined,
@@ -439,7 +674,7 @@ export const ticketRouter = router({
             scheduledTime: load.scheduledTime,
             status: determineInitialStatus(),
             createdBy: "manual",
-          });
+          }, lineEntries);
           created.push(ticket);
         } catch (err) {
           handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
@@ -615,18 +850,18 @@ export const ticketRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `Truck ${input.truckId} not found.` });
         }
       }
-      // Resolve mixId: explicit input wins; otherwise derive from order's primary order_line.
-      let mixId = input.mixId;
-      if (!mixId) {
-        const lines = await ctx.repositories.orderLine.listByOrder(input.orderId, ctx.tenantId);
-        const primaryLine = lines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
-        if (!primaryLine) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Order has no primary mix line; cannot dispatch ticket.",
-          });
-        }
-        mixId = primaryLine.productId;
+      const orderLines = await ctx.repositories.orderLine.listByOrder(input.orderId, ctx.tenantId);
+      const primaryLine = input.mixId && !input.primaryOrderLineId
+        ? selectPrimaryOrderLine(
+            orderLines.filter((line) => line.lineType !== "primary" || line.productId === input.mixId),
+          )
+        : selectPrimaryOrderLine(orderLines, input.primaryOrderLineId);
+      const mixId = primaryLine.productId;
+      if (input.mixId && input.mixId !== mixId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "mixId must match the selected primary order line.",
+        });
       }
       const mix = await ctx.repositories.mix.getById(mixId, ctx.tenantId);
       if (!mix) {
@@ -672,13 +907,20 @@ export const ticketRouter = router({
       const id = generateId("tkt");
       const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
       const now = new Date();
+      const lineEntries = await buildTicketLineEntries(ctx, {
+        order,
+        orderLines,
+        primaryLine,
+        ticketQuantity: input.quantityYd,
+        quantityUnit: input.quantityUnit ?? order.quantityUnit,
+      });
       try {
-        let created = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
+        let { ticket: created } = await ctx.repositories.ticket.createWithLines(id, ctx.tenantId, ticketNumber, {
           ...input,
           mixId,
           driverId: effectiveDriverId,
           status: initialStatus,
-        });
+        }, lineEntries);
 
         // If assigned, set assignedTime and sync truck
         if (initialStatus === "assigned" && input.truckId) {
@@ -725,9 +967,11 @@ export const ticketRouter = router({
       }
 
       // Validate all unique FKs
+      const ordersById = new Map<string, Order>();
       for (const oid of orderIds) {
         const order = await ctx.repositories.order.getById(oid, ctx.tenantId);
         if (!order) throw new TRPCError({ code: "BAD_REQUEST", message: `Order ${oid} not found.` });
+        ordersById.set(oid, order);
       }
       for (const cid of customerIds) {
         const customer = await ctx.repositories.customer.getById(cid, ctx.tenantId);
@@ -754,29 +998,54 @@ export const ticketRouter = router({
         if (!project) throw new TRPCError({ code: "BAD_REQUEST", message: `Project ${pid} not found.` });
       }
 
-      // Create all tickets — derive missing mixId from the order's primary order_line.
-      const primaryMixByOrder = new Map<string, string>();
+      // Create all tickets — derive product lines from each order's primary order_line.
+      const orderLinesByOrder = new Map<string, OrderLine[]>();
+      const primaryLineByOrder = new Map<string, OrderLine>();
       for (const oid of orderIds) {
         const lines = await ctx.repositories.orderLine.listByOrder(oid, ctx.tenantId);
-        const primary = lines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
-        if (primary) primaryMixByOrder.set(oid, primary.productId);
+        orderLinesByOrder.set(oid, lines);
+        const firstTicketForOrder = input.tickets.find((ticket) => ticket.orderId === oid);
+        const primary = firstTicketForOrder?.mixId && !firstTicketForOrder.primaryOrderLineId
+          ? selectPrimaryOrderLine(lines.filter((line) => line.lineType !== "primary" || line.productId === firstTicketForOrder.mixId))
+          : selectPrimaryOrderLine(lines, firstTicketForOrder?.primaryOrderLineId);
+        const mix = await ctx.repositories.mix.getById(primary.productId, ctx.tenantId);
+        if (!mix) throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${primary.productId} not found.` });
+        primaryLineByOrder.set(oid, primary);
       }
       const created = [];
       for (const t of input.tickets) {
-        const resolvedMixId = t.mixId ?? primaryMixByOrder.get(t.orderId);
-        if (!resolvedMixId) {
+        const order = ordersById.get(t.orderId);
+        const orderLines = orderLinesByOrder.get(t.orderId);
+        const primaryLine = t.primaryOrderLineId
+          ? selectPrimaryOrderLine(orderLines ?? [], t.primaryOrderLineId)
+          : primaryLineByOrder.get(t.orderId);
+        if (!order || !orderLines || !primaryLine) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: `Order ${t.orderId} has no primary mix line; cannot dispatch ticket.`,
           });
         }
+        const resolvedMixId = primaryLine.productId;
+        if (t.mixId && t.mixId !== resolvedMixId) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `Ticket mixId must match the selected primary order line for order ${t.orderId}.`,
+          });
+        }
+        const lineEntries = await buildTicketLineEntries(ctx, {
+          order,
+          orderLines,
+          primaryLine,
+          ticketQuantity: t.quantityYd,
+          quantityUnit: t.quantityUnit ?? order.quantityUnit,
+        });
         const id = generateId("tkt");
         const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
         try {
-          const ticket = await ctx.repositories.ticket.create(id, ctx.tenantId, ticketNumber, {
+          const { ticket } = await ctx.repositories.ticket.createWithLines(id, ctx.tenantId, ticketNumber, {
             ...t,
             mixId: resolvedMixId,
-          });
+          }, lineEntries);
           created.push(ticket);
         } catch (err) {
           handleUniqueConstraint(err, "A ticket with this ticket number or external ID already exists.");
@@ -943,6 +1212,7 @@ export const ticketRouter = router({
       assertCanSetInitialOutcome(ticket!, "mark returned", RETURNABLE_TICKET_STATUSES);
       const fulfilledQuantityYd = deriveReturnedFulfilledQuantity(ticket!, input.fulfilledQuantityYd);
       assertValidExceptionFulfilledQuantity(ticket!, fulfilledQuantityYd, "mark returned");
+      const returnedMaterialQty = Math.max(0, ticket!.quantityYd - fulfilledQuantityYd);
 
       const { updateData } = buildExceptionOutcomeUpdate({
         outcomeType: "returned",
@@ -953,8 +1223,9 @@ export const ticketRouter = router({
         returnReason: input.reason,
         fulfilledQuantityYd,
       });
+      const returnedUpdateData = { ...updateData, quantityReturned: returnedMaterialQty };
 
-      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+      const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, returnedUpdateData);
       const totalDelivered = await recalcDelivered(ticket!.orderId, ctx.tenantId, ctx.repositories);
       await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         cumulativeDelivered: totalDelivered,

@@ -1,4 +1,4 @@
-import type { OrderCreateInput, PlannedLoad, TicketCreateInput } from "@dcop/types";
+import type { OrderUpdateInput, PlannedLoad, TicketCreateInput } from "@dcop/types";
 import { computeLoadPlan } from "@dcop/types";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -121,7 +121,7 @@ export function OrderDetailPage() {
     );
   }, [order, tickets]);
 
-  async function handleUpdate(values: OrderCreateInput) {
+  async function handleUpdate(values: OrderUpdateInput) {
     try {
       await updateOrder(values);
       setEditOpen(false);

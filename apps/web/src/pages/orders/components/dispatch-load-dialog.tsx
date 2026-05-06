@@ -64,6 +64,8 @@ export function DispatchLoadDialog({
     { enabled: !!truckId },
   );
   const resolvedDriver = resolvedDriverQuery.data ?? null;
+  const primaryLine = order.lines.find((line) => line.lineType === "primary" && line.status !== "cancelled");
+  const includedLines = order.lines.filter((line) => line.status !== "cancelled" && line.lineType !== "primary");
 
   async function handleSubmit() {
     if (!plantId || !truckId) return;
@@ -114,7 +116,7 @@ export function DispatchLoadDialog({
             </div>
             <div>
               <span className="text-xs uppercase text-muted-foreground">Mix</span>
-              <p className="font-medium">{order.primaryMixName ?? "Pending"}</p>
+              <p className="font-medium">{primaryLine?.productLabel ?? order.primaryMixName ?? "Pending"}</p>
             </div>
             <div>
               <span className="text-xs uppercase text-muted-foreground">Quantity</span>
@@ -125,6 +127,20 @@ export function DispatchLoadDialog({
               <p className="font-medium">{formatTime(load.plannedArriveTime, timezone)}</p>
             </div>
           </div>
+
+          {includedLines.length > 0 && (
+            <div className="rounded-md border p-3 text-sm">
+              <p className="text-xs font-medium uppercase text-muted-foreground">Included Lines</p>
+              <div className="mt-2 space-y-1">
+                {includedLines.map((line) => (
+                  <div key={line.id} className="flex justify-between gap-3">
+                    <span className="truncate">{line.productLabel}</span>
+                    <span className="shrink-0 text-muted-foreground">{line.lineType}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Plant select — pre-filled from default */}
           <div className="space-y-1.5">

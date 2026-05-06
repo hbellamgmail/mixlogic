@@ -1,4 +1,4 @@
-import type { Order, Plant, Ticket, TicketAdditive, TicketExtra, Truck } from "@dcop/types";
+import type { Order, Plant, Ticket, TicketAdditive, TicketExtra, TicketLine, Truck } from "@dcop/types";
 import { getEffectiveTicketOutcomeType, getEffectiveTicketResponsibility } from "@dcop/types";
 
 export interface ListOptions {
@@ -6,7 +6,7 @@ export interface ListOptions {
   limit?: number;
 }
 
-import { orders, plants, ticketAdditives, ticketExtras, tickets, trucks } from "../schema";
+import { orders, plants, ticketAdditives, ticketExtras, ticketLines, tickets, trucks } from "../schema";
 
 export function mapTruck(row: typeof trucks.$inferSelect): Truck {
   return {
@@ -236,6 +236,35 @@ export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     predictedWaitAtSite: row.predictedWaitAtSite,
     predictedRoundTrip: row.predictedRoundTrip,
     notes: row.notes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
+  };
+}
+
+export function mapTicketLine(row: typeof ticketLines.$inferSelect): TicketLine {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    ticketId: row.ticketId,
+    lineNo: row.lineNo,
+    lineType: row.lineType as TicketLine["lineType"],
+    orderLineId: row.orderLineId ?? null,
+    projectLineId: row.projectLineId ?? null,
+    productId: row.productId,
+    productCodeSnapshot: row.productCodeSnapshot ?? null,
+    productNameSnapshot: row.productNameSnapshot ?? null,
+    plannedQty: row.plannedQty != null ? Number(row.plannedQty) : null,
+    shippedQty: row.shippedQty != null ? Number(row.shippedQty) : null,
+    dischargedQty: row.dischargedQty != null ? Number(row.dischargedQty) : null,
+    returnedQty: row.returnedQty != null ? Number(row.returnedQty) : null,
+    billableQty: row.billableQty != null ? Number(row.billableQty) : null,
+    unit: row.unit,
+    unitPrice: row.unitPrice != null ? Number(row.unitPrice) : null,
+    amount: row.amount != null ? Number(row.amount) : null,
+    source: row.source as TicketLine["source"],
+    waived: row.waived,
+    notes: row.notes ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,

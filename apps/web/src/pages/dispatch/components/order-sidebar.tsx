@@ -1,4 +1,4 @@
-import type { OrderCreateInput } from "@dcop/types";
+import type { OrderUpdateInput } from "@dcop/types";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -30,7 +30,7 @@ export function OrderSidebar({ orderId, onClose }: OrderSidebarProps) {
     updateOrder,
   } = useOrderDetail(orderId ?? "");
 
-  async function handleUpdate(values: OrderCreateInput) {
+  async function handleUpdate(values: OrderUpdateInput) {
     try {
       await updateOrder(values);
       toast.success("Order updated.");

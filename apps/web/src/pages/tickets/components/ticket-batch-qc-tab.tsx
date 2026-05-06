@@ -30,7 +30,7 @@ export function TicketBatchQcTab({ ticket }: TicketBatchQcTabProps) {
           <Row label="Qty Ordered" value={ticket.quantityOrdered != null ? `${ticket.quantityOrdered} ${ticket.quantityUnit}` : null} />
           <Row label="Qty Batched" value={ticket.quantityBatched != null ? `${ticket.quantityBatched} ${ticket.quantityUnit}` : null} />
           <Row label="Qty Discharged" value={ticket.quantityDischarged != null ? `${ticket.quantityDischarged} ${ticket.quantityUnit}` : null} />
-          <Row label="Qty Returned" value={ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : null} />
+          <Row label="Returned Material" value={ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : "None"} />
           <div className="my-2 border-t" />
           <Row label="Water Total" value={ticket.waterTotal != null ? `${ticket.waterTotal} gal` : null} />
           <Row label="Water Withheld" value={ticket.waterWithheld != null ? `${ticket.waterWithheld} gal` : null} />

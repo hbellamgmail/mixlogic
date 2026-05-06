@@ -800,6 +800,53 @@ export const tickets = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/*  Ticket Lines (per-ticket product fulfillment)                      */
+/* ------------------------------------------------------------------ */
+
+export const ticketLines = pgTable(
+  "ticket_lines",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    ticketId: text("ticket_id").notNull(),
+    lineNo: integer("line_no").notNull(),
+    lineType: text("line_type").notNull(),                         // 'primary' | 'additive' | 'extra'
+    orderLineId: text("order_line_id"),
+    projectLineId: text("project_line_id"),
+    productId: text("product_id").notNull(),
+    productCodeSnapshot: text("product_code_snapshot"),
+    productNameSnapshot: text("product_name_snapshot"),
+    plannedQty: numeric("planned_qty", { precision: 12, scale: 2 }),
+    shippedQty: numeric("shipped_qty", { precision: 12, scale: 2 }),
+    dischargedQty: numeric("discharged_qty", { precision: 12, scale: 2 }),
+    returnedQty: numeric("returned_qty", { precision: 12, scale: 2 }),
+    billableQty: numeric("billable_qty", { precision: 12, scale: 2 }),
+    unit: text("unit").notNull(),
+    unitPrice: numeric("unit_price", { precision: 10, scale: 2 }),
+    amount: numeric("amount", { precision: 12, scale: 2 }),
+    source: text("source").notNull().default("order_line"),         // 'order_line' | 'auto_applied' | 'manual' | 'adapter' | 'batch_import'
+    waived: boolean("waived").notNull().default(false),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => ({
+    tenantIdx: index("ticket_lines_tenant_idx").on(table.tenantId),
+    ticketIdx: index("ticket_lines_ticket_idx").on(table.ticketId),
+    ticketLineNoIdx: uniqueIndex("ticket_lines_ticket_lineno_idx").on(table.ticketId, table.lineNo),
+    tenantProductIdx: index("ticket_lines_tenant_product_idx").on(table.tenantId, table.productId),
+    orderLineIdx: index("ticket_lines_order_line_idx")
+      .on(table.orderLineId)
+      .where(sql`${table.orderLineId} IS NOT NULL`),
+    projectLineIdx: index("ticket_lines_project_line_idx")
+      .on(table.projectLineId)
+      .where(sql`${table.projectLineId} IS NOT NULL`),
+    lineTypeIdx: index("ticket_lines_line_type_idx").on(table.tenantId, table.lineType),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
 /*  Ticket Extras (surcharges/fees applied to a ticket)                */
 /* ------------------------------------------------------------------ */
 

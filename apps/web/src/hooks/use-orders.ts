@@ -1,5 +1,5 @@
 import type {
-  Additive, Customer, Extra, Mix, Plant, OrderCreateInput, OrderUpdateInput,
+  Additive, Customer, Extra, Mix, OrderLine, Plant, OrderCreateInput, OrderUpdateInput,
   OrderListViewModel, Project, Ticket,
 } from "@dcop/types";
 import { useMemo } from "react";
@@ -22,6 +22,14 @@ export function useOrders() {
 
   // Queries
   const ordersQuery = trpc.order.list.useQuery();
+  const orderIds = useMemo(
+    () => (ordersQuery.data ?? []).map((order) => order.id),
+    [ordersQuery.data],
+  );
+  const orderLinesQuery = trpc.order.listLinesByOrderIds.useQuery(
+    { orderIds },
+    { enabled: orderIds.length > 0 },
+  );
   const customersQuery = trpc.customer.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const projectsQuery = trpc.project.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
   const mixesQuery = trpc.mix.list.useQuery(undefined, { staleTime: REF_STALE_TIME });
@@ -70,6 +78,22 @@ export function useOrders() {
     return map;
   }, [plantsQuery.data]);
 
+  const extraLookup = useMemo(() => {
+    const map = new Map<string, Extra>();
+    for (const e of extrasQuery.data ?? []) map.set(e.id, e);
+    return map;
+  }, [extrasQuery.data]);
+
+  const linesByOrderId = useMemo(() => {
+    const map = new Map<string, OrderLine[]>();
+    for (const line of orderLinesQuery.data ?? []) {
+      const lines = map.get(line.orderId);
+      if (lines) lines.push(line);
+      else map.set(line.orderId, [line]);
+    }
+    return map;
+  }, [orderLinesQuery.data]);
+
   // Ticket count per order
   const ticketCountMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -82,9 +106,23 @@ export function useOrders() {
   // Map to view models
   const orders: OrderListViewModel[] = useMemo(() =>
     (ordersQuery.data ?? []).map((o) =>
-      mapOrderToViewModel(o, customerLookup, projectLookup, mixLookup, additiveLookup, ticketCountMap, tz, plantLookup),
+      mapOrderToViewModel(
+        o,
+        customerLookup,
+        projectLookup,
+        mixLookup,
+        additiveLookup,
+        ticketCountMap,
+        tz,
+        plantLookup,
+        linesByOrderId.get(o.id) ?? [],
+        extraLookup,
+      ),
     ),
-    [ordersQuery.data, customerLookup, projectLookup, mixLookup, additiveLookup, ticketCountMap, tz, plantLookup],
+    [
+      ordersQuery.data, customerLookup, projectLookup, mixLookup, additiveLookup,
+      ticketCountMap, tz, plantLookup, linesByOrderId, extraLookup,
+    ],
   );
 
   return {
@@ -96,10 +134,10 @@ export function useOrders() {
     extras: (extrasQuery.data ?? []) as Extra[],
     plants: plantsQuery.data ?? [],
     isLoading:
-      ordersQuery.isLoading || customersQuery.isLoading || projectsQuery.isLoading ||
+      ordersQuery.isLoading || orderLinesQuery.isLoading || customersQuery.isLoading || projectsQuery.isLoading ||
       mixesQuery.isLoading || additivesQuery.isLoading || plantsQuery.isLoading,
     error:
-      ordersQuery.error || customersQuery.error || projectsQuery.error ||
+      ordersQuery.error || orderLinesQuery.error || customersQuery.error || projectsQuery.error ||
       mixesQuery.error || additivesQuery.error || plantsQuery.error,
     addOrder: (input: OrderCreateInput) => createMut.mutateAsync(input),
     updateOrder: (orderId: string, input: OrderUpdateInput) =>

@@ -24,6 +24,15 @@ export const billingStatusSchema = z.enum([
   "credit_issued", "not_billable", "write_off", "review_required",
 ]);
 
+export const ticketLineTypeSchema = z.enum(["primary", "additive", "extra"]);
+export const ticketLineSourceSchema = z.enum([
+  "order_line",
+  "auto_applied",
+  "manual",
+  "adapter",
+  "batch_import",
+]);
+
 export const returnReasonSchema = z.enum([
   "over_ordered", "site_not_ready", "customer_cancelled",
   "mix_rejected", "drum_time_exceeded", "weather",
@@ -62,6 +71,7 @@ export const ticketCreateSchema = z.object({
   driverId: z.string().nullable().optional(),
   // Optional — server derives from the order's primary order_line if omitted.
   mixId: z.string().min(1).optional(),
+  primaryOrderLineId: z.string().min(1).optional(),
   plantMixId: z.string().nullable().optional(),
 
   // Load info
@@ -98,6 +108,38 @@ export const ticketCreateSchema = z.object({
 
   // Notes
   notes: z.string().max(5000).nullable().optional(),
+});
+
+export const ticketLineCreateSchema = z.object({
+  lineType: ticketLineTypeSchema,
+  orderLineId: z.string().min(1).nullable().optional(),
+  projectLineId: z.string().min(1).nullable().optional(),
+  productId: z.string().min(1),
+  productCodeSnapshot: z.string().nullable().optional(),
+  productNameSnapshot: z.string().nullable().optional(),
+  plannedQty: z.number().min(0).nullable().optional(),
+  shippedQty: z.number().min(0).nullable().optional(),
+  dischargedQty: z.number().min(0).nullable().optional(),
+  returnedQty: z.number().min(0).nullable().optional(),
+  billableQty: z.number().min(0).nullable().optional(),
+  unit: z.string().min(1).max(20),
+  unitPrice: z.number().min(0).nullable().optional(),
+  amount: z.number().min(0).nullable().optional(),
+  source: ticketLineSourceSchema.default("order_line"),
+  waived: z.boolean().default(false),
+  notes: z.string().max(2000).nullable().optional(),
+});
+
+export const ticketLineUpdateSchema = z.object({
+  plannedQty: z.number().min(0).nullable().optional(),
+  shippedQty: z.number().min(0).nullable().optional(),
+  dischargedQty: z.number().min(0).nullable().optional(),
+  returnedQty: z.number().min(0).nullable().optional(),
+  billableQty: z.number().min(0).nullable().optional(),
+  unitPrice: z.number().min(0).nullable().optional(),
+  amount: z.number().min(0).nullable().optional(),
+  waived: z.boolean().optional(),
+  notes: z.string().max(2000).nullable().optional(),
 });
 
 export const ticketUpdateSchema = z.object({
@@ -254,3 +296,5 @@ export type TicketUpdateInput = z.infer<typeof ticketUpdateSchema>;
 export type TicketTransitionInput = z.infer<typeof ticketTransitionSchema>;
 export type TicketExtraCreateInput = z.infer<typeof ticketExtraCreateSchema>;
 export type TicketAdditiveCreateInput = z.infer<typeof ticketAdditiveCreateSchema>;
+export type TicketLineCreateInput = z.input<typeof ticketLineCreateSchema>;
+export type TicketLineUpdateInput = z.infer<typeof ticketLineUpdateSchema>;

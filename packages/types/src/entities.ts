@@ -317,6 +317,40 @@ export interface Ticket {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Ticket lines                                                       */
+/* ------------------------------------------------------------------ */
+
+export type TicketLineType = "primary" | "additive" | "extra";
+export type TicketLineSource = "order_line" | "auto_applied" | "manual" | "adapter" | "batch_import";
+
+export interface TicketLine {
+  id: string;
+  tenantId: string;
+  ticketId: string;
+  lineNo: number;
+  lineType: TicketLineType;
+  orderLineId: string | null;
+  projectLineId: string | null;
+  productId: string;
+  productCodeSnapshot: string | null;
+  productNameSnapshot: string | null;
+  plannedQty: number | null;
+  shippedQty: number | null;
+  dischargedQty: number | null;
+  returnedQty: number | null;
+  billableQty: number | null;
+  unit: string;
+  unitPrice: number | null;
+  amount: number | null;
+  source: TicketLineSource;
+  waived: boolean;
+  notes: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+/* ------------------------------------------------------------------ */
 /*  Worker types & entity                                              */
 /* ------------------------------------------------------------------ */
 
