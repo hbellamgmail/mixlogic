@@ -148,7 +148,7 @@ export function ProjectForm({
   onSubmit,
   onCancel,
 }: ProjectFormProps) {
-  // Sold Products lines (Phase 2). Local state — only used on create; edits to existing
+  // Committed Products lines (Phase 2). Local state — only used on create; edits to existing
   // projects' lines happen on the detail page via add/update/cancel mutations.
   const [lines, setLines] = useState<ProjectLineDraft[]>([]);
 
@@ -493,11 +493,11 @@ export function ProjectForm({
           </div>
         </div>
 
-        {/* Sold Products (bid lines) — only on create. Edits to existing projects happen on the detail page. */}
+        {/* Committed Products (bid lines) — only on create. Edits to existing projects happen on the detail page. */}
         {!project && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sold Products</h3>
+              <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Committed Products</h3>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => addLine("mix")}>+ Add Mix</Button>
                 <Button type="button" variant="outline" size="sm" onClick={() => addLine("extra")}>+ Add Extra</Button>

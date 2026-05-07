@@ -32,7 +32,7 @@ export const specTypeSchema = z.enum(["performance", "dot", "proprietary"]);
 export const mixBusinessLineSchema = z.enum(["ready_mix", "asphalt"]);
 export const mixUnitOfMeasureSchema = z.enum(["yd", "ton"]);
 
-export const mixCreateSchema = z.object({
+const mixCreateBaseSchema = z.object({
   externalId: z.string().min(1).max(100).optional(),
   code: z.string().min(1).max(50),
   name: z.string().min(1).max(255),
@@ -49,7 +49,60 @@ export const mixCreateSchema = z.object({
   sortOrder: z.number().int().min(0).default(0),
 });
 
-export const mixUpdateSchema = mixCreateSchema.partial();
+function hasConcreteSpecs(specs: unknown): specs is z.infer<typeof concreteMixSpecsSchema> {
+  return typeof specs === "object" && specs !== null && "psiRating" in specs;
+}
+
+function hasAsphaltSpecs(specs: unknown): specs is z.infer<typeof asphaltMixSpecsSchema> {
+  return typeof specs === "object" && specs !== null && "binderGrade" in specs;
+}
+
+function validateMixContract(
+  data: {
+    businessLine?: z.infer<typeof mixBusinessLineSchema>;
+    unitOfMeasure?: z.infer<typeof mixUnitOfMeasureSchema>;
+    specs?: z.infer<typeof concreteMixSpecsSchema> | z.infer<typeof asphaltMixSpecsSchema>;
+  },
+  ctx: z.RefinementCtx,
+) {
+  if (data.businessLine === "ready_mix") {
+    if (data.unitOfMeasure !== undefined && data.unitOfMeasure !== "yd") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["unitOfMeasure"],
+        message: "Ready-mix designs must use yd as the unit of measure.",
+      });
+    }
+    if (data.specs !== undefined && !hasConcreteSpecs(data.specs)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["specs"],
+        message: "Ready-mix designs require concrete specs.",
+      });
+    }
+  }
+
+  if (data.businessLine === "asphalt") {
+    if (data.unitOfMeasure !== undefined && data.unitOfMeasure !== "ton") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["unitOfMeasure"],
+        message: "Asphalt designs must use ton as the unit of measure.",
+      });
+    }
+    if (data.specs !== undefined && !hasAsphaltSpecs(data.specs)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["specs"],
+        message: "Asphalt designs require asphalt specs.",
+      });
+    }
+  }
+}
+
+export const mixCreateSchema = mixCreateBaseSchema.superRefine(validateMixContract);
+
+export const mixUpdateSchema = mixCreateBaseSchema.partial().superRefine(validateMixContract);
 
 export type MixCreateInput = z.infer<typeof mixCreateSchema>;
 export type MixUpdateInput = z.infer<typeof mixUpdateSchema>;
@@ -73,7 +126,10 @@ export const plantMixCreateSchema = z.object({
   dotApprovalExpiry: z.coerce.date().nullable().optional(),
 });
 
-export const plantMixUpdateSchema = plantMixCreateSchema.partial();
+export const plantMixUpdateSchema = plantMixCreateSchema
+  .omit({ plantId: true, mixId: true })
+  .partial()
+  .strict();
 
 export type PlantMixCreateInput = z.infer<typeof plantMixCreateSchema>;
 export type PlantMixUpdateInput = z.infer<typeof plantMixUpdateSchema>;

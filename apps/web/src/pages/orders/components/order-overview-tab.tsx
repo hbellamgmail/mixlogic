@@ -1,7 +1,7 @@
 import type { OrderDetailViewModel } from "@dcop/types";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/card";
-import { capitalize } from "@/lib/format";
+import { capitalize, formatCurrency } from "@/lib/format";
 
 function DetailField({ label, value }: { label: string; value: string }) {
   return (
@@ -10,6 +10,10 @@ function DetailField({ label, value }: { label: string; value: string }) {
       <p className="mt-1 text-sm">{value}</p>
     </div>
   );
+}
+
+function formatQty(value: number | null | undefined, unit: string) {
+  return value == null ? "\u2014" : `${value} ${unit}`;
 }
 
 interface OrderOverviewTabProps {
@@ -43,9 +47,18 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
           </div>
           <DetailField label="Plant" value={order.plantName ?? "\u2014"} />
           <DetailField label="Order Type" value={capitalize(order.orderType)} />
-          <DetailField label="Site Contact" value={order.siteContactName ?? "\u2014"} />
-          <DetailField label="Site Phone" value={order.siteContactPhone ?? "\u2014"} />
+          <DetailField label="Site Contact" value={order.dispatchSiteContactName ?? "\u2014"} />
+          <DetailField label="Site Phone" value={order.dispatchSiteContactPhone ?? "\u2014"} />
+          <DetailField label="Site Address" value={order.siteAddressLabel ?? "\u2014"} />
+          <DetailField label="Max Truck Size" value={order.maxTruckSize ? capitalize(order.maxTruckSize) : "Standard"} />
+          <DetailField label="Travel Time" value={order.travelTimeMin != null ? `${order.travelTimeMin} min` : "\u2014"} />
         </div>
+        {order.accessNotes && (
+          <div className="mt-4">
+            <p className="text-xs font-medium uppercase text-muted-foreground">Access Notes</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm">{order.accessNotes}</p>
+          </div>
+        )}
       </Card>
 
       {/* Product */}
@@ -56,8 +69,8 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3">
           <DetailField label="Mix Design" value={order.primaryMixName ?? "—"} />
           <DetailField label="Business Line" value={capitalize(order.businessLine)} />
-          <DetailField label="Pour Type" value={order.pourTypeLabel ?? "\u2014"} />
-          <DetailField label="Placement Method" value={order.placementMethodLabel ?? "\u2014"} />
+          <DetailField label="Pour Type" value={order.dispatchPourTypeLabel ?? "\u2014"} />
+          <DetailField label="Placement Method" value={order.dispatchPlacementMethodLabel ?? "\u2014"} />
           {order.additiveNames.length > 0 && (
             <DetailField label="Additives" value={order.additiveNames.join(", ")} />
           )}
@@ -78,8 +91,9 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
                     <th className="px-3 py-2 text-left">#</th>
                     <th className="px-3 py-2 text-left">Type</th>
                     <th className="px-3 py-2 text-left">Product</th>
-                    <th className="px-3 py-2 text-right">Qty</th>
-                    <th className="px-3 py-2 text-left">Unit</th>
+                    <th className="px-3 py-2 text-right">Ordered</th>
+                    <th className="px-3 py-2 text-right">Delivered</th>
+                    <th className="px-3 py-2 text-right">Remaining</th>
                     <th className="px-3 py-2 text-right">Unit Price</th>
                     <th className="px-3 py-2 text-right">Line Total</th>
                     <th className="px-3 py-2 text-left">Status</th>
@@ -90,11 +104,19 @@ export function OrderOverviewTab({ order }: OrderOverviewTabProps) {
                     <tr key={l.id} className="border-t">
                       <td className="px-3 py-2 text-muted-foreground">{l.lineNo}</td>
                       <td className="px-3 py-2 capitalize">{l.lineType}</td>
-                      <td className="px-3 py-2">{l.productLabel}</td>
-                      <td className="px-3 py-2 text-right">{l.orderQty ?? "—"}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{l.unit}</td>
-                      <td className="px-3 py-2 text-right">${l.unitPrice.toFixed(2)}</td>
-                      <td className="px-3 py-2 text-right">${l.lineTotal.toFixed(2)}</td>
+                      <td className="px-3 py-2">
+                        <div>{l.productLabel}</div>
+                        {l.parentProductLabel && (
+                          <div className="text-xs text-muted-foreground">
+                            With {l.parentProductLabel}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right">{formatQty(l.orderQty, l.unit)}</td>
+                      <td className="px-3 py-2 text-right">{formatQty(l.deliveredQty, l.unit)}</td>
+                      <td className="px-3 py-2 text-right">{formatQty(l.remainingQty, l.unit)}</td>
+                      <td className="px-3 py-2 text-right">{formatCurrency(l.unitPrice)}</td>
+                      <td className="px-3 py-2 text-right">{formatCurrency(l.lineTotal)}</td>
                       <td className="px-3 py-2 capitalize">{l.status}</td>
                     </tr>
                   ))}

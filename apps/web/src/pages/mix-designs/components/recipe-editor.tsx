@@ -100,15 +100,19 @@ export function RecipeEditor({
     { enabled: !!plantId },
   );
 
-  const materialMap = new Map(materials.map((m) => [m.id, m]));
+  const materialMap = useMemo(
+    () => new Map(materials.map((m) => [m.id, m])),
+    [materials],
+  );
   const plantMaterials = plantMaterialsQuery.data ?? [];
-  const pmToMaterial = new Map(
-    plantMaterials.map((pm) => [pm.id, materialMap.get(pm.materialId)]),
+  const pmToMaterial = useMemo(
+    () => new Map(plantMaterials.map((pm) => [pm.id, materialMap.get(pm.materialId)])),
+    [plantMaterials, materialMap],
   );
 
   /* ---- Initialize lines from existing recipe ---- */
   useEffect(() => {
-    if (isLoaded || !existingQuery.data) return;
+    if (isLoaded || !existingQuery.data || !plantMaterialsQuery.data) return;
     const existing: RecipeLine[] = existingQuery.data.map((item: PlantMixMaterial) => {
       const mat = pmToMaterial.get(item.plantMaterialId);
       return {
@@ -124,7 +128,7 @@ export function RecipeEditor({
     });
     setLines(existing);
     setIsLoaded(true);
-  }, [existingQuery.data, isLoaded, pmToMaterial]);
+  }, [existingQuery.data, isLoaded, plantMaterialsQuery.data, pmToMaterial]);
 
   /* ---- Available (unused) plant materials ---- */
   const usedPmIds = new Set(lines.map((l) => l.plantMaterialId));
@@ -216,6 +220,7 @@ export function RecipeEditor({
   }
 
   const isDataLoading = existingQuery.isLoading || plantMaterialsQuery.isLoading;
+  const loadError = existingQuery.error || plantMaterialsQuery.error;
   const uomLabel = unitOfMeasure === "yd" ? "yd\u00B3" : "ton";
 
   /* ---- Render ---- */
@@ -233,6 +238,10 @@ export function RecipeEditor({
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {isDataLoading ? (
           <p className="py-12 text-center text-sm text-muted-foreground">Loading recipe...</p>
+        ) : loadError ? (
+          <p className="py-12 text-center text-sm text-destructive">
+            Failed to load recipe: {loadError.message}
+          </p>
         ) : lines.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <p className="text-sm font-medium">No materials yet</p>
@@ -263,7 +272,7 @@ export function RecipeEditor({
                             <span className="truncate font-medium text-sm">{line.materialName}</span>
                             <Badge
                               variant={typeBadgeVariant[line.materialType] ?? "secondary"}
-                              className="shrink-0 text-[10px]"
+                              className="shrink-0 text-xs"
                             >
                               {line.materialType.replace(/_/g, " ")}
                             </Badge>
@@ -281,7 +290,7 @@ export function RecipeEditor({
                       </div>
 
                       {/* Quantity row */}
-                      <div className="mt-2 flex items-center gap-2">
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:items-center">
                         <Input
                           type="number"
                           step="0.01"
@@ -290,14 +299,14 @@ export function RecipeEditor({
                           onChange={(e) =>
                             updateLine(index, "quantityPerUnit", parseFloat(e.target.value) || 0)
                           }
-                          className="h-8 w-28"
+                          className="h-8 w-full sm:w-28"
                           placeholder="0"
                         />
                         <Select
                           value={line.quantityUom}
                           onValueChange={(v) => updateLine(index, "quantityUom", v)}
                         >
-                          <SelectTrigger className="h-8 w-20">
+                          <SelectTrigger className="h-8 w-full sm:w-20">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -308,12 +317,12 @@ export function RecipeEditor({
                             ))}
                           </SelectContent>
                         </Select>
-                        <span className="text-xs text-muted-foreground">/ {uomLabel}</span>
+                        <span className="col-span-2 text-xs text-muted-foreground sm:col-span-1 sm:whitespace-nowrap">/ {uomLabel}</span>
                         <Input
                           value={line.notes ?? ""}
                           onChange={(e) => updateLine(index, "notes", e.target.value || null)}
                           placeholder="Notes"
-                          className="h-8 flex-1"
+                          className="col-span-2 h-8 min-w-0 sm:col-span-1 sm:flex-1"
                         />
                       </div>
                     </div>
@@ -375,11 +384,11 @@ export function RecipeEditor({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={isSaving}>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+          <Button variant="ghost" onClick={onCancel} disabled={isSaving} className="w-full sm:w-auto">
             Cancel
           </Button>
-          <Button onClick={handleSave} disabled={isSaving || isDataLoading}>
+          <Button onClick={handleSave} disabled={isSaving || isDataLoading || !!loadError} className="w-full sm:w-auto">
             {isSaving ? "Saving..." : "Save Recipe"}
           </Button>
         </div>

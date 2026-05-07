@@ -12,6 +12,8 @@ import type { DcopDatabase } from "../client";
 
 const LEGACY_EFFECTIVE_FROM = "2020-01-01";
 
+type SqlExecutor = Pick<DcopDatabase, "execute">;
+
 function genPriceId(): string {
   return `prc_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
 }
@@ -20,7 +22,7 @@ function genPriceId(): string {
  * Upsert or soft-delete the base-scope price for a mix.
  */
 export async function syncMixBasePrice(
-  db: DcopDatabase,
+  db: SqlExecutor,
   tenantId: string,
   mixId: string,
   pricePerUnit: number | null,
@@ -54,7 +56,7 @@ export async function syncMixBasePrice(
  * Upsert or soft-delete the plant-scope price for a mix at a specific plant.
  */
 export async function syncPlantMixPrice(
-  db: DcopDatabase,
+  db: SqlExecutor,
   tenantId: string,
   mixId: string,
   plantId: string,
@@ -88,7 +90,7 @@ export async function syncPlantMixPrice(
  * Upsert the base-scope price for an additive.
  */
 export async function syncAdditiveBasePrice(
-  db: DcopDatabase,
+  db: SqlExecutor,
   tenantId: string,
   additiveId: string,
   pricePerUnit: number,
@@ -108,7 +110,7 @@ export async function syncAdditiveBasePrice(
  * Upsert the base-scope price for an extra.
  */
 export async function syncExtraBasePrice(
-  db: DcopDatabase,
+  db: SqlExecutor,
   tenantId: string,
   extraId: string,
   calcRate: number,
@@ -132,7 +134,7 @@ export async function syncExtraBasePrice(
  * Retire all unified prices for a deleted product entity.
  */
 export async function retireUnifiedPricesByProduct(
-  db: DcopDatabase,
+  db: SqlExecutor,
   tenantId: string,
   productType: PriceProductType,
   productId: string,
@@ -151,7 +153,7 @@ export async function retireUnifiedPricesByProduct(
  * Retire unified prices that belong to a deleted scope entity.
  */
 export async function retireUnifiedPricesByScope(
-  db: DcopDatabase,
+  db: SqlExecutor,
   tenantId: string,
   scope: Exclude<PriceScope, "base">,
   scopeId: string,
@@ -170,7 +172,7 @@ export async function retireUnifiedPricesByScope(
  * Retire unified prices for a product at a specific scope entity.
  */
 export async function retireUnifiedPricesByProductScope(
-  db: DcopDatabase,
+  db: SqlExecutor,
   tenantId: string,
   productType: PriceProductType,
   productId: string,

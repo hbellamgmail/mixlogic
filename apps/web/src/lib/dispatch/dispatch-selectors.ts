@@ -2,11 +2,12 @@ import type {
   DispatchNextLoadViewModel,
   DispatchOrderState,
   FleetSidebarTruckViewModel,
+  LoadPlanPrimaryLineInput,
   Order,
   Ticket,
   TicketStatus,
 } from "@dcop/types";
-import { getEffectiveTicketOutcomeType } from "@dcop/types";
+import { computeLoadPlan, getEffectiveTicketOutcomeType } from "@dcop/types";
 
 import { dateStrInTimezone, formatTime } from "../format";
 
@@ -90,6 +91,8 @@ export function getDispatchPipelineSummary(
     | "truckId"
   >[],
   timezone?: string | null,
+  primaryLines: readonly LoadPlanPrimaryLineInput[] = [],
+  ticketPrimaryOrderLineIds: ReadonlyMap<string, string | null> = new Map(),
 ): DispatchPipelineSummary {
   const quantityInPipeline = tickets.reduce((sum, ticket) => {
     const outcomeType = getEffectiveTicketOutcomeType(ticket);
@@ -115,31 +118,48 @@ export function getDispatchPipelineSummary(
     };
   }
 
-  const loadSize = order.loadSize ?? 10;
-  const totalLoads = Math.max(1, Math.ceil(order.quantityOrdered / loadSize));
-  const existingLoadNumbers = tickets
-    .map((ticket) => ticket.loadNumber)
-    .filter((loadNumber): loadNumber is number => loadNumber != null);
-  const nextLoadNumber = existingLoadNumbers.length > 0
-    ? Math.max(...existingLoadNumbers) + 1
-    : 1;
-  const spacingMs = (order.loadSpacingMin ?? 15) * 60_000;
-  const scheduledTime = new Date(
-    new Date(order.requestedTime).getTime() + (nextLoadNumber - 1) * spacingMs,
+  const loadPlan = computeLoadPlan(
+    {
+      quantityOrdered: order.quantityOrdered,
+      fulfilledQuantity: order.quantityDelivered,
+      loadSize: order.loadSize,
+      loadSpacingMin: order.loadSpacingMin,
+      requestedTime: order.requestedTime,
+      primaryLines: primaryLines.length > 0 ? [...primaryLines] : undefined,
+    },
+    tickets.map((ticket) => ({
+      id: "id" in ticket ? String(ticket.id) : `${ticket.loadNumber ?? "unknown"}`,
+      ticketNumber: "ticketNumber" in ticket ? String(ticket.ticketNumber) : "",
+      loadNumber: ticket.loadNumber,
+      primaryOrderLineId: "id" in ticket ? (ticketPrimaryOrderLineIds.get(String(ticket.id)) ?? null) : null,
+      status: ticket.status,
+      quantityYd: ticket.quantityYd,
+      outcomeType: ticket.outcomeType,
+      voidedAt: ticket.voidedAt,
+    })),
   );
+  const nextLoad = loadPlan.loads.find((load) => load.status === "planned");
 
   return {
     quantityInPipeline,
     quantityRemaining,
     hasUnassignedQueuedTicket,
-    nextLoad: {
-      loadNumber: nextLoadNumber,
-      totalLoads,
-      loadLabel: formatDispatchLoadLabel(nextLoadNumber, totalLoads),
-      quantityYd: Math.min(loadSize, quantityRemaining),
-      scheduledTime,
-      scheduledTimeLabel: formatTime(scheduledTime, timezone),
-    },
+    nextLoad: nextLoad
+      ? {
+          loadNumber: nextLoad.loadNumber,
+          totalLoads: nextLoad.totalLoads,
+          loadLabel: nextLoad.displayLabel,
+          primaryOrderLineId: nextLoad.primaryOrderLineId,
+          mixId: nextLoad.mixId,
+          mixLabel: nextLoad.mixLabel,
+          lineLoadNumber: nextLoad.lineLoadNumber,
+          lineTotalLoads: nextLoad.lineTotalLoads,
+          lineLoadLabel: nextLoad.lineDisplayLabel,
+          quantityYd: nextLoad.quantityYd,
+          scheduledTime: nextLoad.plannedArriveTime,
+          scheduledTimeLabel: formatTime(nextLoad.plannedArriveTime, timezone),
+        }
+      : null,
   };
 }
 
@@ -187,11 +207,4 @@ export function shouldIncludeFleetTruck(
 ): boolean {
   if (!selectedPlantId) return true;
   return truck.homePlantId === selectedPlantId || truck.assignedPlantId === selectedPlantId;
-}
-
-function formatDispatchLoadLabel(loadNumber?: number | null, totalLoads?: number | null): string {
-  if (!loadNumber) return "—";
-  if (totalLoads && loadNumber > totalLoads) return `R${loadNumber - totalLoads}`;
-  if (totalLoads) return `${loadNumber}/${totalLoads}`;
-  return `#${loadNumber}`;
 }

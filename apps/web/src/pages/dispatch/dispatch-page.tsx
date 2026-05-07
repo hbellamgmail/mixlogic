@@ -179,7 +179,7 @@ export function DispatchPage() {
           orderCode: order.code,
           customerName: project.customerName,
           projectCode: project.code === "Unassigned" ? null : project.code,
-          mixDescription: order.mixDescription,
+          mixDescription: order.nextLoad.mixLabel ?? order.mixDescription,
           plantName: order.plantName,
           nextLoad: order.nextLoad,
         });

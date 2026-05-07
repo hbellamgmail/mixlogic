@@ -1180,8 +1180,8 @@ export const plantMixes = pgTable(
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    plantId: text("plant_id").notNull(),
-    mixId: text("mix_id").notNull(),
+    plantId: text("plant_id").notNull().references(() => plants.id),
+    mixId: text("mix_id").notNull().references(() => mixes.id),
     plantMixCode: text("plant_mix_code").notNull(),
     materialCostPerUnit: numeric("material_cost_per_unit", { precision: 10, scale: 2 }),
     plantPricePerUnit: numeric("plant_price_per_unit", { precision: 10, scale: 2 }),
@@ -1211,8 +1211,8 @@ export const plantMixMaterials = pgTable(
   "plant_mix_materials",
   {
     id: text("id").primaryKey(),
-    plantMixId: text("plant_mix_id").notNull(),
-    plantMaterialId: text("plant_material_id").notNull(),
+    plantMixId: text("plant_mix_id").notNull().references(() => plantMixes.id, { onDelete: "cascade" }),
+    plantMaterialId: text("plant_material_id").notNull().references(() => plantMaterials.id),
     quantityPerUnit: numeric("quantity_per_unit", { precision: 10, scale: 4 }).notNull(),
     quantityUom: text("quantity_uom").notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -1221,6 +1221,7 @@ export const plantMixMaterials = pgTable(
   (table) => ({
     plantMixIdx: index("plant_mix_materials_plant_mix_idx").on(table.plantMixId),
     plantMaterialIdx: index("plant_mix_materials_plant_material_idx").on(table.plantMaterialId),
+    plantMixMaterialIdx: uniqueIndex("plant_mix_materials_plant_mix_material_idx").on(table.plantMixId, table.plantMaterialId),
   }),
 );
 

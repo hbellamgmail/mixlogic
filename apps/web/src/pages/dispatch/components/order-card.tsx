@@ -142,7 +142,10 @@ export const OrderCard = memo(function OrderCard({
                 <p className="text-xs font-medium text-foreground">
                   Next load {order.nextLoad.loadLabel} · {order.nextLoad.quantityYd} yd
                 </p>
-                <p className="text-xs text-muted-foreground">{order.nextLoad.scheduledTimeLabel}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {order.nextLoad.mixLabel ? `${order.nextLoad.mixLabel} · ` : ""}
+                  {order.nextLoad.scheduledTimeLabel}
+                </p>
               </div>
               <Button
                 size="sm"

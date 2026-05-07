@@ -19,6 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjectDetail } from "@/hooks/use-project-detail";
+import { formatCurrency } from "@/lib/format";
 import { SoldProductsTab } from "./components/sold-products-tab";
 import { ProjectForm } from "./components/project-form";
 
@@ -109,6 +110,7 @@ export function ProjectDetailPage() {
   const completionPct = project.estimatedVolumeYd && project.estimatedVolumeYd > 0
     ? `${Math.round((project.deliveredVolumeYd / project.estimatedVolumeYd) * 100)}%`
     : "\u2014";
+  const committedValue = lines.reduce((sum, line) => sum + (line.committedTotal ?? 0), 0);
 
   // Build customers array for form (just the current customer if available)
   const customersForForm = customer ? [{ id: customer.id, name: customer.name }] : [];
@@ -152,6 +154,7 @@ export function ProjectDetailPage() {
             { label: "Est. Volume", value: project.estimatedVolumeYd != null ? `${project.estimatedVolumeYd.toLocaleString()} yd\u00B3` : "\u2014" },
             { label: "Delivered", value: `${project.deliveredVolumeYd.toLocaleString()} yd\u00B3` },
             { label: "Completion", value: completionPct },
+            { label: "Committed Value", value: formatCurrency(committedValue), detail: `${lines.length} product${lines.length !== 1 ? "s" : ""}` },
             { label: "Travel Time", value: project.travelTimeMin != null ? `${project.travelTimeMin} min` : "\u2014" },
           ]}
         />
@@ -160,7 +163,7 @@ export function ProjectDetailPage() {
         <Tabs defaultValue="details">
           <TabsList>
             <TabsTrigger value="details">Details</TabsTrigger>
-            <TabsTrigger value="sold-products">Sold Products ({lines.length})</TabsTrigger>
+            <TabsTrigger value="sold-products">Committed Products ({lines.length})</TabsTrigger>
           </TabsList>
 
           <TabsContent value="details">
@@ -251,7 +254,7 @@ export function ProjectDetailPage() {
             </div>
           </TabsContent>
 
-          {/* Sold Products tab — committed bid lines */}
+          {/* Committed Products tab — committed bid lines */}
           <TabsContent value="sold-products">
             <SoldProductsTab
               lines={lines}

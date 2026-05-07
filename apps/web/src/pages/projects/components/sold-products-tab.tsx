@@ -91,7 +91,7 @@ export function SoldProductsTab({ lines, lineHistory = [], mixes, extras, additi
         <p className="text-sm text-muted-foreground">
           {lines.length === 0
             ? "No committed products yet."
-            : `${lines.length} committed line${lines.length !== 1 ? "s" : ""}.`}
+            : `${lines.length} committed product${lines.length !== 1 ? "s" : ""} · ${formatCurrency(totalCommitted)} committed value.`}
         </p>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
@@ -101,7 +101,7 @@ export function SoldProductsTab({ lines, lineHistory = [], mixes, extras, additi
           {canWrite && (
             <Button size="sm" onClick={() => setAddOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Line
+              Add Product
             </Button>
           )}
         </div>
@@ -118,7 +118,7 @@ export function SoldProductsTab({ lines, lineHistory = [], mixes, extras, additi
                 <TableHead className="text-right">Committed</TableHead>
                 <TableHead className="text-right">Delivered</TableHead>
                 <TableHead className="text-right">Unit Price</TableHead>
-                <TableHead className="text-right">Line Total</TableHead>
+                <TableHead className="text-right">Committed Value</TableHead>
                 <TableHead>Status</TableHead>
                 {canWrite && <TableHead className="w-24" />}
               </TableRow>
@@ -129,18 +129,24 @@ export function SoldProductsTab({ lines, lineHistory = [], mixes, extras, additi
                   <TableCell className="font-mono text-xs text-muted-foreground">{line.lineNo}</TableCell>
                   <TableCell><Badge variant="secondary" className="capitalize">{line.lineType}</Badge></TableCell>
                   <TableCell>
-                    {line.productCode && <span className="text-muted-foreground mr-1">{line.productCode}</span>}
-                    {line.productName}
+                    <div className="space-y-0.5">
+                      {line.productCode && (
+                        <p className="text-xs text-muted-foreground">{line.productCode}</p>
+                      )}
+                      <p>{line.productName}</p>
+                    </div>
                   </TableCell>
                   <TableCell className="text-right">
                     {line.committedQty != null ? `${line.committedQty.toLocaleString()} ${line.committedUnit}` : "open"}
                   </TableCell>
                   <TableCell className="text-right text-muted-foreground">{line.deliveredQtyLabel}</TableCell>
                   <TableCell className="text-right">
-                    <span>{line.committedUnitPriceLabel}</span>
-                    {line.sourceBadgeLabel && (
-                      <span className="ml-1 text-[10px] text-muted-foreground">{line.sourceBadgeLabel}</span>
-                    )}
+                    <div>
+                      <p>{line.committedUnitPriceLabel}</p>
+                      {line.sourceBadgeLabel && (
+                        <p className="text-xs text-muted-foreground">{line.sourceBadgeLabel}</p>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell className="text-right">{line.committedTotalLabel}</TableCell>
                   <TableCell>
@@ -170,7 +176,7 @@ export function SoldProductsTab({ lines, lineHistory = [], mixes, extras, additi
           </Table>
           <div className="flex flex-col gap-1 border-t px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
             <span className="text-muted-foreground">
-              Total committed: <span className="font-medium text-foreground">{formatCurrency(totalCommitted)}</span>
+              Total committed value: <span className="font-medium text-foreground">{formatCurrency(totalCommitted)}</span>
             </span>
             <span className="text-muted-foreground">
               Delivered to date: <span className="font-medium text-foreground">{formatCurrency(totalDeliveredValue)}</span>
@@ -315,7 +321,7 @@ function ChangeHistoryDialog({
   );
 }
 
-/* ---------------- Add Line Dialog ---------------- */
+/* ---------------- Add Product Dialog ---------------- */
 
 function AddLineDialog({
   open, onOpenChange, mixes, extras, additives, customerId, projectStartDate, onSubmit,
@@ -394,9 +400,11 @@ function AddLineDialog({
       .fetch({ productType: lineType, productId, scopeChain, orderDate })
       .then((resolved) => {
         if (cancelled) return;
-        const pricePerUnit = resolved?.price?.pricePerUnit ?? null;
-        if (pricePerUnit != null) {
-          setCommittedUnitPrice(String(pricePerUnit));
+        const resolvedRate = lineType === "extra"
+          ? resolved?.price?.calcRate ?? null
+          : resolved?.price?.pricePerUnit ?? null;
+        if (resolvedRate != null) {
+          setCommittedUnitPrice(String(resolvedRate));
           const matched = resolved!.matchedScope;
           // Map "base"|"area"|"plant"|"customer" → PriceSourceScope (project not in chain)
           if (matched === "base" || matched === "area" || matched === "plant" || matched === "customer") {
@@ -474,7 +482,7 @@ function AddLineDialog({
     <Dialog open={open} onOpenChange={(v) => { if (!v) reset(); onOpenChange(v); }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Line</DialogTitle>
+          <DialogTitle>Add Product</DialogTitle>
           <DialogDescription>Commit a new product to this project. Price defaults from the rate book; override anytime.</DialogDescription>
         </DialogHeader>
 
@@ -563,7 +571,7 @@ function AddLineDialog({
                 />
               </div>
               {sourceLabel && (
-                <p className={`text-[11px] ${sourceScope === "override" ? "text-warning" : "text-muted-foreground"}`}>
+                <p className={`text-xs ${sourceScope === "override" ? "text-warning" : "text-muted-foreground"}`}>
                   {sourceLabel}
                 </p>
               )}
@@ -604,7 +612,7 @@ function AddLineDialog({
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
           <Button onClick={handleSubmit} disabled={!canSubmit}>
-            {submitting ? "Adding…" : "Add Line"}
+            {submitting ? "Adding…" : "Add Product"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -766,7 +774,7 @@ function EditLineDialog({
                     disabled={isOpenQty}
                   />
                   {!isOpenQty && line.deliveredQty > 0 && (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Cannot go below {line.deliveredQty} (already delivered).
                     </p>
                   )}

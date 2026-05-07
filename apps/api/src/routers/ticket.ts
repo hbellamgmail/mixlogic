@@ -1,4 +1,4 @@
-import type { Order, OrderLine, Ticket, TicketLineCreateInput } from "@dcop/types";
+import type { Extra, Order, OrderLine, Ticket, TicketLineCreateInput } from "@dcop/types";
 import {
   ticketCreateSchema,
   ticketUpdateSchema,
@@ -9,6 +9,7 @@ import {
   ticketStatusSchema,
   billingStatusSchema,
   returnReasonSchema,
+  returnDispositionSchema,
   rejectReasonSchema,
   cancelReasonSchema,
   checkDispatchDate,
@@ -193,6 +194,7 @@ function buildExceptionOutcomeUpdate(args: {
   notes?: string;
   actorId?: string | null;
   returnReason?: Ticket["returnReason"];
+  returnDisposition?: Ticket["returnDisposition"];
   fulfilledQuantityYd: number;
 }) {
   const now = new Date();
@@ -217,7 +219,7 @@ function buildExceptionOutcomeUpdate(args: {
         ? {
             returnReason: args.returnReason ?? null,
             returnNotes: args.notes ?? null,
-            returnDisposition: null,
+            returnDisposition: args.returnDisposition ?? "pending",
           }
         : {
             returnReason: null,
@@ -250,6 +252,22 @@ async function recalcDelivered(
   }
   await repos.order.update(orderId, tenantId, { quantityDelivered: total });
   return total;
+}
+
+function ticketLineShipmentPatch(data: {
+  quantityBatched?: number | null;
+  quantityDischarged?: number | null;
+  quantityReturned?: number | null;
+}) {
+  const patch: {
+    shippedQty?: number | null;
+    dischargedQty?: number | null;
+    returnedQty?: number | null;
+  } = {};
+  if (data.quantityBatched !== undefined) patch.shippedQty = data.quantityBatched;
+  if (data.quantityDischarged !== undefined) patch.dischargedQty = data.quantityDischarged;
+  if (data.quantityReturned !== undefined) patch.returnedQty = data.quantityReturned;
+  return patch;
 }
 
 /**
@@ -354,6 +372,203 @@ async function getTicketLineSnapshot(
   return { code: extra?.code ?? null, name: extra?.name ?? null };
 }
 
+function localScheduleParts(value: Date, timezone: string): { day: number; hour: number } {
+  const dayLabel = new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    timeZone: timezone,
+  }).format(value);
+  const hourLabel = new Intl.DateTimeFormat("en-US", {
+    hour: "2-digit",
+    hourCycle: "h23",
+    timeZone: timezone,
+  }).format(value);
+  return {
+    day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(dayLabel),
+    hour: Number(hourLabel),
+  };
+}
+
+function isScheduleExtraActive(extra: Extra, scheduledTime: Date, timezone: string): boolean {
+  const { day, hour } = localScheduleParts(scheduledTime, timezone);
+  if (extra.appliesOnDays?.length && !extra.appliesOnDays.includes(day)) return false;
+  if (extra.appliesAfterHour != null && extra.appliesBeforeHour != null) {
+    if (extra.appliesAfterHour <= extra.appliesBeforeHour) {
+      return hour >= extra.appliesAfterHour && hour < extra.appliesBeforeHour;
+    }
+    return hour >= extra.appliesAfterHour || hour < extra.appliesBeforeHour;
+  }
+  if (extra.appliesAfterHour != null && hour < extra.appliesAfterHour) return false;
+  if (extra.appliesBeforeHour != null && hour >= extra.appliesBeforeHour) return false;
+  return true;
+}
+
+function isQuantityExtraActive(extra: Extra, ticketQuantity: number): boolean {
+  if (extra.calcThreshold == null) return false;
+  if (extra.calcMethod === "per_yd_under") return ticketQuantity < extra.calcThreshold;
+  return ticketQuantity <= extra.calcThreshold;
+}
+
+function autoExtraQuantityAndAmount(
+  extra: Extra,
+  args: { ticketQuantity: number; quantityUnit: string },
+): { quantity: number; unit: string; amount: number } | null {
+  switch (extra.calcMethod) {
+    case "flat":
+      return { quantity: 1, unit: "each", amount: extra.calcRate };
+    case "per_yd": {
+      const quantity = args.ticketQuantity;
+      return { quantity, unit: args.quantityUnit, amount: quantity * extra.calcRate };
+    }
+    case "per_yd_under": {
+      if (extra.calcThreshold == null) return null;
+      const quantity = Math.max(0, extra.calcThreshold - args.ticketQuantity);
+      return quantity > 0
+        ? { quantity, unit: args.quantityUnit, amount: quantity * extra.calcRate }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
+function autoDurationExtraQuantityAndAmount(
+  extra: Extra,
+  waitTimeMin: number | null | undefined,
+): { quantity: number; unit: string; amount: number } | null {
+  const threshold = extra.calcThreshold ?? 0;
+  const chargeableMinutes = Math.max(0, (waitTimeMin ?? 0) - threshold);
+  if (chargeableMinutes <= 0) return null;
+
+  if (extra.calcMethod === "flat") {
+    return { quantity: 1, unit: "each", amount: extra.calcRate };
+  }
+  if (extra.calcMethod === "per_minute") {
+    return { quantity: chargeableMinutes, unit: "min", amount: chargeableMinutes * extra.calcRate };
+  }
+  return null;
+}
+
+async function buildAutoAppliedExtraLineEntries(
+  ctx: Context,
+  args: {
+    selectedLines: OrderLine[];
+    ticketQuantity: number;
+    quantityUnit: string;
+    scheduledTime: Date;
+    tenantTimezone: string;
+  },
+): Promise<{ id: string; input: TicketLineCreateInput }[]> {
+  const selectedExtraProductIds = new Set(
+    args.selectedLines
+      .filter((line) => line.lineType === "extra")
+      .map((line) => line.productId),
+  );
+  const extras = await ctx.repositories.extra.listByTenant(ctx.tenantId);
+  const entries: { id: string; input: TicketLineCreateInput }[] = [];
+
+  for (const extra of extras) {
+    if (extra.status !== "active") continue;
+    if (extra.trigger !== "auto_quantity" && extra.trigger !== "auto_schedule") continue;
+    if (selectedExtraProductIds.has(extra.id)) continue;
+    if (extra.trigger === "auto_quantity" && !isQuantityExtraActive(extra, args.ticketQuantity)) continue;
+    if (extra.trigger === "auto_schedule" && !isScheduleExtraActive(extra, args.scheduledTime, args.tenantTimezone)) continue;
+
+    const calculated = autoExtraQuantityAndAmount(extra, {
+      ticketQuantity: args.ticketQuantity,
+      quantityUnit: args.quantityUnit,
+    });
+    if (!calculated || calculated.amount <= 0) continue;
+
+    entries.push({
+      id: generateId("tln"),
+      input: {
+        lineType: "extra",
+        orderLineId: null,
+        projectLineId: null,
+        productId: extra.id,
+        productCodeSnapshot: extra.code,
+        productNameSnapshot: extra.name,
+        plannedQty: calculated.quantity,
+        shippedQty: null,
+        dischargedQty: null,
+        returnedQty: null,
+        billableQty: calculated.quantity,
+        unit: calculated.unit,
+        unitPrice: extra.calcRate,
+        amount: calculated.amount,
+        source: "auto_applied",
+        waived: false,
+        notes: "Auto-applied extra",
+      },
+    });
+  }
+
+  return entries;
+}
+
+async function syncAutoDurationExtraLines(
+  ctx: Context,
+  ticket: Pick<Ticket, "id">,
+  waitTimeMin: number | null | undefined,
+) {
+  const [extras, existingLines] = await Promise.all([
+    ctx.repositories.extra.listByTenant(ctx.tenantId),
+    ctx.repositories.ticketLine.listByTicket(ticket.id, ctx.tenantId),
+  ]);
+
+  for (const extra of extras) {
+    if (extra.status !== "active" || extra.trigger !== "auto_duration") continue;
+
+    const sameProductLines = existingLines.filter((line) => line.productId === extra.id);
+    const existingAutoLine = sameProductLines.find((line) => line.source === "auto_applied");
+    if (!existingAutoLine && sameProductLines.length > 0) continue;
+
+    const calculated = autoDurationExtraQuantityAndAmount(extra, waitTimeMin);
+    if (!calculated) {
+      if (existingAutoLine) {
+        await ctx.repositories.ticketLine.update(existingAutoLine.id, ctx.tenantId, {
+          plannedQty: 0,
+          billableQty: 0,
+          amount: 0,
+          notes: "Auto-applied duration extra below threshold",
+        });
+      }
+      continue;
+    }
+
+    if (existingAutoLine) {
+      await ctx.repositories.ticketLine.update(existingAutoLine.id, ctx.tenantId, {
+        plannedQty: calculated.quantity,
+        billableQty: calculated.quantity,
+        unitPrice: extra.calcRate,
+        amount: calculated.amount,
+        notes: "Auto-applied duration extra",
+      });
+      continue;
+    }
+
+    await ctx.repositories.ticketLine.create(generateId("tln"), ticket.id, ctx.tenantId, {
+      lineType: "extra",
+      orderLineId: null,
+      projectLineId: null,
+      productId: extra.id,
+      productCodeSnapshot: extra.code,
+      productNameSnapshot: extra.name,
+      plannedQty: calculated.quantity,
+      shippedQty: null,
+      dischargedQty: null,
+      returnedQty: null,
+      billableQty: calculated.quantity,
+      unit: calculated.unit,
+      unitPrice: extra.calcRate,
+      amount: calculated.amount,
+      source: "auto_applied",
+      waived: false,
+      notes: "Auto-applied duration extra",
+    });
+  }
+}
+
 async function buildTicketLineEntries(
   ctx: Context,
   args: {
@@ -362,6 +577,8 @@ async function buildTicketLineEntries(
     primaryLine: OrderLine;
     ticketQuantity: number;
     quantityUnit: string;
+    scheduledTime: Date;
+    tenantTimezone: string;
   },
 ): Promise<{ id: string; input: TicketLineCreateInput }[]> {
   const selectedLines = selectTicketOrderLines(args.orderLines, args.primaryLine);
@@ -394,6 +611,14 @@ async function buildTicketLineEntries(
       },
     });
   }
+
+  entries.push(...await buildAutoAppliedExtraLineEntries(ctx, {
+    selectedLines,
+    ticketQuantity: args.ticketQuantity,
+    quantityUnit: args.quantityUnit,
+    scheduledTime: args.scheduledTime,
+    tenantTimezone: args.tenantTimezone,
+  }));
 
   return entries;
 }
@@ -608,6 +833,7 @@ export const ticketRouter = router({
       loads: z.array(z.object({
         loadNumber: z.number().int().min(1),
         totalLoads: z.number().int().min(1),
+        primaryOrderLineId: z.string().min(1).optional(),
         quantityYd: z.number().min(0),
         scheduledTime: z.coerce.date(),
       })).min(1).max(50),
@@ -639,15 +865,17 @@ export const ticketRouter = router({
       }
 
       const orderLines = await ctx.repositories.orderLine.listByOrder(order.id, ctx.tenantId);
-      const primaryLine = selectPrimaryOrderLine(orderLines);
-      const mix = await ctx.repositories.mix.getById(primaryLine.productId, ctx.tenantId);
-      if (!mix) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${primaryLine.productId} not found.` });
-      }
+      const tenant = await ctx.repositories.tenant.getById(ctx.tenantId);
+      const tenantTimezone = tenant?.timezone ?? "UTC";
 
       // Create all tickets as scheduled (no truck, no driver)
       const created = [];
       for (const load of input.loads) {
+        const primaryLine = selectPrimaryOrderLine(orderLines, load.primaryOrderLineId);
+        const mix = await ctx.repositories.mix.getById(primaryLine.productId, ctx.tenantId);
+        if (!mix) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Mix ${primaryLine.productId} not found.` });
+        }
         const id = generateId("tkt");
         const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
         const lineEntries = await buildTicketLineEntries(ctx, {
@@ -656,6 +884,8 @@ export const ticketRouter = router({
           primaryLine,
           ticketQuantity: load.quantityYd,
           quantityUnit: order.quantityUnit,
+          scheduledTime: load.scheduledTime,
+          tenantTimezone,
         });
         try {
           const { ticket } = await ctx.repositories.ticket.createWithLines(id, ctx.tenantId, ticketNumber, {
@@ -778,6 +1008,14 @@ export const ticketRouter = router({
 
       // Update ticket
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+
+      if (input.toStatus === "completed") {
+        const deliveredQty = updateData.fulfilledQuantityYd as number;
+        await ctx.repositories.ticketLine.updatePrimaryQuantities(input.ticketId, ctx.tenantId, {
+          dischargedQty: deliveredQty,
+          billableQty: deliveredQty,
+        });
+      }
 
       // Sync truck status
       const truckUpdate = getTruckSyncUpdate(
@@ -913,6 +1151,8 @@ export const ticketRouter = router({
         primaryLine,
         ticketQuantity: input.quantityYd,
         quantityUnit: input.quantityUnit ?? order.quantityUnit,
+        scheduledTime: input.scheduledTime,
+        tenantTimezone,
       });
       try {
         let { ticket: created } = await ctx.repositories.ticket.createWithLines(id, ctx.tenantId, ticketNumber, {
@@ -999,6 +1239,8 @@ export const ticketRouter = router({
       }
 
       // Create all tickets — derive product lines from each order's primary order_line.
+      const tenant = await ctx.repositories.tenant.getById(ctx.tenantId);
+      const tenantTimezone = tenant?.timezone ?? "UTC";
       const orderLinesByOrder = new Map<string, OrderLine[]>();
       const primaryLineByOrder = new Map<string, OrderLine>();
       for (const oid of orderIds) {
@@ -1038,6 +1280,8 @@ export const ticketRouter = router({
           primaryLine,
           ticketQuantity: t.quantityYd,
           quantityUnit: t.quantityUnit ?? order.quantityUnit,
+          scheduledTime: t.scheduledTime,
+          tenantTimezone,
         });
         const id = generateId("tkt");
         const ticketNumber = String(await ctx.repositories.sequence.nextVal(ctx.tenantId, "ticket"));
@@ -1094,6 +1338,13 @@ export const ticketRouter = router({
       try {
         const updated = await ctx.repositories.ticket.update(ticketId, ctx.tenantId, data);
         if (!updated) throwNotFound("Ticket", ticketId);
+        const primaryLinePatch = ticketLineShipmentPatch(data);
+        if (Object.keys(primaryLinePatch).length > 0) {
+          await ctx.repositories.ticketLine.updatePrimaryQuantities(ticketId, ctx.tenantId, primaryLinePatch);
+        }
+        if (data.waitTimeMin !== undefined) {
+          await syncAutoDurationExtraLines(ctx, updated, data.waitTimeMin);
+        }
         ctx.publish(["tickets"]);
         return updated;
       } catch (err) {
@@ -1148,6 +1399,9 @@ export const ticketRouter = router({
         returnNotes: null,
         returnDisposition: null,
       });
+      await ctx.repositories.ticketLine.updatePrimaryQuantities(input.ticketId, ctx.tenantId, {
+        billableQty: 0,
+      });
 
       // Release truck if assigned
       if (ticket!.truckId) {
@@ -1201,6 +1455,7 @@ export const ticketRouter = router({
     .input(z.object({
       ticketId: z.string(),
       reason: returnReasonSchema,
+      returnDisposition: returnDispositionSchema.default("pending"),
       responsibility: exceptionResponsibilitySchema,
       fulfilledQuantityYd: z.number().min(0).optional(),
       notes: z.string().max(2000).optional(),
@@ -1221,11 +1476,16 @@ export const ticketRouter = router({
         notes: input.notes,
         actorId: ctx.user?.id ?? null,
         returnReason: input.reason,
+        returnDisposition: input.returnDisposition,
         fulfilledQuantityYd,
       });
       const returnedUpdateData = { ...updateData, quantityReturned: returnedMaterialQty };
 
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, returnedUpdateData);
+      await ctx.repositories.ticketLine.updatePrimaryQuantities(input.ticketId, ctx.tenantId, {
+        returnedQty: returnedMaterialQty,
+        billableQty: fulfilledQuantityYd,
+      });
       const totalDelivered = await recalcDelivered(ticket!.orderId, ctx.tenantId, ctx.repositories);
       await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         cumulativeDelivered: totalDelivered,
@@ -1249,6 +1509,7 @@ export const ticketRouter = router({
 
       assertCanSetInitialOutcome(ticket!, "mark rejected", REJECTABLE_TICKET_STATUSES);
       assertValidExceptionFulfilledQuantity(ticket!, input.fulfilledQuantityYd, "mark rejected");
+      const rejectedReturnedQty = Math.max(0, getMaxExceptionFulfilledQuantity(ticket!) - input.fulfilledQuantityYd);
 
       const { updateData } = buildExceptionOutcomeUpdate({
         outcomeType: "rejected",
@@ -1260,6 +1521,10 @@ export const ticketRouter = router({
       });
 
       const updated = await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, updateData);
+      await ctx.repositories.ticketLine.updatePrimaryQuantities(input.ticketId, ctx.tenantId, {
+        returnedQty: rejectedReturnedQty,
+        billableQty: input.fulfilledQuantityYd,
+      });
       const totalDelivered = await recalcDelivered(ticket!.orderId, ctx.tenantId, ctx.repositories);
       await ctx.repositories.ticket.update(input.ticketId, ctx.tenantId, {
         cumulativeDelivered: totalDelivered,

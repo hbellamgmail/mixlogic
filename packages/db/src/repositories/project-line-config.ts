@@ -10,7 +10,7 @@ import type {
 } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients, type DcopDatabase } from "../client";
-import { prices, projectLines } from "../schema";
+import { extras, prices, projectLines } from "../schema";
 
 /* ------------------------------------------------------------------ */
 /*  Mapper                                                             */
@@ -99,6 +99,35 @@ export async function syncLineToPricesInTx(
     effectiveFrom: Date;
   },
 ): Promise<void> {
+  const priceFields = args.lineType === "extra"
+    ? await (async () => {
+        const [extra] = await tx
+          .select({
+            calcMethod: extras.calcMethod,
+            calcThreshold: extras.calcThreshold,
+          })
+          .from(extras)
+          .where(and(
+            eq(extras.id, args.productId),
+            eq(extras.tenantId, args.tenantId),
+            isNull(extras.deletedAt),
+          ))
+          .limit(1);
+        if (!extra) throw new Error(`Extra ${args.productId} not found.`);
+        return {
+          pricePerUnit: null,
+          calcRate: String(args.pricePerUnit),
+          calcMethod: extra.calcMethod,
+          calcThreshold: extra.calcThreshold,
+        };
+      })()
+    : {
+        pricePerUnit: String(args.pricePerUnit),
+        calcRate: null,
+        calcMethod: null,
+        calcThreshold: null,
+      };
+
   const existing = await tx
     .select({ id: prices.id })
     .from(prices)
@@ -117,7 +146,7 @@ export async function syncLineToPricesInTx(
     await tx
       .update(prices)
       .set({
-        pricePerUnit: String(args.pricePerUnit),
+        ...priceFields,
         updatedAt: new Date(),
       })
       .where(eq(prices.id, existing[0].id));
@@ -133,7 +162,7 @@ export async function syncLineToPricesInTx(
       productId: args.productId,
       scope: "project",
       scopeId: args.projectId,
-      pricePerUnit: String(args.pricePerUnit),
+      ...priceFields,
       effectiveFrom: args.effectiveFrom,
       status: "active",
     });

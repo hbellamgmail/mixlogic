@@ -1,8 +1,7 @@
 import type { TicketDetailViewModel } from "@dcop/types";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { capitalize } from "@/lib/format";
-import { returnReasonLabel } from "@/lib/status-maps";
+import { returnDispositionLabel, returnReasonLabel } from "@/lib/status-maps";
 import { getTicketOutcomeSummary } from "@/lib/ticket-utils";
 
 function Row({ label, value }: { label: string; value: string | number | null | undefined }) {
@@ -20,6 +19,10 @@ interface TicketReturnsTabProps {
 
 export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
   const outcomeSummary = getTicketOutcomeSummary(ticket);
+  const primaryLine = ticket.lines.find((line) => line.lineType === "primary") ?? ticket.lines[0] ?? null;
+  const quantityUnit = primaryLine?.unit ?? ticket.quantityUnit;
+  const returnedQty = primaryLine?.returnedQty ?? ticket.quantityReturned;
+  const creditedQty = primaryLine?.billableQty ?? ticket.fulfilledQuantityYd;
   const hasReturn = ticket.returnReason != null;
   const hasOutcome = outcomeSummary.outcomeType != null;
   const hasVoid = ticket.voidedAt != null;
@@ -46,9 +49,9 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
           </CardHeader>
           <CardContent className="space-y-1">
             <Row label="Reason" value={ticket.returnReason ? returnReasonLabel(ticket.returnReason) : null} />
-            <Row label="Disposition" value={ticket.returnDisposition ? capitalize(ticket.returnDisposition) : null} />
-            <Row label="Returned Material" value={ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : "None"} />
-            <Row label="Credited To Order" value={ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : null} />
+            <Row label="Disposition" value={ticket.returnDisposition ? returnDispositionLabel(ticket.returnDisposition) : null} />
+            <Row label="Returned Material" value={returnedQty != null ? `${returnedQty} ${quantityUnit}` : "None"} />
+            <Row label="Credited To Order" value={creditedQty != null ? `${creditedQty} ${quantityUnit}` : null} />
             {ticket.returnNotes && (
               <div className="pt-2">
                 <p className="text-xs text-muted-foreground">Notes</p>
@@ -74,7 +77,7 @@ export function TicketReturnsTab({ ticket }: TicketReturnsTabProps) {
             />
             <Row label="Reason" value={outcomeSummary.reasonLabel} />
             <Row label="By" value={ticket.outcomeBy} />
-            <Row label="Credited To Order" value={ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : null} />
+            <Row label="Credited To Order" value={creditedQty != null ? `${creditedQty} ${quantityUnit}` : null} />
             {ticket.outcomeNotes && (
               <div className="pt-2">
                 <p className="text-xs text-muted-foreground">Notes</p>

@@ -1,4 +1,4 @@
-import type { OrderDetailViewModel, TicketListViewModel, PlannedLoad, LoadPlanResult, Plant, Truck, Worker } from "@dcop/types";
+import type { OrderDetailViewModel, TicketLineViewModel, TicketListViewModel, PlannedLoad, LoadPlanResult } from "@dcop/types";
 import { Link } from "react-router-dom";
 
 import { PhoneForwarded, Info } from "lucide-react";
@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { formatTime } from "@/lib/format";
+import { formatTime, localDateStr } from "@/lib/format";
 import { plannedLoadStatusBadgeVariant, plannedLoadStatusLabel, ticketStatusBadgeVariant } from "@/lib/status-maps";
 import { capitalize } from "@/lib/format";
 import { getTicketOutcomeSummary } from "@/lib/ticket-utils";
@@ -16,6 +16,7 @@ import { getTicketOutcomeSummary } from "@/lib/ticket-utils";
 interface OrderLoadScheduleTabProps {
   order: OrderDetailViewModel;
   tickets: TicketListViewModel[];
+  ticketLinesByTicketId: Map<string, TicketLineViewModel[]>;
   loadPlan: LoadPlanResult;
   timezone?: string | null;
   isUnreleasedWillCall?: boolean;
@@ -28,6 +29,7 @@ interface OrderLoadScheduleTabProps {
 export function OrderLoadScheduleTab({
   order,
   tickets,
+  ticketLinesByTicketId,
   loadPlan,
   timezone,
   isUnreleasedWillCall = false,
@@ -42,9 +44,7 @@ export function OrderLoadScheduleTab({
 
   const isTerminal = order.status === "cancelled" || order.status === "completed" || order.status === "invoiced";
 
-  // Block dispatch for past-dated orders (use local date, not UTC)
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const todayStr = localDateStr(timezone);
   const isPastDeliveryDate = order.deliveryDate < todayStr;
 
   const scheduledTicketIds = new Set(
@@ -110,6 +110,7 @@ export function OrderLoadScheduleTab({
             <TableRow>
               <TableHead className="w-16">Load</TableHead>
               <TableHead className="text-right">Qty</TableHead>
+              <TableHead>Product</TableHead>
               <TableHead>Arrive Time</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Ticket #</TableHead>
@@ -124,6 +125,11 @@ export function OrderLoadScheduleTab({
                 ? tickets.find((t) => t.id === load.ticketId)
                 : null;
               const outcomeSummary = matchedTicket ? getTicketOutcomeSummary(matchedTicket) : null;
+              const ticketLines = matchedTicket ? (ticketLinesByTicketId.get(matchedTicket.id) ?? []) : [];
+              const primaryLine = ticketLines.find((line) => line.lineType === "primary");
+              const productLabel = primaryLine?.productLabel ?? load.mixLabel ?? order.primaryMixName ?? "\u2014";
+              const shippedQty = primaryLine?.shippedQty ?? matchedTicket?.quantityBatched ?? null;
+              const billableQty = primaryLine?.billableQty ?? matchedTicket?.fulfilledQuantityYd ?? null;
 
               return (
                 <TableRow key={load.loadNumber}>
@@ -132,6 +138,14 @@ export function OrderLoadScheduleTab({
                   </TableCell>
                   <TableCell className="text-right">
                     {load.quantityYd} {order.quantityUnit}
+                  </TableCell>
+                  <TableCell>
+                    <div className="max-w-64 truncate">{productLabel}</div>
+                    {matchedTicket && (
+                      <div className="text-xs text-muted-foreground">
+                        Shipped {shippedQty ?? "\u2014"} / billable {billableQty ?? "\u2014"} {primaryLine?.unit ?? matchedTicket.quantityUnit}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {formatTime(load.plannedArriveTime, timezone)}

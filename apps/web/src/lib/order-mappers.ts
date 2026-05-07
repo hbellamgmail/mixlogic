@@ -63,8 +63,12 @@ export function mapOrderToViewModel(
   const project = projectLookup.get(order.projectId);
   const plant = plantLookup ? plantLookup.get(order.plantId) : null;
 
-  const primaryLine = orderLines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
-  const primaryMix = primaryLine ? mixLookup.get(primaryLine.productId) : undefined;
+  const primaryLines = orderLines.filter((l) => l.lineType === "primary" && l.status !== "cancelled");
+  const primaryLine = primaryLines[0];
+  const primaryMixNames = primaryLines.map((line) => {
+    const mix = mixLookup.get(line.productId);
+    return mix ? `${mix.code} — ${mix.name}` : line.productId;
+  });
   const additiveLines = orderLines.filter((l) => l.lineType === "additive" && l.status !== "cancelled");
   const extraLines = orderLines.filter((l) => l.lineType === "extra" && l.status !== "cancelled");
 
@@ -96,7 +100,7 @@ export function mapOrderToViewModel(
     plantId: order.plantId,
     plantName: plant?.name ?? null,
     primaryMixId: primaryLine?.productId ?? null,
-    primaryMixName: primaryMix ? `${primaryMix.code} — ${primaryMix.name}` : null,
+    primaryMixName: primaryMixNames.length > 0 ? primaryMixNames.join(", ") : null,
     additiveIds: additiveLines.map((l) => l.productId),
     additiveNames: additiveLines.map((l) => additiveLookup.get(l.productId)?.name ?? l.productId),
     extraIds: extraLines.map((l) => l.productId),

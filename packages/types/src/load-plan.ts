@@ -16,6 +16,12 @@ export interface PlannedLoad {
   totalLoads: number;
   displayLabel: string;
   isReplacement: boolean;
+  primaryOrderLineId: string | null;
+  mixId: string | null;
+  mixLabel: string | null;
+  lineLoadNumber: number;
+  lineTotalLoads: number;
+  lineDisplayLabel: string;
   quantityYd: number;
   /** When the truck should arrive at the job site. */
   plannedArriveTime: Date;
@@ -38,12 +44,23 @@ export interface LoadPlanInput {
   loadSize: number | null;
   loadSpacingMin: number | null;
   requestedTime: Date;
+  primaryLines?: LoadPlanPrimaryLineInput[];
+}
+
+export interface LoadPlanPrimaryLineInput {
+  primaryOrderLineId: string;
+  mixId: string | null;
+  mixLabel: string | null;
+  quantityOrdered: number;
+  fulfilledQuantity: number;
+  sortOrder: number;
 }
 
 export interface LoadPlanTicketInfo {
   id: string;
   ticketNumber: string;
   loadNumber: number | null;
+  primaryOrderLineId?: string | null;
   status: TicketStatus;
   quantityYd: number;
   outcomeType: TicketOutcomeType | null;
@@ -94,6 +111,73 @@ function addMinutes(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60_000);
 }
 
+interface ResolvedPrimaryLine {
+  primaryOrderLineId: string | null;
+  mixId: string | null;
+  mixLabel: string | null;
+  quantityOrdered: number;
+  fulfilledQuantity: number;
+  sortOrder: number;
+}
+
+interface LoadDefinition {
+  loadNumber: number;
+  isReplacement: boolean;
+  primaryLine: ResolvedPrimaryLine;
+  lineLoadNumber: number;
+  lineTotalLoads: number;
+  lineDisplayLabel: string;
+  quantityYd: number;
+  replacementIndex: number;
+}
+
+function resolvePrimaryLines(input: LoadPlanInput): ResolvedPrimaryLine[] {
+  const explicitLines = (input.primaryLines ?? [])
+    .filter((line) => line.quantityOrdered > 0)
+    .map((line) => ({
+      primaryOrderLineId: line.primaryOrderLineId,
+      mixId: line.mixId,
+      mixLabel: line.mixLabel,
+      quantityOrdered: line.quantityOrdered,
+      fulfilledQuantity: Math.max(0, line.fulfilledQuantity),
+      sortOrder: line.sortOrder,
+    }))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  if (explicitLines.length > 0) return explicitLines;
+
+  if (input.quantityOrdered <= 0) return [];
+
+  return [{
+    primaryOrderLineId: null,
+    mixId: null,
+    mixLabel: null,
+    quantityOrdered: input.quantityOrdered,
+    fulfilledQuantity: Math.max(0, input.fulfilledQuantity),
+    sortOrder: 1,
+  }];
+}
+
+function ticketBelongsToLine(
+  ticket: Pick<LoadPlanTicketInfo, "primaryOrderLineId">,
+  line: Pick<ResolvedPrimaryLine, "primaryOrderLineId">,
+  lineCount: number,
+): boolean {
+  if (!ticket.primaryOrderLineId) return lineCount === 1 || line.primaryOrderLineId == null;
+  if (line.primaryOrderLineId == null) return lineCount === 1;
+  return ticket.primaryOrderLineId === line.primaryOrderLineId;
+}
+
+function ticketForDefinition(
+  ticketsByLoad: Map<number, LoadPlanTicketInfo>,
+  definition: LoadDefinition,
+  lineCount: number,
+): LoadPlanTicketInfo | null {
+  const ticket = ticketsByLoad.get(definition.loadNumber) ?? null;
+  if (!ticket) return null;
+  return ticketBelongsToLine(ticket, definition.primaryLine, lineCount) ? ticket : null;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Core function                                                      */
 /* ------------------------------------------------------------------ */
@@ -109,7 +193,7 @@ export function computeLoadPlan(
 ): LoadPlanResult {
   const effectiveLoadSize = Math.max(1, input.loadSize ?? DEFAULT_LOAD_SIZE_YD);
   const effectiveSpacing = input.loadSpacingMin ?? DEFAULT_LOAD_SPACING_MIN;
-  const totalLoads = Math.ceil(input.quantityOrdered / effectiveLoadSize);
+  const primaryLines = resolvePrimaryLines(input);
   const highestExistingLoadNumber = tickets.reduce(
     (max, ticket) => Math.max(max, ticket.loadNumber ?? 0),
     0,
@@ -129,46 +213,111 @@ export function computeLoadPlan(
     }
   }
 
-  const pipelineQty = tickets.reduce((sum, ticket) => (
-    sum + (isPipelineTicket(ticket) ? ticket.quantityYd : 0)
-  ), 0);
-  const basePlannedQty = Array.from({ length: totalLoads }, (_, idx) => idx + 1).reduce((sum, loadNumber) => {
-    if (activeByLoad.has(loadNumber) || cancelledByLoad.has(loadNumber)) return sum;
-    const isLast = loadNumber === totalLoads;
-    const quantityYd = isLast
-      ? input.quantityOrdered - effectiveLoadSize * (totalLoads - 1)
-      : effectiveLoadSize;
-    return sum + quantityYd;
-  }, 0);
-  const remainingAfterBaseCoverage = Math.max(
-    0,
-    input.quantityOrdered - input.fulfilledQuantity - pipelineQty - basePlannedQty,
-  );
-  const extraLoadsNeeded = Math.ceil(remainingAfterBaseCoverage / effectiveLoadSize);
-  const renderedLoadCount = Math.max(totalLoads, highestExistingLoadNumber) + extraLoadsNeeded;
+  const baseDefinitions: LoadDefinition[] = [];
+  let nextLoadNumber = 1;
+  for (const line of primaryLines) {
+    const lineTotalLoads = Math.ceil(line.quantityOrdered / effectiveLoadSize);
+    for (let lineLoadNumber = 1; lineLoadNumber <= lineTotalLoads; lineLoadNumber++) {
+      const isLastLineLoad = lineLoadNumber === lineTotalLoads;
+      const quantityYd = isLastLineLoad
+        ? line.quantityOrdered - effectiveLoadSize * (lineTotalLoads - 1)
+        : effectiveLoadSize;
+      baseDefinitions.push({
+        loadNumber: nextLoadNumber,
+        isReplacement: false,
+        primaryLine: line,
+        lineLoadNumber,
+        lineTotalLoads,
+        lineDisplayLabel: `${lineLoadNumber}/${lineTotalLoads}`,
+        quantityYd,
+        replacementIndex: 0,
+      });
+      nextLoadNumber += 1;
+    }
+  }
+
+  const totalLoads = baseDefinitions.length;
+  const totalQuantity = primaryLines.reduce((sum, line) => sum + line.quantityOrdered, 0);
+  const replacementDefinitions: LoadDefinition[] = [];
+  let nextReplacementLoadNumber = totalLoads + 1;
+
+  for (const line of primaryLines) {
+    const lineBaseDefinitions = baseDefinitions.filter((definition) =>
+      definition.primaryLine.primaryOrderLineId === line.primaryOrderLineId,
+    );
+    const lineTotalLoads = lineBaseDefinitions[0]?.lineTotalLoads ?? Math.ceil(line.quantityOrdered / effectiveLoadSize);
+    const linePipelineQty = tickets.reduce((sum, ticket) => (
+      sum + (
+        isPipelineTicket(ticket) && ticketBelongsToLine(ticket, line, primaryLines.length)
+          ? ticket.quantityYd
+          : 0
+      )
+    ), 0);
+    const basePlannedQty = lineBaseDefinitions.reduce((sum, definition) => {
+      const hasExistingLoad =
+        !!ticketForDefinition(activeByLoad, definition, primaryLines.length) ||
+        !!ticketForDefinition(cancelledByLoad, definition, primaryLines.length);
+      return sum + (hasExistingLoad ? 0 : definition.quantityYd);
+    }, 0);
+    const remainingAfterBaseCoverage = Math.max(
+      0,
+      line.quantityOrdered - line.fulfilledQuantity - linePipelineQty - basePlannedQty,
+    );
+    const extraLoadsNeeded = Math.ceil(remainingAfterBaseCoverage / effectiveLoadSize);
+
+    for (let replacementIndex = 1; replacementIndex <= extraLoadsNeeded; replacementIndex++) {
+      replacementDefinitions.push({
+        loadNumber: nextReplacementLoadNumber,
+        isReplacement: true,
+        primaryLine: line,
+        lineLoadNumber: lineTotalLoads + replacementIndex,
+        lineTotalLoads,
+        lineDisplayLabel: `R${replacementIndex}`,
+        quantityYd: Math.max(
+          0,
+          Math.min(effectiveLoadSize, remainingAfterBaseCoverage - effectiveLoadSize * (replacementIndex - 1)),
+        ),
+        replacementIndex,
+      });
+      nextReplacementLoadNumber += 1;
+    }
+  }
+
+  const definitions = [...baseDefinitions, ...replacementDefinitions];
+
+  for (let loadNumber = nextReplacementLoadNumber; loadNumber <= highestExistingLoadNumber; loadNumber++) {
+    const existingTicket = activeByLoad.get(loadNumber) ?? cancelledByLoad.get(loadNumber);
+    if (!existingTicket) continue;
+    const primaryLine =
+      primaryLines.find((line) => ticketBelongsToLine(existingTicket, line, primaryLines.length)) ??
+      primaryLines[0];
+    if (!primaryLine) continue;
+    const lineTotalLoads = Math.ceil(primaryLine.quantityOrdered / effectiveLoadSize);
+    const replacementIndex = loadNumber - totalLoads;
+    definitions.push({
+      loadNumber,
+      isReplacement: loadNumber > totalLoads,
+      primaryLine,
+      lineLoadNumber: lineTotalLoads + replacementIndex,
+      lineTotalLoads,
+      lineDisplayLabel: loadNumber > totalLoads ? `R${replacementIndex}` : `${loadNumber}/${totalLoads}`,
+      quantityYd: existingTicket.quantityYd,
+      replacementIndex,
+    });
+  }
 
   const loads: PlannedLoad[] = [];
-  for (let i = 1; i <= renderedLoadCount; i++) {
-    const isReplacement = i > totalLoads;
-    const activeTicket = activeByLoad.get(i) ?? null;
-    const cancelledTicket = !activeTicket ? (cancelledByLoad.get(i) ?? null) : null;
-    const isLastBaseLoad = i === totalLoads;
-    const replacementIndex = Math.max(0, i - totalLoads);
+  for (const definition of definitions) {
+    const activeTicket = ticketForDefinition(activeByLoad, definition, primaryLines.length);
+    const cancelledTicket = !activeTicket
+      ? ticketForDefinition(cancelledByLoad, definition, primaryLines.length)
+      : null;
 
-    let quantityYd: number;
-    if (!isReplacement) {
-      quantityYd = isLastBaseLoad
-        ? input.quantityOrdered - effectiveLoadSize * (totalLoads - 1)
-        : effectiveLoadSize;
-    } else {
-      const plannedReplacementQty = Math.max(
-        0,
-        Math.min(effectiveLoadSize, remainingAfterBaseCoverage - effectiveLoadSize * (replacementIndex - 1)),
-      );
-      quantityYd = activeTicket?.quantityYd ?? cancelledTicket?.quantityYd ?? plannedReplacementQty;
-    }
+    const quantityYd = definition.isReplacement
+      ? (activeTicket?.quantityYd ?? cancelledTicket?.quantityYd ?? definition.quantityYd)
+      : definition.quantityYd;
 
-    const plannedArriveTime = addMinutes(input.requestedTime, (i - 1) * effectiveSpacing);
+    const plannedArriveTime = addMinutes(input.requestedTime, (definition.loadNumber - 1) * effectiveSpacing);
 
     const status: PlannedLoadStatus = activeTicket
       ? deriveLoadStatus(activeTicket)
@@ -177,10 +326,18 @@ export function computeLoadPlan(
         : "planned";
 
     loads.push({
-      loadNumber: i,
+      loadNumber: definition.loadNumber,
       totalLoads,
-      displayLabel: isReplacement ? `R${replacementIndex}` : `${i}/${totalLoads}`,
-      isReplacement,
+      displayLabel: definition.isReplacement
+        ? `R${definition.replacementIndex}`
+        : `${definition.loadNumber}/${totalLoads}`,
+      isReplacement: definition.isReplacement,
+      primaryOrderLineId: definition.primaryLine.primaryOrderLineId,
+      mixId: definition.primaryLine.mixId,
+      mixLabel: definition.primaryLine.mixLabel,
+      lineLoadNumber: definition.lineLoadNumber,
+      lineTotalLoads: definition.lineTotalLoads,
+      lineDisplayLabel: definition.lineDisplayLabel,
       quantityYd,
       plannedArriveTime,
       status,
@@ -198,7 +355,7 @@ export function computeLoadPlan(
   return {
     loads,
     totalLoads,
-    totalQuantity: input.quantityOrdered,
+    totalQuantity,
     effectiveLoadSize,
     effectiveSpacing,
     dispatchedCount,

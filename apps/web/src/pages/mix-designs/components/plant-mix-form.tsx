@@ -1,4 +1,4 @@
-import type { Plant, PlantMixConfigViewModel, PlantMixCreateInput } from "@dcop/types";
+import type { Plant, PlantMixConfigViewModel, PlantMixCreateInput, PlantMixUpdateInput } from "@dcop/types";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ interface PlantMixFormProps {
   mixCode?: string;
   unitOfMeasure: string;
   availablePlants: Plant[];
-  onSubmit: (values: PlantMixCreateInput) => void;
+  onSubmit: (values: PlantMixCreateInput | PlantMixUpdateInput) => void;
   onCancel: () => void;
   isSubmitting: boolean;
 }
@@ -43,8 +43,8 @@ export function PlantMixForm({
           plantPricePerUnit: plantMix.plantPricePerUnit,
           available: plantMix.available,
           seasonal: plantMix.seasonal,
-          seasonStart: plantMix.seasonLabel ? undefined : null,
-          seasonEnd: plantMix.seasonLabel ? undefined : null,
+          seasonStart: plantMix.seasonStart,
+          seasonEnd: plantMix.seasonEnd,
           dotApproved: plantMix.dotApproved,
           dotJmfNumber: plantMix.dotJmfNumber,
           dotApprovalExpiry: plantMix.dotApprovalExpiry,
@@ -68,8 +68,18 @@ export function PlantMixForm({
   const watchedSeasonal = useWatch({ control, name: "seasonal" });
   const watchedDotApproved = useWatch({ control, name: "dotApproved" });
 
+  function handleFormSubmit(values: PlantMixCreateInput) {
+    if (!plantMix) {
+      onSubmit(values);
+      return;
+    }
+
+    const { plantId: _plantId, mixId: _mixId, ...updateValues } = values;
+    onSubmit(updateValues);
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-1 flex-col overflow-hidden">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
       <div className="flex-1 space-y-6 overflow-y-auto px-6 py-4">
         {/* Assignment */}
         <div className="space-y-4">

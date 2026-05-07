@@ -3,6 +3,7 @@ import { AlertTriangle, RotateCcw, XCircle } from "lucide-react";
 import type {
   CancelReason,
   RejectReason,
+  ReturnDisposition,
   ReturnReason,
   TicketDetailViewModel,
   TicketResponsibility,
@@ -32,6 +33,8 @@ import {
   orderCancelReasons,
   rejectReasons,
   responsibilityOptions,
+  returnDispositionLabel,
+  returnDispositions,
   returnReasons,
 } from "@/lib/status-maps";
 import {
@@ -49,6 +52,7 @@ interface TicketOutcomeActionsProps {
   cancelTicket: (reason: CancelReason, notes?: string) => Promise<unknown>;
   markReturnedTicket: (
     reason: ReturnReason,
+    returnDisposition: ReturnDisposition,
     responsibility: ResponsibilityValue,
     notes?: string,
     fulfilledQuantityYd?: number,
@@ -80,6 +84,7 @@ export function TicketOutcomeActions({
 
   const [returnedOpen, setReturnedOpen] = useState(false);
   const [returnedReason, setReturnedReason] = useState<ReturnReason>("site_not_ready");
+  const [returnedDisposition, setReturnedDisposition] = useState<ReturnDisposition>("pending");
   const [returnedResponsibility, setReturnedResponsibility] = useState<ResponsibilityValue>("customer");
   const [returnedNotes, setReturnedNotes] = useState("");
   const [returnedFulfilledQuantity, setReturnedFulfilledQuantity] = useState(defaultReturnedFulfilledQuantity);
@@ -99,6 +104,7 @@ export function TicketOutcomeActions({
   function resetReturnedDialog() {
     setReturnedOpen(false);
     setReturnedReason("site_not_ready");
+    setReturnedDisposition("pending");
     setReturnedResponsibility("customer");
     setReturnedNotes("");
     setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity);
@@ -135,6 +141,7 @@ export function TicketOutcomeActions({
     try {
       await markReturnedTicket(
         returnedReason,
+        returnedDisposition,
         returnedResponsibility,
         returnedNotes || undefined,
         returnedFulfilledQuantity,
@@ -198,6 +205,11 @@ export function TicketOutcomeActions({
             )}
             {ticket.outcomeNotes && (
               <p className="text-xs italic text-muted-foreground">{ticket.outcomeNotes}</p>
+            )}
+            {ticket.returnDisposition && (
+              <p className="text-xs text-muted-foreground">
+                Disposition: {returnDispositionLabel(ticket.returnDisposition)}
+              </p>
             )}
           </div>
         </div>
@@ -320,6 +332,19 @@ export function TicketOutcomeActions({
                 <SelectContent>
                   {responsibilityOptions.map((option) => (
                     <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Disposition</label>
+              <Select value={returnedDisposition} onValueChange={(value) => setReturnedDisposition(value as ReturnDisposition)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {returnDispositions.map((disposition) => (
+                    <SelectItem key={disposition.value} value={disposition.value}>{disposition.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

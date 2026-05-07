@@ -113,6 +113,16 @@ export const returnReasons = [
   { value: "other", label: "Other" },
 ] as const;
 
+/** Shared return dispositions for tickets (matches ReturnDisposition entity type). */
+export const returnDispositions = [
+  { value: "pending", label: "Pending" },
+  { value: "reclaimed", label: "Reclaimed" },
+  { value: "ecology_blocks", label: "Ecology Blocks" },
+  { value: "washout_pit", label: "Washout Pit" },
+  { value: "reused", label: "Reused" },
+  { value: "disposed", label: "Disposed" },
+] as const;
+
 /** Dispatcher-facing responsibility options for returned/rejected loads. */
 export const responsibilityOptions = [
   { value: "producer", label: "Producer" },
@@ -126,6 +136,10 @@ export function cancelReasonLabel(value: string): string {
 
 export function returnReasonLabel(value: string): string {
   return returnReasons.find((r) => r.value === value)?.label ?? value;
+}
+
+export function returnDispositionLabel(value: string): string {
+  return returnDispositions.find((r) => r.value === value)?.label ?? value;
 }
 
 export function rejectReasonLabel(value: string): string {

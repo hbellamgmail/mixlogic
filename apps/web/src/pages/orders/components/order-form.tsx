@@ -15,6 +15,7 @@ import type {
   ProjectLineCreateInput,
   ProjectLineType,
 } from "@dcop/types";
+import { computeLoadPlan } from "@dcop/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, PackagePlus, Plus, Search, Trash2, X } from "lucide-react";
 import { useForm, Controller, useFieldArray, useWatch } from "react-hook-form";
@@ -382,9 +383,11 @@ function InlineSoldProductForm({
       .fetch({ productType: projectLineType, productId, scopeChain, orderDate })
       .then((resolved) => {
         if (cancelled) return;
-        const pricePerUnit = resolved?.price?.pricePerUnit ?? null;
-        if (pricePerUnit != null) {
-          setCommittedUnitPrice(String(pricePerUnit));
+        const resolvedRate = projectLineType === "extra"
+          ? resolved?.price?.calcRate ?? null
+          : resolved?.price?.pricePerUnit ?? null;
+        if (resolvedRate != null) {
+          setCommittedUnitPrice(String(resolvedRate));
           const matched = resolved?.matchedScope;
           setSourceScope(
             matched === "base" || matched === "area" || matched === "plant" || matched === "customer"
@@ -677,10 +680,35 @@ export function OrderForm({ order, customers, projects, mixes, additives, extras
 
   const loadSize = parseQty(watchedLoadSize);
   const spacing = parseQty(watchedSpacing);
-  const loadCount = !isEditing && primaryTotal > 0 && loadSize > 0 ? Math.ceil(primaryTotal / loadSize) : 0;
-  const lastLoadSize = loadCount > 0
-    ? Number((primaryTotal - loadSize * (loadCount - 1)).toFixed(2))
-    : 0;
+  const primaryLineInputs = primaryMetas
+    .map((meta, index) => {
+      const line = selectedProjectLine(meta.row);
+      const quantityOrdered = parseQty(meta.row.orderQty);
+      return {
+        primaryOrderLineId: meta.fieldId,
+        mixId: meta.row.productId || null,
+        mixLabel: line ? getProjectLineOption(line).label : null,
+        quantityOrdered,
+        fulfilledQuantity: 0,
+        sortOrder: index + 1,
+      };
+    })
+    .filter((line) => line.quantityOrdered > 0);
+  const creationLoadPlan = !isEditing && primaryTotal > 0 && loadSize > 0
+    ? computeLoadPlan(
+        {
+          quantityOrdered: primaryTotal,
+          fulfilledQuantity: 0,
+          loadSize,
+          loadSpacingMin: spacing > 0 ? spacing : null,
+          requestedTime: new Date(0),
+          primaryLines: primaryLineInputs,
+        },
+        [],
+      )
+    : null;
+  const loadCount = creationLoadPlan?.loads.length ?? 0;
+  const lastLoadSize = creationLoadPlan?.loads.at(-1)?.quantityYd ?? 0;
   const durationMin = loadCount > 1 && spacing > 0 ? (loadCount - 1) * spacing : 0;
 
   useEffect(() => {
@@ -1140,7 +1168,7 @@ export function OrderForm({ order, customers, projects, mixes, additives, extras
             <div>
               <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Products</h3>
               {selectedProject && (
-                <p className="mt-1 text-xs text-muted-foreground">{selectedProject.name} sold products</p>
+                <p className="mt-1 text-xs text-muted-foreground">{selectedProject.name} committed products</p>
               )}
             </div>
             {!isEditing && (

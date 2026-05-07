@@ -94,6 +94,78 @@ test("getDispatchPipelineSummary computes in-pipeline quantity and next load pre
   assert.equal(summary.nextLoad?.scheduledTime.toISOString(), "2026-03-24T13:40:00.000Z");
 });
 
+test("getDispatchPipelineSummary previews the next load for the next primary mix line", () => {
+  const order = {
+    status: "scheduled" as const,
+    quantityOrdered: 30,
+    quantityDelivered: 0,
+    loadSize: 10,
+    loadSpacingMin: 15,
+    requestedTime: new Date("2026-03-24T13:00:00.000Z"),
+  };
+  const tickets = [
+    {
+      id: "tkt_1",
+      ticketNumber: "1001",
+      status: "assigned" as const,
+      voidedAt: null,
+      outcomeType: null,
+      quantityYd: 10,
+      loadNumber: 1,
+      totalLoads: 4,
+      scheduledTime: new Date("2026-03-24T13:00:00.000Z"),
+      truckId: "trk_1",
+    },
+    {
+      id: "tkt_2",
+      ticketNumber: "1002",
+      status: "assigned" as const,
+      voidedAt: null,
+      outcomeType: null,
+      quantityYd: 5,
+      loadNumber: 2,
+      totalLoads: 4,
+      scheduledTime: new Date("2026-03-24T13:15:00.000Z"),
+      truckId: "trk_2",
+    },
+  ];
+  const ticketPrimaryOrderLineIds = new Map([
+    ["tkt_1", "orl_a"],
+    ["tkt_2", "orl_a"],
+  ]);
+
+  const summary = getDispatchPipelineSummary(
+    order,
+    tickets,
+    "America/Chicago",
+    [
+      {
+        primaryOrderLineId: "orl_a",
+        mixId: "mix_a",
+        mixLabel: "4K-AIR-01",
+        quantityOrdered: 15,
+        fulfilledQuantity: 0,
+        sortOrder: 1,
+      },
+      {
+        primaryOrderLineId: "orl_b",
+        mixId: "mix_b",
+        mixLabel: "3K-STD",
+        quantityOrdered: 15,
+        fulfilledQuantity: 0,
+        sortOrder: 2,
+      },
+    ],
+    ticketPrimaryOrderLineIds,
+  );
+
+  assert.equal(summary.nextLoad?.loadNumber, 3);
+  assert.equal(summary.nextLoad?.loadLabel, "3/4");
+  assert.equal(summary.nextLoad?.primaryOrderLineId, "orl_b");
+  assert.equal(summary.nextLoad?.mixLabel, "3K-STD");
+  assert.equal(summary.nextLoad?.quantityYd, 10);
+});
+
 test("getDispatchOrderState blocks held and will-call orders and marks existing needs-truck loads", () => {
   assert.deepEqual(
     getDispatchOrderState(

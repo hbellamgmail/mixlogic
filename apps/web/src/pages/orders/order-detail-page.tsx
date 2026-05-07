@@ -49,6 +49,7 @@ import { useOrderDetail } from "@/hooks/use-order-detail";
 import { OrderForm } from "./components/order-form";
 import { OrderOverviewTab } from "./components/order-overview-tab";
 import { OrderLoadScheduleTab } from "./components/order-load-schedule-tab";
+import { OrderTicketsTab } from "./components/order-tickets-tab";
 import { DispatchLoadDialog } from "./components/dispatch-load-dialog";
 import { QueueAllDialog } from "./components/dispatch-all-dialog";
 import { trpc } from "@/lib/trpc";
@@ -62,6 +63,7 @@ export function OrderDetailPage() {
   const {
     order,
     tickets,
+    ticketLinesByTicketId,
     customers,
     projects,
     mixes,
@@ -108,8 +110,20 @@ export function OrderDetailPage() {
         loadSize: order.loadSize,
         loadSpacingMin: order.loadSpacingMin,
         requestedTime: order.requestedTime,
+        primaryLines: order.lines
+          .filter((line) => line.lineType === "primary" && line.status !== "cancelled")
+          .map((line) => ({
+            primaryOrderLineId: line.id,
+            mixId: line.productId,
+            mixLabel: line.productLabel,
+            quantityOrdered: line.orderQty ?? 0,
+            fulfilledQuantity: line.deliveredQty,
+            sortOrder: line.lineNo,
+          })),
       },
       tickets.map((t) => ({
+        primaryOrderLineId:
+          ticketLinesByTicketId.get(t.id)?.find((line) => line.lineType === "primary")?.orderLineId ?? null,
         id: t.id,
         ticketNumber: t.ticketNumber,
         loadNumber: t.loadNumber,
@@ -119,7 +133,7 @@ export function OrderDetailPage() {
         voidedAt: t.voidedAt,
       })),
     );
-  }, [order, tickets]);
+  }, [order, ticketLinesByTicketId, tickets]);
 
   async function handleUpdate(values: OrderUpdateInput) {
     try {
@@ -181,7 +195,13 @@ export function OrderDetailPage() {
     }
   }
 
-  async function handleQueueAll(loads: { loadNumber: number; totalLoads: number; quantityYd: number; scheduledTime: Date }[]) {
+  async function handleQueueAll(loads: {
+    loadNumber: number;
+    totalLoads: number;
+    primaryOrderLineId?: string;
+    quantityYd: number;
+    scheduledTime: Date;
+  }[]) {
     try {
       await queueAll(loads);
       toast.success(`${loads.length} loads queued.`);
@@ -332,6 +352,7 @@ export function OrderDetailPage() {
           <TabsList>
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="schedule">Load Schedule ({loadPlan.totalLoads})</TabsTrigger>
+            <TabsTrigger value="fulfillment">Fulfillment ({tickets.length})</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview">
@@ -342,6 +363,7 @@ export function OrderDetailPage() {
             <OrderLoadScheduleTab
               order={order}
               tickets={tickets}
+              ticketLinesByTicketId={ticketLinesByTicketId}
               loadPlan={loadPlan}
               timezone={timezone}
               isUnreleasedWillCall={isUnreleasedWillCall}
@@ -352,6 +374,14 @@ export function OrderDetailPage() {
               }}
               onQueueAll={() => setDispatchAllOpen(true)}
               onRelease={handleRelease}
+            />
+          </TabsContent>
+
+          <TabsContent value="fulfillment">
+            <OrderTicketsTab
+              order={order}
+              tickets={tickets}
+              ticketLinesByTicketId={ticketLinesByTicketId}
             />
           </TabsContent>
         </Tabs>

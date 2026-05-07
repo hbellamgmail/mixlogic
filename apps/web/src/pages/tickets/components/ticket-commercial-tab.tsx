@@ -53,6 +53,24 @@ function priceLabel(line: TicketLine): string {
   return "—";
 }
 
+function chargeQuantity(line: TicketLine): number | null {
+  return line.billableQty ?? line.shippedQty ?? line.plannedQty;
+}
+
+function chargeAmount(line: TicketLine): number | null {
+  if (line.waived) return 0;
+  if (line.amount != null) return line.amount;
+  const quantity = chargeQuantity(line);
+  if (line.unitPrice != null && quantity != null) return line.unitPrice * quantity;
+  return null;
+}
+
+function chargeAmountLabel(line: TicketLine): string {
+  if (line.waived) return "Waived";
+  const amount = chargeAmount(line);
+  return amount != null ? formatCurrency(amount) : "—";
+}
+
 interface TicketCommercialTabProps {
   ticket: TicketDetailViewModel;
   extras: { id: string; extraId: string; quantity: number; unitPrice: number; amount: number; waived: boolean }[];
@@ -70,6 +88,9 @@ export function TicketCommercialTab({
 }: TicketCommercialTabProps) {
   const primaryLine = ticket.lines.find((line) => line.lineType === "primary") ?? ticket.lines[0] ?? null;
   const primaryUnit = primaryLine?.unit ?? ticket.quantityUnit;
+  const pricedLines = ticket.lines.filter((line) =>
+    line.amount != null || line.unitPrice != null || line.lineType === "extra");
+  const chargeTotal = pricedLines.reduce((sum, line) => sum + (chargeAmount(line) ?? 0), 0);
   const hasLegacyRows = extras.length > 0 || ticketAdditives.length > 0;
 
   return (
@@ -210,28 +231,65 @@ export function TicketCommercialTab({
         </CardContent>
       </Card>
 
-      {/* Fees Summary */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Fees & Billing</CardTitle>
+          <CardTitle className="text-base">Charges & Billing</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-1">
-          <Row label="Short Load Fee" value={ticket.shortLoadFee != null ? formatCurrency(ticket.shortLoadFee) : null} />
-          <Row label="Wait Time Fee" value={ticket.waitTimeFee != null ? formatCurrency(ticket.waitTimeFee) : null} />
-          <Row label="Overtime Surcharge" value={ticket.overtimeSurcharge != null ? formatCurrency(ticket.overtimeSurcharge) : null} />
-          <Row label="Wait Time" value={ticket.waitTimeMin != null ? `${ticket.waitTimeMin} min` : null} />
-          <div className="my-2 border-t" />
-          <Row label="Billing Status" value={capitalize(ticket.billingStatus)} />
-          {ticket.isShortLoad && (
-            <div className="flex items-center gap-2 py-1">
-              <Badge variant="warning">Short Load</Badge>
-            </div>
+        <CardContent className="space-y-4">
+          {pricedLines.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No priced ticket lines on this ticket.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Charge Line</TableHead>
+                  <TableHead>Source</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
+                  <TableHead className="text-right">Unit Price</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pricedLines.map((line) => (
+                  <TableRow key={line.id}>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{line.productLabel}</span>
+                        <Badge variant={lineTypeBadgeVariant(line.lineType)}>
+                          {capitalize(line.lineType)}
+                        </Badge>
+                        {line.waived && <Badge variant="secondary">Waived</Badge>}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={line.source === "auto_applied" ? "info" : "secondary"}>
+                        {sourceLabel(line.source)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {qtyLabel(chargeQuantity(line), line.unit)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {line.unitPrice != null ? `${formatCurrency(line.unitPrice)} / ${line.unit}` : "—"}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {chargeAmountLabel(line)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
-          {ticket.isOvertime && (
-            <div className="flex items-center gap-2 py-1">
-              <Badge variant="warning">Overtime</Badge>
+
+          <div className="space-y-1 border-t pt-3">
+            <Row label="Line Charge Total" value={formatCurrency(chargeTotal)} />
+            <Row label="Billing Status" value={capitalize(ticket.billingStatus)} />
+            <Row label="Wait Time" value={ticket.waitTimeMin != null ? `${ticket.waitTimeMin} min` : null} />
+            <div className="flex flex-wrap gap-2 py-1">
+              {ticket.isShortLoad && <Badge variant="warning">Short Load</Badge>}
+              {ticket.isOvertime && <Badge variant="warning">Overtime</Badge>}
             </div>
-          )}
+          </div>
         </CardContent>
       </Card>
 

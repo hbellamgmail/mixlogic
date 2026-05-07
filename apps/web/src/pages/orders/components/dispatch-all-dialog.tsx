@@ -11,7 +11,13 @@ interface QueueAllDialogProps {
   onOpenChange: (open: boolean) => void;
   order: OrderDetailViewModel;
   loadPlan: LoadPlanResult;
-  onSubmit: (loads: { loadNumber: number; totalLoads: number; quantityYd: number; scheduledTime: Date }[]) => Promise<void>;
+  onSubmit: (loads: {
+    loadNumber: number;
+    totalLoads: number;
+    primaryOrderLineId?: string;
+    quantityYd: number;
+    scheduledTime: Date;
+  }[]) => Promise<void>;
 }
 
 export function QueueAllDialog({
@@ -23,7 +29,7 @@ export function QueueAllDialog({
 }: QueueAllDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const remainingLoads = loadPlan.loads.filter((l) => l.status === "planned");
-  const primaryLine = order.lines.find((line) => line.lineType === "primary" && line.status !== "cancelled");
+  const primaryLines = order.lines.filter((line) => line.lineType === "primary" && line.status !== "cancelled");
   const includedLines = order.lines.filter((line) => line.status !== "cancelled" && line.lineType !== "primary");
 
   async function handleSubmit() {
@@ -33,6 +39,7 @@ export function QueueAllDialog({
         remainingLoads.map((load) => ({
           loadNumber: load.loadNumber,
           totalLoads: load.totalLoads,
+          primaryOrderLineId: load.primaryOrderLineId ?? undefined,
           quantityYd: load.quantityYd,
           scheduledTime: load.plannedArriveTime,
         })),
@@ -57,8 +64,10 @@ export function QueueAllDialog({
 
         <div className="rounded-md border p-3 text-sm">
           <div className="flex justify-between">
-            <span className="text-muted-foreground">Primary line</span>
-            <span className="max-w-48 truncate font-medium">{primaryLine?.productLabel ?? order.primaryMixName ?? "Pending"}</span>
+            <span className="text-muted-foreground">Mixes</span>
+            <span className="max-w-56 truncate font-medium">
+              {primaryLines.map((line) => line.productLabel).join(", ") || order.primaryMixName || "Pending"}
+            </span>
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">Loads to queue</span>

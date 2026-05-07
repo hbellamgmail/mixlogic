@@ -1,5 +1,4 @@
 import type {
-  Plant,
   PlantMix,
   PlantMixConfigViewModel,
   PlantMixCreateInput,
@@ -19,12 +18,10 @@ function formatSeasonDate(mmDd: string): string {
 
 function mapPlantMixToViewModel(
   pm: PlantMix,
-  plantLookup: Map<string, Plant>,
+  plantName: string,
   uom: string,
-  materialCounts: Record<string, number>,
+  materialCount: number,
 ): PlantMixConfigViewModel {
-  const plant = plantLookup.get(pm.plantId);
-
   // Margin computation
   let marginLabel: string | null = null;
   if (pm.plantPricePerUnit != null && pm.materialCostPerUnit != null && pm.materialCostPerUnit > 0) {
@@ -53,7 +50,7 @@ function mapPlantMixToViewModel(
   return {
     id: pm.id,
     plantId: pm.plantId,
-    plantName: plant?.name ?? "Unknown plant",
+    plantName,
     mixId: pm.mixId,
     plantMixCode: pm.plantMixCode,
     materialCostPerUnit: pm.materialCostPerUnit,
@@ -63,12 +60,14 @@ function mapPlantMixToViewModel(
     marginLabel,
     available: pm.available,
     seasonal: pm.seasonal,
+    seasonStart: pm.seasonStart,
+    seasonEnd: pm.seasonEnd,
     seasonLabel,
     dotApproved: pm.dotApproved,
     dotJmfNumber: pm.dotJmfNumber,
     dotApprovalExpiry: pm.dotApprovalExpiry,
     dotStatusLabel,
-    materialCount: materialCounts[pm.id] ?? 0,
+    materialCount,
   };
 }
 
@@ -80,7 +79,7 @@ export function useMixDetail(mixId: string) {
     { mixId },
     { enabled: !!mixId },
   );
-  const plantMixesQuery = trpc.mix.plantMix.listByMix.useQuery(
+  const recipeComparisonQuery = trpc.mix.recipeComparison.useQuery(
     { mixId },
     { enabled: !!mixId },
   );
@@ -92,49 +91,53 @@ export function useMixDetail(mixId: string) {
     onSuccess: () => {
       utils.mix.getById.invalidate({ mixId });
       utils.mix.list.invalidate();
+      utils.mix.listCatalog.invalidate();
+      utils.mix.summary.invalidate();
     },
   });
   const createPlantMixMut = trpc.mix.plantMix.create.useMutation({
-    onSuccess: () => utils.mix.plantMix.listByMix.invalidate({ mixId }),
+    onSuccess: () => {
+      utils.mix.recipeComparison.invalidate({ mixId });
+      utils.mix.plantMix.listByMix.invalidate({ mixId });
+    },
   });
   const updatePlantMixMut = trpc.mix.plantMix.update.useMutation({
-    onSuccess: () => utils.mix.plantMix.listByMix.invalidate({ mixId }),
+    onSuccess: () => {
+      utils.mix.recipeComparison.invalidate({ mixId });
+      utils.mix.plantMix.listByMix.invalidate({ mixId });
+    },
   });
   const deletePlantMixMut = trpc.mix.plantMix.delete.useMutation({
-    onSuccess: () => utils.mix.plantMix.listByMix.invalidate({ mixId }),
+    onSuccess: () => {
+      utils.mix.recipeComparison.invalidate({ mixId });
+      utils.mix.plantMix.listByMix.invalidate({ mixId });
+    },
   });
-  const replaceRecipeMut = trpc.mix.plantMix.materials.replace.useMutation();
-
-  // Build lookups
-  const plantLookup = new Map<string, Plant>();
-  for (const plant of plantsQuery.data ?? []) {
-    plantLookup.set(plant.id, plant);
-  }
+  const replaceRecipeMut = trpc.mix.plantMix.materials.replace.useMutation({
+    onSuccess: () => utils.mix.recipeComparison.invalidate({ mixId }),
+  });
 
   const mix = mixQuery.data ?? null;
   const uom = mix?.unitOfMeasure ?? "yd";
 
-  // For now, materialCounts is empty — we'd need individual queries per plantMix to get counts.
-  // We'll populate on demand when the recipe editor opens.
-  const materialCounts: Record<string, number> = {};
-
-  const plantMixes: PlantMixConfigViewModel[] = (plantMixesQuery.data ?? []).map((pm) =>
-    mapPlantMixToViewModel(pm, plantLookup, uom, materialCounts),
+  const plantMixes: PlantMixConfigViewModel[] = (recipeComparisonQuery.data?.plantRecipes ?? []).map((recipe) =>
+    mapPlantMixToViewModel(recipe.plantMix, recipe.plantName, uom, recipe.materialCount),
   );
 
   // Compute unassigned plants
-  const assignedPlantIds = new Set((plantMixesQuery.data ?? []).map((pm) => pm.plantId));
+  const assignedPlantIds = new Set((recipeComparisonQuery.data?.plantRecipes ?? []).map((recipe) => recipe.plantMix.plantId));
   const allPlants = plantsQuery.data ?? [];
   const unassignedPlants = allPlants.filter((p) => !assignedPlantIds.has(p.id));
 
   return {
     mix,
     plantMixes,
+    recipeComparison: recipeComparisonQuery.data ?? null,
     allPlants,
     unassignedPlants,
     materials: materialsQuery.data ?? [],
-    isLoading: mixQuery.isLoading || plantMixesQuery.isLoading || plantsQuery.isLoading,
-    error: mixQuery.error || plantMixesQuery.error,
+    isLoading: mixQuery.isLoading || recipeComparisonQuery.isLoading || plantsQuery.isLoading || materialsQuery.isLoading,
+    error: mixQuery.error || recipeComparisonQuery.error || plantsQuery.error || materialsQuery.error,
 
     updateMix: (input: MixUpdateInput) =>
       updateMixMut.mutateAsync({ mixId, ...input }),

@@ -1,10 +1,11 @@
-import type { MixCreateInput, PlantMixConfigViewModel, PlantMixCreateInput } from "@dcop/types";
+import type { MixCreateInput, PlantMixConfigViewModel, PlantMixCreateInput, PlantMixUpdateInput } from "@dcop/types";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { useAuth } from "@/hooks/use-auth";
 import { MetricCardGrid } from "@/components/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,11 +60,14 @@ const specTypeLabels: Record<string, string> = {
 export function MixDetailPage() {
   const { id } = useParams();
   const mixId = id ?? "";
+  const { can } = useAuth();
+  const canWrite = can("mix_designs", "write");
+  const canDelete = can("mix_designs", "delete");
 
   const {
     mix,
     plantMixes,
-    allPlants,
+    recipeComparison,
     unassignedPlants,
     materials,
     isLoading,
@@ -113,7 +117,7 @@ export function MixDetailPage() {
     }
   }
 
-  async function handleUpdatePlantMix(values: PlantMixCreateInput) {
+  async function handleUpdatePlantMix(values: PlantMixUpdateInput) {
     if (!editingPlantMix) return;
     setIsSaving(true);
     try {
@@ -198,10 +202,12 @@ export function MixDetailPage() {
                 <span>{mix.unitOfMeasure === "yd" ? "yd\u00B3" : "ton"}</span>
               </div>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setEditMixOpen(true)}>
-              <Pencil className="mr-2 h-4 w-4" />
-              Edit
-            </Button>
+            {canWrite && (
+              <Button variant="outline" size="sm" onClick={() => setEditMixOpen(true)}>
+                <Pencil className="mr-2 h-4 w-4" />
+                Edit
+              </Button>
+            )}
           </div>
         </div>
 
@@ -309,10 +315,12 @@ export function MixDetailPage() {
                     ? "No plants produce this mix yet."
                     : `${plantMixes.length} plant${plantMixes.length !== 1 ? "s" : ""} produce this mix.`}
                 </p>
-                <Button size="sm" onClick={() => setAssignOpen(true)} disabled={unassignedPlants.length === 0}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Assign to Plant
-                </Button>
+                {canWrite && (
+                  <Button size="sm" onClick={() => setAssignOpen(true)} disabled={unassignedPlants.length === 0}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Assign to Plant
+                  </Button>
+                )}
               </div>
 
               {/* Plant recipes table */}
@@ -362,40 +370,48 @@ export function MixDetailPage() {
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="relative h-8 w-8"
-                                title="Edit recipe"
-                                onClick={() => setRecipeTarget(pm)}
-                              >
-                                <BookOpen className="h-4 w-4" />
-                                {pm.materialCount > 0 && (
-                                  <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
-                                    {pm.materialCount}
-                                  </span>
-                                )}
-                              </Button>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => setEditingPlantMix(pm)}>
-                                    <Pencil className="mr-2 h-4 w-4" />
-                                    Edit
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    className="text-destructive focus:text-destructive"
-                                    onClick={() => setRemovingPlantMix(pm)}
-                                  >
-                                    <Trash2 className="mr-2 h-4 w-4" />
-                                    Remove
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                              {canWrite && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="relative h-8 w-8"
+                                  title="Edit recipe"
+                                  onClick={() => setRecipeTarget(pm)}
+                                >
+                                  <BookOpen className="h-4 w-4" />
+                                  {pm.materialCount > 0 && (
+                                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-fit items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-none text-primary-foreground">
+                                      {pm.materialCount}
+                                    </span>
+                                  )}
+                                </Button>
+                              )}
+                              {(canWrite || canDelete) && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {canWrite && (
+                                      <DropdownMenuItem onClick={() => setEditingPlantMix(pm)}>
+                                        <Pencil className="mr-2 h-4 w-4" />
+                                        Edit
+                                      </DropdownMenuItem>
+                                    )}
+                                    {canDelete && (
+                                      <DropdownMenuItem
+                                        className="text-destructive focus:text-destructive"
+                                        onClick={() => setRemovingPlantMix(pm)}
+                                      >
+                                        <Trash2 className="mr-2 h-4 w-4" />
+                                        Remove
+                                      </DropdownMenuItem>
+                                    )}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>
@@ -418,7 +434,7 @@ export function MixDetailPage() {
           <TabsContent value="compare">
             <RecipeCompare
               plantMixes={plantMixes}
-              materials={materials}
+              plantRecipes={recipeComparison?.plantRecipes ?? []}
               unitOfMeasure={mix.unitOfMeasure}
             />
           </TabsContent>
@@ -426,7 +442,7 @@ export function MixDetailPage() {
       </div>
 
       {/* Edit Mix sheet */}
-      <Sheet open={editMixOpen} onOpenChange={setEditMixOpen}>
+      <Sheet open={canWrite && editMixOpen} onOpenChange={setEditMixOpen}>
         <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Edit Mix Design</SheetTitle>
@@ -467,7 +483,7 @@ export function MixDetailPage() {
       </Sheet>
 
       {/* Assign to Plant sheet */}
-      <Sheet open={assignOpen} onOpenChange={setAssignOpen}>
+      <Sheet open={canWrite && assignOpen} onOpenChange={setAssignOpen}>
         <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Assign to Plant</SheetTitle>
@@ -480,7 +496,7 @@ export function MixDetailPage() {
             mixCode={mix.code}
             unitOfMeasure={mix.unitOfMeasure}
             availablePlants={unassignedPlants}
-            onSubmit={handleAssign}
+            onSubmit={(values) => handleAssign(values as PlantMixCreateInput)}
             onCancel={() => setAssignOpen(false)}
             isSubmitting={isSaving}
           />
@@ -488,7 +504,7 @@ export function MixDetailPage() {
       </Sheet>
 
       {/* Edit Plant Recipe sheet */}
-      <Sheet open={!!editingPlantMix} onOpenChange={(open) => { if (!open) setEditingPlantMix(null); }}>
+      <Sheet open={canWrite && !!editingPlantMix} onOpenChange={(open) => { if (!open) setEditingPlantMix(null); }}>
         <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Edit Plant Recipe</SheetTitle>
@@ -503,7 +519,7 @@ export function MixDetailPage() {
               mixId={mixId}
               unitOfMeasure={mix.unitOfMeasure}
               availablePlants={[]}
-              onSubmit={handleUpdatePlantMix}
+              onSubmit={(values) => handleUpdatePlantMix(values as PlantMixUpdateInput)}
               onCancel={() => setEditingPlantMix(null)}
               isSubmitting={isSaving}
             />
@@ -512,7 +528,7 @@ export function MixDetailPage() {
       </Sheet>
 
       {/* Recipe Editor slide-over */}
-      <Sheet open={!!recipeTarget} onOpenChange={(open) => { if (!open) setRecipeTarget(null); }}>
+      <Sheet open={canWrite && !!recipeTarget} onOpenChange={(open) => { if (!open) setRecipeTarget(null); }}>
         <SheetContent side="right" className="w-full max-w-md sm:max-w-lg">
           {recipeTarget && (
             <RecipeEditor
@@ -531,7 +547,7 @@ export function MixDetailPage() {
       </Sheet>
 
       {/* Remove Plant Recipe confirmation */}
-      <Dialog open={!!removingPlantMix} onOpenChange={(open) => { if (!open) setRemovingPlantMix(null); }}>
+      <Dialog open={canDelete && !!removingPlantMix} onOpenChange={(open) => { if (!open) setRemovingPlantMix(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Remove from Plant</DialogTitle>

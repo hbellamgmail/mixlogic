@@ -1,5 +1,5 @@
 import type {
-  CancelReason, Customer, Mix, Order, Plant, Project, RejectReason, ReturnReason, Ticket,
+  CancelReason, Customer, Mix, Order, Plant, Project, RejectReason, ReturnDisposition, ReturnReason, Ticket,
   TicketDetailViewModel, TicketLine, TicketLineViewModel, TicketResponsibility, TicketTimelineEventViewModel,
   TicketStatus, TicketUpdateInput, UiTone, Worker,
 } from "@dcop/types";
@@ -81,6 +81,7 @@ function mapTicketDetail(
 
     return {
       id: line.id,
+      ticketId: line.ticketId,
       lineNo: line.lineNo,
       lineType: line.lineType,
       orderLineId: line.orderLineId,
@@ -398,10 +399,11 @@ export function useTicketDetail(ticketId: string) {
     transitionTicket: (toStatus: TicketStatus) => transitionMut.mutateAsync({ ticketId, toStatus }),
     markReturnedTicket: (
       reason: ReturnReason,
+      returnDisposition: ReturnDisposition,
       responsibility: Exclude<TicketResponsibility, "none">,
       notes?: string,
       fulfilledQuantityYd?: number,
-    ) => markReturnedMut.mutateAsync({ ticketId, reason, responsibility, notes, fulfilledQuantityYd }),
+    ) => markReturnedMut.mutateAsync({ ticketId, reason, returnDisposition, responsibility, notes, fulfilledQuantityYd }),
     markRejectedTicket: (
       reason: RejectReason,
       responsibility: Exclude<TicketResponsibility, "none">,

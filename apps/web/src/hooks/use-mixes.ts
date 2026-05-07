@@ -3,6 +3,7 @@ import type {
   ConcreteMixSpecs,
   Mix,
   MixCatalogQueryInput,
+  MixCatalogSummary,
   MixConfigViewModel,
   MixCreateInput,
   MixUpdateInput,
@@ -84,8 +85,7 @@ export function useMixes(catalogInput?: MixCatalogQueryInput) {
     },
   );
 
-  // Full list for summary metrics (lightweight — no filters)
-  const allMixesQuery = trpc.mix.list.useQuery(undefined, {
+  const summaryQuery = trpc.mix.summary.useQuery(undefined, {
     staleTime: 5 * 60 * 1000,
   });
 
@@ -93,32 +93,39 @@ export function useMixes(catalogInput?: MixCatalogQueryInput) {
     onSuccess: () => {
       utils.mix.list.invalidate();
       utils.mix.listCatalog.invalidate();
+      utils.mix.summary.invalidate();
     },
   });
   const updateMixMut = trpc.mix.update.useMutation({
     onSuccess: () => {
       utils.mix.list.invalidate();
       utils.mix.listCatalog.invalidate();
+      utils.mix.summary.invalidate();
     },
   });
   const deleteMixMut = trpc.mix.delete.useMutation({
     onSuccess: () => {
       utils.mix.list.invalidate();
       utils.mix.listCatalog.invalidate();
+      utils.mix.summary.invalidate();
     },
   });
 
   // Paginated items from server
   const catalogItems: MixConfigViewModel[] = (catalogQuery.data?.items ?? []).map(mapMixToViewModel);
 
-  // All items for summary metrics
-  const allMixes: MixConfigViewModel[] = (allMixesQuery.data ?? []).map(mapMixToViewModel);
+  const summary: MixCatalogSummary = summaryQuery.data ?? {
+    total: 0,
+    readyMix: 0,
+    asphalt: 0,
+    active: 0,
+    withPrice: 0,
+  };
 
   return {
     // Catalog (paginated, filtered by server)
-    mixes: catalogInput ? catalogItems : allMixes,
-    // Unfiltered list for summary metrics
-    allMixes,
+    mixes: catalogItems,
+    summary,
     // Pagination metadata from server
     page: catalogQuery.data?.page ?? 1,
     pageSize: catalogQuery.data?.pageSize ?? 50,
@@ -128,8 +135,8 @@ export function useMixes(catalogInput?: MixCatalogQueryInput) {
     hasNext: catalogQuery.data?.hasNext ?? false,
     isFetching: catalogQuery.isFetching,
     // Loading / error
-    isLoading: catalogInput ? catalogQuery.isLoading : allMixesQuery.isLoading,
-    error: catalogQuery.error ?? allMixesQuery.error,
+    isLoading: (catalogInput ? catalogQuery.isLoading : false) || summaryQuery.isLoading,
+    error: catalogQuery.error ?? summaryQuery.error,
     // Mutations
     addMix: (input: MixCreateInput) => createMix.mutateAsync(input),
     updateMix: (mixId: string, input: MixUpdateInput) =>

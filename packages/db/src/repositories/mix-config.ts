@@ -1,10 +1,13 @@
-import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import type {
   Mix,
   MixCatalogPage,
   MixCatalogQueryInput,
+  MixCatalogSummary,
   MixCreateInput,
+  MixRecipeComparison,
+  MixRecipeMaterialRow,
   MixUpdateInput,
   MixSpecs,
   PlantMix,
@@ -15,7 +18,7 @@ import type {
 } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
-import { mixes, plantMixes, plantMixMaterials } from "../schema";
+import { materials, mixes, plantMaterials, plantMixes, plantMixMaterials, plants } from "../schema";
 import type { ListOptions } from "./mappers";
 import {
   retireUnifiedPricesByProduct,
@@ -93,6 +96,8 @@ export interface MixConfigRepository {
   getById(mixId: string, tenantId: string): Promise<Mix | null>;
   listByTenant(tenantId: string, options?: ListOptions): Promise<Mix[]>;
   listCatalogPage(tenantId: string, input: MixCatalogQueryInput): Promise<MixCatalogPage>;
+  getCatalogSummary(tenantId: string): Promise<MixCatalogSummary>;
+  getRecipeComparison(mixId: string, tenantId: string, scopedPlantIds?: string[]): Promise<MixRecipeComparison | null>;
   create(id: string, tenantId: string, data: MixCreateInput): Promise<Mix>;
   update(mixId: string, tenantId: string, data: MixUpdateInput): Promise<Mix | null>;
   softDelete(mixId: string, tenantId: string): Promise<boolean>;
@@ -183,37 +188,165 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
       };
     },
 
+    async getCatalogSummary(tenantId) {
+      const db = requireDatabase(clients);
+      const baseConditions: SQL[] = [eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)];
+      const countWhere = async (extraConditions: SQL[] = []) => {
+        const [row] = await db
+          .select({ value: count() })
+          .from(mixes)
+          .where(and(...baseConditions, ...extraConditions));
+        return Number(row?.value ?? 0);
+      };
+
+      const [total, readyMix, asphalt, active, withPrice] = await Promise.all([
+        countWhere(),
+        countWhere([eq(mixes.businessLine, "ready_mix")]),
+        countWhere([eq(mixes.businessLine, "asphalt")]),
+        countWhere([eq(mixes.status, "active")]),
+        countWhere([sql`${mixes.listPricePerUnit} is not null`]),
+      ]);
+
+      return { total, readyMix, asphalt, active, withPrice };
+    },
+
+    async getRecipeComparison(mixId, tenantId, scopedPlantIds) {
+      const db = requireDatabase(clients);
+      const [mixRow] = await db
+        .select({ id: mixes.id })
+        .from(mixes)
+        .where(and(eq(mixes.id, mixId), eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)))
+        .limit(1);
+      if (!mixRow) return null;
+      if (scopedPlantIds && scopedPlantIds.length === 0) {
+        return { mixId, plantRecipes: [] };
+      }
+
+      const plantScopeCondition = scopedPlantIds?.length
+        ? inArray(plantMixes.plantId, scopedPlantIds)
+        : undefined;
+
+      const plantRows = await db
+        .select({
+          plantMix: plantMixes,
+          plantName: plants.name,
+        })
+        .from(plantMixes)
+        .innerJoin(
+          plants,
+          and(
+            eq(plantMixes.plantId, plants.id),
+            eq(plants.tenantId, tenantId),
+            isNull(plants.deletedAt),
+          ),
+        )
+        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), plantScopeCondition))
+        .orderBy(asc(plants.name), asc(plantMixes.plantMixCode), asc(plantMixes.id));
+
+      if (plantRows.length === 0) {
+        return { mixId, plantRecipes: [] };
+      }
+
+      const recipeRows = await db
+        .select({
+          id: plantMixMaterials.id,
+          plantMixId: plantMixMaterials.plantMixId,
+          plantMaterialId: plantMixMaterials.plantMaterialId,
+          materialId: plantMaterials.materialId,
+          materialName: materials.name,
+          materialCode: materials.code,
+          materialType: materials.materialType,
+          quantityPerUnit: plantMixMaterials.quantityPerUnit,
+          quantityUom: plantMixMaterials.quantityUom,
+          sortOrder: plantMixMaterials.sortOrder,
+          notes: plantMixMaterials.notes,
+        })
+        .from(plantMixMaterials)
+        .innerJoin(plantMixes, eq(plantMixMaterials.plantMixId, plantMixes.id))
+        .innerJoin(
+          plantMaterials,
+          and(
+            eq(plantMixMaterials.plantMaterialId, plantMaterials.id),
+            eq(plantMaterials.tenantId, tenantId),
+            eq(plantMaterials.plantId, plantMixes.plantId),
+          ),
+        )
+        .innerJoin(
+          materials,
+          and(
+            eq(plantMaterials.materialId, materials.id),
+            eq(materials.tenantId, tenantId),
+            isNull(materials.deletedAt),
+          ),
+        )
+        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), plantScopeCondition))
+        .orderBy(asc(plantMixMaterials.sortOrder), asc(materials.name), asc(plantMixMaterials.id));
+
+      const materialsByPlantMix = new Map<string, MixRecipeMaterialRow[]>();
+      for (const row of recipeRows) {
+        const line: MixRecipeMaterialRow = {
+          id: row.id,
+          plantMixId: row.plantMixId,
+          plantMaterialId: row.plantMaterialId,
+          materialId: row.materialId,
+          materialName: row.materialName,
+          materialCode: row.materialCode,
+          materialType: row.materialType as MixRecipeMaterialRow["materialType"],
+          quantityPerUnit: Number(row.quantityPerUnit),
+          quantityUom: row.quantityUom,
+          sortOrder: row.sortOrder,
+          notes: row.notes,
+        };
+        const existing = materialsByPlantMix.get(row.plantMixId) ?? [];
+        existing.push(line);
+        materialsByPlantMix.set(row.plantMixId, existing);
+      }
+
+      return {
+        mixId,
+        plantRecipes: plantRows.map((row) => {
+          const recipeMaterials = materialsByPlantMix.get(row.plantMix.id) ?? [];
+          return {
+            plantMix: mapPlantMix(row.plantMix),
+            plantName: row.plantName,
+            materialCount: recipeMaterials.length,
+            materials: recipeMaterials,
+          };
+        }),
+      };
+    },
+
     async create(id, tenantId, data) {
       const db = requireDatabase(clients);
-      const [row] = await db
-        .insert(mixes)
-        .values({
-          id,
-          tenantId,
-          externalId: data.externalId ?? null,
-          code: data.code,
-          name: data.name,
-          businessLine: data.businessLine ?? "ready_mix",
-          status: data.status ?? "active",
-          specs: data.specs as MixSpecs,
-          specType: data.specType ?? "performance",
-          dotSpec: data.dotSpec ?? null,
-          category: data.category ?? null,
-          tags: data.tags ?? [],
-          specialInstructions: data.specialInstructions ?? null,
-          listPricePerUnit: data.listPricePerUnit != null ? String(data.listPricePerUnit) : null,
-          unitOfMeasure: data.unitOfMeasure ?? "yd",
-          sortOrder: data.sortOrder ?? 0,
-        })
-        .returning();
-      // Dual-write: sync base-scope price to unified prices table
-      if (data.listPricePerUnit != null) {
-        try {
-          await syncMixBasePrice(db, tenantId, id, data.listPricePerUnit);
-        } catch (err) {
-          console.warn("Price sync failed for mix create:", err);
+      const row = await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(mixes)
+          .values({
+            id,
+            tenantId,
+            externalId: data.externalId ?? null,
+            code: data.code,
+            name: data.name,
+            businessLine: data.businessLine ?? "ready_mix",
+            status: data.status ?? "active",
+            specs: data.specs as MixSpecs,
+            specType: data.specType ?? "performance",
+            dotSpec: data.dotSpec ?? null,
+            category: data.category ?? null,
+            tags: data.tags ?? [],
+            specialInstructions: data.specialInstructions ?? null,
+            listPricePerUnit: data.listPricePerUnit != null ? String(data.listPricePerUnit) : null,
+            unitOfMeasure: data.unitOfMeasure ?? "yd",
+            sortOrder: data.sortOrder ?? 0,
+          })
+          .returning();
+
+        if (data.listPricePerUnit != null) {
+          await syncMixBasePrice(tx, tenantId, id, data.listPricePerUnit);
         }
-      }
+
+        return created;
+      });
       return mapMix(row);
     },
 
@@ -234,37 +367,36 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
       if (data.listPricePerUnit !== undefined) setData.listPricePerUnit = data.listPricePerUnit != null ? String(data.listPricePerUnit) : null;
       if (data.unitOfMeasure !== undefined) setData.unitOfMeasure = data.unitOfMeasure;
       if (data.sortOrder !== undefined) setData.sortOrder = data.sortOrder;
-      const [row] = await db
-        .update(mixes)
-        .set(setData)
-        .where(and(eq(mixes.id, mixId), eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)))
-        .returning();
-      if (!row) return null;
-      // Dual-write: sync base-scope price to unified prices table
-      if (data.listPricePerUnit !== undefined) {
-        try {
-          await syncMixBasePrice(db, tenantId, mixId, data.listPricePerUnit ?? null);
-        } catch (err) {
-          console.warn("Price sync failed for mix update:", err);
+      const row = await db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(mixes)
+          .set(setData)
+          .where(and(eq(mixes.id, mixId), eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)))
+          .returning();
+        if (!updated) return null;
+
+        if (data.listPricePerUnit !== undefined) {
+          await syncMixBasePrice(tx, tenantId, mixId, data.listPricePerUnit ?? null);
         }
-      }
+
+        return updated;
+      });
+      if (!row) return null;
       return mapMix(row);
     },
 
     async softDelete(mixId, tenantId) {
       const db = requireDatabase(clients);
-      const [row] = await db
-        .update(mixes)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(and(eq(mixes.id, mixId), eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)))
-        .returning();
-      if (row) {
-        try {
-          await retireUnifiedPricesByProduct(db, tenantId, "mix", mixId);
-        } catch (err) {
-          console.warn("Price cleanup failed for mix delete:", err);
-        }
-      }
+      const row = await db.transaction(async (tx) => {
+        const [deleted] = await tx
+          .update(mixes)
+          .set({ deletedAt: new Date(), updatedAt: new Date() })
+          .where(and(eq(mixes.id, mixId), eq(mixes.tenantId, tenantId), isNull(mixes.deletedAt)))
+          .returning();
+        if (!deleted) return null;
+        await retireUnifiedPricesByProduct(tx, tenantId, "mix", mixId);
+        return deleted;
+      });
       return !!row;
     },
   };
@@ -277,7 +409,7 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
 export interface PlantMixRepository {
   getById(plantMixId: string, tenantId: string): Promise<PlantMix | null>;
   listByPlant(plantId: string, tenantId: string): Promise<PlantMix[]>;
-  listByMix(mixId: string, tenantId: string): Promise<PlantMix[]>;
+  listByMix(mixId: string, tenantId: string, scopedPlantIds?: string[]): Promise<PlantMix[]>;
   create(id: string, tenantId: string, data: PlantMixCreateInput): Promise<PlantMix>;
   update(plantMixId: string, tenantId: string, data: PlantMixUpdateInput): Promise<PlantMix | null>;
   delete(plantMixId: string, tenantId: string): Promise<boolean>;
@@ -298,60 +430,78 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
     async listByPlant(plantId, tenantId) {
       const db = requireDatabase(clients);
       const rows = await db
-        .select()
+        .select({ plantMix: plantMixes })
         .from(plantMixes)
+        .innerJoin(
+          mixes,
+          and(
+            eq(plantMixes.mixId, mixes.id),
+            eq(mixes.tenantId, tenantId),
+            isNull(mixes.deletedAt),
+          ),
+        )
         .where(and(eq(plantMixes.plantId, plantId), eq(plantMixes.tenantId, tenantId)))
         .orderBy(asc(plantMixes.plantMixCode));
-      return rows.map(mapPlantMix);
+      return rows.map((row) => mapPlantMix(row.plantMix));
     },
 
-    async listByMix(mixId, tenantId) {
+    async listByMix(mixId, tenantId, scopedPlantIds) {
       const db = requireDatabase(clients);
+      if (scopedPlantIds && scopedPlantIds.length === 0) return [];
+      const plantScopeCondition = scopedPlantIds?.length
+        ? inArray(plantMixes.plantId, scopedPlantIds)
+        : undefined;
       const rows = await db
-        .select()
+        .select({ plantMix: plantMixes })
         .from(plantMixes)
-        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId)))
+        .innerJoin(
+          plants,
+          and(
+            eq(plantMixes.plantId, plants.id),
+            eq(plants.tenantId, tenantId),
+            isNull(plants.deletedAt),
+          ),
+        )
+        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), plantScopeCondition))
         .orderBy(asc(plantMixes.plantMixCode));
-      return rows.map(mapPlantMix);
+      return rows.map((row) => mapPlantMix(row.plantMix));
     },
 
     async create(id, tenantId, data) {
       const db = requireDatabase(clients);
-      const [row] = await db
-        .insert(plantMixes)
-        .values({
-          id,
-          tenantId,
-          plantId: data.plantId,
-          mixId: data.mixId,
-          plantMixCode: data.plantMixCode,
-          materialCostPerUnit: data.materialCostPerUnit != null ? String(data.materialCostPerUnit) : null,
-          plantPricePerUnit: data.plantPricePerUnit != null ? String(data.plantPricePerUnit) : null,
-          available: data.available ?? true,
-          seasonal: data.seasonal ?? false,
-          seasonStart: data.seasonStart ?? null,
-          seasonEnd: data.seasonEnd ?? null,
-          dotApproved: data.dotApproved ?? false,
-          dotJmfNumber: data.dotJmfNumber ?? null,
-          dotApprovalExpiry: data.dotApprovalExpiry ?? null,
-        })
-        .returning();
-      // Dual-write: sync plant-scope price to unified prices table
-      if (data.plantPricePerUnit != null) {
-        try {
-          await syncPlantMixPrice(db, tenantId, data.mixId, data.plantId, data.plantPricePerUnit);
-        } catch (err) {
-          console.warn("Price sync failed for plantMix create:", err);
+      const row = await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(plantMixes)
+          .values({
+            id,
+            tenantId,
+            plantId: data.plantId,
+            mixId: data.mixId,
+            plantMixCode: data.plantMixCode,
+            materialCostPerUnit: data.materialCostPerUnit != null ? String(data.materialCostPerUnit) : null,
+            plantPricePerUnit: data.plantPricePerUnit != null ? String(data.plantPricePerUnit) : null,
+            available: data.available ?? true,
+            seasonal: data.seasonal ?? false,
+            seasonStart: data.seasonStart ?? null,
+            seasonEnd: data.seasonEnd ?? null,
+            dotApproved: data.dotApproved ?? false,
+            dotJmfNumber: data.dotJmfNumber ?? null,
+            dotApprovalExpiry: data.dotApprovalExpiry ?? null,
+          })
+          .returning();
+
+        if (data.plantPricePerUnit != null) {
+          await syncPlantMixPrice(tx, tenantId, data.mixId, data.plantId, data.plantPricePerUnit);
         }
-      }
+
+        return created;
+      });
       return mapPlantMix(row);
     },
 
     async update(plantMixId, tenantId, data) {
       const db = requireDatabase(clients);
       const setData: Record<string, unknown> = { updatedAt: new Date() };
-      if (data.plantId !== undefined) setData.plantId = data.plantId;
-      if (data.mixId !== undefined) setData.mixId = data.mixId;
       if (data.plantMixCode !== undefined) setData.plantMixCode = data.plantMixCode;
       if (data.materialCostPerUnit !== undefined) setData.materialCostPerUnit = data.materialCostPerUnit != null ? String(data.materialCostPerUnit) : null;
       if (data.plantPricePerUnit !== undefined) setData.plantPricePerUnit = data.plantPricePerUnit != null ? String(data.plantPricePerUnit) : null;
@@ -362,42 +512,50 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
       if (data.dotApproved !== undefined) setData.dotApproved = data.dotApproved;
       if (data.dotJmfNumber !== undefined) setData.dotJmfNumber = data.dotJmfNumber ?? null;
       if (data.dotApprovalExpiry !== undefined) setData.dotApprovalExpiry = data.dotApprovalExpiry ?? null;
-      const [row] = await db
-        .update(plantMixes)
-        .set(setData)
-        .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
-        .returning();
-      if (!row) return null;
-      // Dual-write: sync plant-scope price to unified prices table
-      if (data.plantPricePerUnit !== undefined) {
-        try {
+      const row = await db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(plantMixes)
+          .set(setData)
+          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
+          .returning();
+        if (!updated) return null;
+
+        if (data.plantPricePerUnit !== undefined) {
           await syncPlantMixPrice(
-            db,
+            tx,
             tenantId,
-            row.mixId,
-            row.plantId,
+            updated.mixId,
+            updated.plantId,
             data.plantPricePerUnit ?? null,
           );
-        } catch (err) {
-          console.warn("Price sync failed for plantMix update:", err);
         }
-      }
+
+        return updated;
+      });
+      if (!row) return null;
       return mapPlantMix(row);
     },
 
     async delete(plantMixId, tenantId) {
       const db = requireDatabase(clients);
-      const [row] = await db
-        .delete(plantMixes)
-        .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
-        .returning();
-      if (row) {
-        try {
-          await retireUnifiedPricesByProductScope(db, tenantId, "mix", row.mixId, "plant", row.plantId);
-        } catch (err) {
-          console.warn("Price cleanup failed for plantMix delete:", err);
-        }
-      }
+      const row = await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(plantMixes)
+          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
+          .limit(1);
+        if (!existing) return null;
+
+        await tx.delete(plantMixMaterials).where(eq(plantMixMaterials.plantMixId, plantMixId));
+        const [deleted] = await tx
+          .delete(plantMixes)
+          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
+          .returning();
+        if (!deleted) return null;
+
+        await retireUnifiedPricesByProductScope(tx, tenantId, "mix", existing.mixId, "plant", existing.plantId);
+        return deleted;
+      });
       return !!row;
     },
   };
@@ -408,41 +566,75 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
 /* ------------------------------------------------------------------ */
 
 export interface PlantMixMaterialRepository {
-  listByPlantMix(plantMixId: string): Promise<PlantMixMaterial[]>;
-  replaceAll(plantMixId: string, items: (PlantMixMaterialInput & { id: string })[]): Promise<PlantMixMaterial[]>;
+  listByPlantMix(plantMixId: string, tenantId: string): Promise<PlantMixMaterial[]>;
+  replaceAll(plantMix: PlantMix, tenantId: string, items: (PlantMixMaterialInput & { id: string })[]): Promise<PlantMixMaterial[]>;
 }
 
 export function createPlantMixMaterialRepository(clients: DatabaseClients): PlantMixMaterialRepository {
   return {
-    async listByPlantMix(plantMixId) {
+    async listByPlantMix(plantMixId, tenantId) {
       const db = requireDatabase(clients);
       const rows = await db
-        .select()
+        .select({ item: plantMixMaterials })
         .from(plantMixMaterials)
-        .where(eq(plantMixMaterials.plantMixId, plantMixId))
+        .innerJoin(plantMixes, eq(plantMixMaterials.plantMixId, plantMixes.id))
+        .where(and(eq(plantMixMaterials.plantMixId, plantMixId), eq(plantMixes.tenantId, tenantId)))
         .orderBy(asc(plantMixMaterials.sortOrder));
-      return rows.map(mapPlantMixMaterial);
+      return rows.map((row) => mapPlantMixMaterial(row.item));
     },
 
-    async replaceAll(plantMixId, items) {
+    async replaceAll(plantMix, tenantId, items) {
       const db = requireDatabase(clients);
-      // Delete existing recipe lines and replace
-      await db.delete(plantMixMaterials).where(eq(plantMixMaterials.plantMixId, plantMixId));
-      if (items.length === 0) return [];
-      const rows = await db
-        .insert(plantMixMaterials)
-        .values(
-          items.map((item) => ({
-            id: item.id,
-            plantMixId,
-            plantMaterialId: item.plantMaterialId,
-            quantityPerUnit: String(item.quantityPerUnit),
-            quantityUom: item.quantityUom,
-            sortOrder: item.sortOrder ?? 0,
-            notes: item.notes ?? null,
-          })),
-        )
-        .returning();
+      const plantMaterialIds = items.map((item) => item.plantMaterialId);
+      const uniquePlantMaterialIds = new Set(plantMaterialIds);
+      if (uniquePlantMaterialIds.size !== plantMaterialIds.length) {
+        throw new Error("Recipe cannot contain duplicate plant materials.");
+      }
+
+      const rows = await db.transaction(async (tx) => {
+        if (plantMaterialIds.length > 0) {
+          const validRows = await tx
+            .select({ id: plantMaterials.id })
+            .from(plantMaterials)
+            .innerJoin(
+              materials,
+              and(
+                eq(plantMaterials.materialId, materials.id),
+                eq(materials.tenantId, tenantId),
+                isNull(materials.deletedAt),
+              ),
+            )
+            .where(
+              and(
+                eq(plantMaterials.tenantId, tenantId),
+                eq(plantMaterials.plantId, plantMix.plantId),
+                inArray(plantMaterials.id, plantMaterialIds),
+              ),
+            );
+
+          if (validRows.length !== uniquePlantMaterialIds.size) {
+            throw new Error("Recipe materials must belong to the same tenant and plant as the plant recipe.");
+          }
+        }
+
+        await tx.delete(plantMixMaterials).where(eq(plantMixMaterials.plantMixId, plantMix.id));
+        if (items.length === 0) return [];
+
+        return tx
+          .insert(plantMixMaterials)
+          .values(
+            items.map((item) => ({
+              id: item.id,
+              plantMixId: plantMix.id,
+              plantMaterialId: item.plantMaterialId,
+              quantityPerUnit: String(item.quantityPerUnit),
+              quantityUom: item.quantityUom,
+              sortOrder: item.sortOrder ?? 0,
+              notes: item.notes ?? null,
+            })),
+          )
+          .returning();
+      });
       return rows.map(mapPlantMixMaterial);
     },
   };

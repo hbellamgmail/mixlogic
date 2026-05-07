@@ -18,7 +18,10 @@ export function formatLastUpdate(updatedAt: Date): string {
 
 /** Format a numeric amount as currency ($X.XX). */
 export function formatCurrency(amount: number): string {
-  return `$${amount.toFixed(2)}`;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(amount);
 }
 
 /** Format price with UOM suffix ($X.XX/uom). */

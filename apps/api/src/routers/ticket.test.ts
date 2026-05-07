@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { OrderLine, TenantRole, Ticket, TicketLine } from "@dcop/types";
+import type { Extra, OrderLine, TenantRole, Ticket, TicketLine } from "@dcop/types";
 import { TRPCError } from "@trpc/server";
 
 import type { Context } from "../context";
@@ -154,6 +154,32 @@ function makeTicketLine(overrides: Partial<TicketLine> = {}): TicketLine {
   };
 }
 
+function makeExtra(overrides: Partial<Extra> = {}): Extra {
+  return {
+    id: "ext_1",
+    tenantId: "tenant_1",
+    externalId: null,
+    code: "EXT",
+    name: "Environmental Fee",
+    extraType: "fee",
+    scope: "load",
+    status: "active",
+    calcMethod: "flat",
+    calcRate: 12,
+    calcThreshold: null,
+    trigger: "manual",
+    appliesOnDays: null,
+    appliesAfterHour: null,
+    appliesBeforeHour: null,
+    waivable: true,
+    sortOrder: 0,
+    createdAt: new Date("2026-03-23T11:00:00Z"),
+    updatedAt: new Date("2026-03-23T11:00:00Z"),
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
 function makeContext(args?: {
   role?: TenantRole;
   ticket?: Ticket | null;
@@ -161,6 +187,7 @@ function makeContext(args?: {
   dispatcherTickets?: Ticket[];
   orderLines?: OrderLine[];
   ticketLines?: TicketLine[];
+  extras?: Extra[];
 }) {
   let currentTicket = args?.ticket ?? makeTicket();
   let currentOrder = {
@@ -184,7 +211,11 @@ function makeContext(args?: {
   const dispatcherTickets = args?.dispatcherTickets ?? (currentTicket ? [currentTicket] : []);
   const orderLines = args?.orderLines ?? [makeOrderLine()];
   const createdLineEntries: unknown[] = [];
+  const createdLineEntriesByTicket: unknown[][] = [];
+  const createdTickets: Ticket[] = [];
   const ticketLines: TicketLine[] = [...(args?.ticketLines ?? [])];
+  const extras = args?.extras ?? [];
+  const listByTicketIdsCalls: string[][] = [];
   let sequenceValue = 1001;
 
   const repositories = {
@@ -230,6 +261,8 @@ function makeContext(args?: {
           billingStatus: "unbilled",
         });
         createdLineEntries.splice(0, createdLineEntries.length, ...lineEntries.map((entry) => entry.input));
+        createdLineEntriesByTicket.push(lineEntries.map((entry) => entry.input));
+        createdTickets.push(currentTicket);
         ticketLines.splice(0, ticketLines.length, ...lineEntries.map((entry, index) =>
           makeTicketLine({
             id: `tln_${index + 1}`,
@@ -242,19 +275,6 @@ function makeContext(args?: {
       },
       update: async (_ticketId: string, _tenantId: string, input: Record<string, unknown>) => {
         currentTicket = { ...currentTicket, ...input } as Ticket;
-        const primary = ticketLines.find((line) => line.lineType === "primary");
-        if (primary && input.quantityBatched !== undefined) {
-          primary.shippedQty = input.quantityBatched as number | null;
-        }
-        if (primary && input.quantityDischarged !== undefined) {
-          primary.dischargedQty = input.quantityDischarged as number | null;
-        }
-        if (primary && input.quantityReturned !== undefined) {
-          primary.returnedQty = input.quantityReturned as number | null;
-        }
-        if (input.fulfilledQuantityYd !== undefined) {
-          if (primary) primary.billableQty = input.fulfilledQuantityYd as number | null;
-        }
         return currentTicket;
       },
       listByOrder: async () => (currentTicket ? [currentTicket] : []),
@@ -262,7 +282,11 @@ function makeContext(args?: {
     },
     ticketLine: {
       listByTicket: async () => ticketLines,
-      listByTicketIds: async () => ticketLines,
+      listByTicketIds: async (ticketIds: string[]) => {
+        listByTicketIdsCalls.push(ticketIds);
+        const ids = new Set(ticketIds);
+        return ticketLines.filter((line) => ids.has(line.ticketId));
+      },
       create: async (_id: string, ticketId: string, tenantId: string, input: Partial<TicketLine>) => {
         const line = makeTicketLine({
           id: _id,
@@ -281,6 +305,14 @@ function makeContext(args?: {
         if (!line) return null;
         Object.assign(line, input);
         return line;
+      },
+      updatePrimaryQuantities: async (_ticketId: string, _tenantId: string, input: Partial<TicketLine>) => {
+        const primary = ticketLines.find((line) => line.ticketId === _ticketId && line.lineType === "primary");
+        if (!primary) return;
+        if (input.shippedQty !== undefined) primary.shippedQty = input.shippedQty;
+        if (input.dischargedQty !== undefined) primary.dischargedQty = input.dischargedQty;
+        if (input.returnedQty !== undefined) primary.returnedQty = input.returnedQty;
+        if (input.billableQty !== undefined) primary.billableQty = input.billableQty;
       },
       billableQtyByOrderLine: async () => {
         const totals: Record<string, number> = {};
@@ -328,7 +360,9 @@ function makeContext(args?: {
       getById: async (additiveId: string) => ({ id: additiveId, code: "ADD", name: "Calcium" }),
     },
     extra: {
-      getById: async (extraId: string) => ({ id: extraId, code: "EXT", name: "Environmental Fee" }),
+      getById: async (extraId: string) =>
+        extras.find((extra) => extra.id === extraId) ?? { id: extraId, code: "EXT", name: "Environmental Fee" },
+      listByTenant: async () => extras,
     },
     tenant: {
       getById: async () => ({ timezone: "UTC" }),
@@ -399,7 +433,10 @@ function makeContext(args?: {
     published,
     truckUpdates,
     dispatcherDateRangeCalls,
+    listByTicketIdsCalls,
     createdLineEntries,
+    createdLineEntriesByTicket,
+    createdTickets,
     ticketLines,
     orderLines,
     getTicket: () => currentTicket,
@@ -454,6 +491,22 @@ test("ticket.listByDateRange rejects spans longer than 31 days", async () => {
   );
 });
 
+test("ticket.listLinesByTicketIds returns ticket lines for the requested tickets", async () => {
+  const { ctx, listByTicketIdsCalls } = makeContext({
+    ticketLines: [
+      makeTicketLine({ id: "tln_1", ticketId: "tkt_1", lineNo: 1 }),
+      makeTicketLine({ id: "tln_2", ticketId: "tkt_2", lineNo: 1, lineType: "extra", orderLineId: null }),
+      makeTicketLine({ id: "tln_3", ticketId: "tkt_3", lineNo: 1 }),
+    ],
+  });
+  const caller = ticketRouter.createCaller(ctx);
+
+  const result = await caller.listLinesByTicketIds({ ticketIds: ["tkt_1", "tkt_2"] });
+
+  assert.deepEqual(listByTicketIdsCalls, [["tkt_1", "tkt_2"]]);
+  assert.deepEqual(result.map((line) => line.id), ["tln_1", "tln_2"]);
+});
+
 test("ticket.create creates a primary ticket line from the order line", async () => {
   const { ctx, createdLineEntries, getTicket } = makeContext({
     ticket: null,
@@ -498,6 +551,52 @@ test("ticket.create creates a primary ticket line from the order line", async ()
     waived: false,
     notes: null,
   });
+});
+
+test("ticket.create inserts an auto-applied short-load extra line", async () => {
+  const { ctx, createdLineEntries } = makeContext({
+    ticket: null,
+    orderLines: [makeOrderLine()],
+    extras: [
+      makeExtra({
+        id: "ext_short",
+        code: "SHORT",
+        name: "Short Load Fee",
+        extraType: "fee",
+        calcMethod: "per_yd_under",
+        calcRate: 25,
+        calcThreshold: 4,
+        trigger: "auto_quantity",
+      }),
+    ],
+  });
+  const caller = ticketRouter.createCaller(ctx);
+
+  await caller.create({
+    orderId: "ord_1",
+    customerId: "cust_1",
+    projectId: "job_1",
+    plantId: "plant_1",
+    loadNumber: 1,
+    totalLoads: 1,
+    quantityYd: 3,
+    quantityOrdered: 10,
+    quantityUnit: "yd",
+    scheduledTime: new Date("2099-01-01T12:00:00Z"),
+    createdBy: "manual",
+  });
+
+  const autoLine = createdLineEntries.find((entry) =>
+    (entry as { productId?: string }).productId === "ext_short") as Record<string, unknown> | undefined;
+  assert.ok(autoLine);
+  assert.equal(autoLine.lineType, "extra");
+  assert.equal(autoLine.orderLineId, null);
+  assert.equal(autoLine.projectLineId, null);
+  assert.equal(autoLine.source, "auto_applied");
+  assert.equal(autoLine.plannedQty, 1);
+  assert.equal(autoLine.billableQty, 1);
+  assert.equal(autoLine.unitPrice, 25);
+  assert.equal(autoLine.amount, 25);
 });
 
 test("ticket.create copies additive and extra order lines onto the ticket", async () => {
@@ -549,6 +648,139 @@ test("ticket.create copies additive and extra order lines onto the ticket", asyn
   assert.equal((createdLineEntries[2] as Record<string, unknown>).plannedQty, 1);
 });
 
+test("ticket.create uses selected primaryOrderLineId for multi-mix orders", async () => {
+  const primaryA = makeOrderLine({
+    id: "orl_a",
+    lineNo: 1,
+    productId: "mix_1",
+    projectLineId: "pl_mix_1",
+  });
+  const primaryB = makeOrderLine({
+    id: "orl_b",
+    lineNo: 2,
+    productId: "mix_2",
+    projectLineId: "pl_mix_2",
+    unitPrice: 142,
+  });
+  const additiveB = makeOrderLine({
+    id: "orl_add_b",
+    lineNo: 3,
+    lineType: "additive",
+    productId: "add_1",
+    projectLineId: "pl_add_1",
+    unitPrice: 7,
+    parentOrderLineId: primaryB.id,
+  });
+  const { ctx, createdLineEntries, getTicket } = makeContext({
+    ticket: null,
+    orderLines: [primaryA, primaryB, additiveB],
+  });
+  const caller = ticketRouter.createCaller(ctx);
+
+  await caller.create({
+    orderId: "ord_1",
+    customerId: "cust_1",
+    projectId: "job_1",
+    plantId: "plant_1",
+    primaryOrderLineId: "orl_b",
+    loadNumber: 3,
+    totalLoads: 4,
+    quantityYd: 10,
+    quantityOrdered: 30,
+    quantityUnit: "yd",
+    scheduledTime: new Date("2099-01-01T12:30:00Z"),
+    createdBy: "manual",
+  });
+
+  assert.equal(getTicket()?.mixId, "mix_2");
+  assert.equal((createdLineEntries[0] as Record<string, unknown>).orderLineId, "orl_b");
+  assert.equal((createdLineEntries[0] as Record<string, unknown>).productId, "mix_2");
+  assert.equal((createdLineEntries[1] as Record<string, unknown>).orderLineId, "orl_add_b");
+  assert.equal((createdLineEntries[1] as Record<string, unknown>).plannedQty, 10);
+});
+
+test("ticket.queueAll creates multi-mix loads with selected primary order lines", async () => {
+  const primaryA = makeOrderLine({
+    id: "orl_a",
+    lineNo: 1,
+    productId: "mix_1",
+    projectLineId: "pl_mix_1",
+  });
+  const primaryB = makeOrderLine({
+    id: "orl_b",
+    lineNo: 2,
+    productId: "mix_2",
+    projectLineId: "pl_mix_2",
+    unitPrice: 142,
+  });
+  const { ctx, createdLineEntriesByTicket } = makeContext({
+    ticket: null,
+    orderOverrides: { status: "draft", quantityOrdered: 30, quantityDelivered: 0 },
+    orderLines: [primaryA, primaryB],
+  });
+  const caller = ticketRouter.createCaller(ctx);
+
+  const created = await caller.queueAll({
+    orderId: "ord_1",
+    loads: [
+      {
+        loadNumber: 1,
+        totalLoads: 4,
+        primaryOrderLineId: "orl_a",
+        quantityYd: 10,
+        scheduledTime: new Date("2099-01-01T12:00:00Z"),
+      },
+      {
+        loadNumber: 3,
+        totalLoads: 4,
+        primaryOrderLineId: "orl_b",
+        quantityYd: 10,
+        scheduledTime: new Date("2099-01-01T12:30:00Z"),
+      },
+    ],
+  });
+
+  assert.equal(created.length, 2);
+  assert.equal(created[0]?.mixId, "mix_1");
+  assert.equal(created[0]?.loadNumber, 1);
+  assert.equal(created[0]?.totalLoads, 4);
+  assert.equal(created[1]?.mixId, "mix_2");
+  assert.equal(created[1]?.loadNumber, 3);
+  assert.equal(created[1]?.quantityYd, 10);
+  assert.equal((createdLineEntriesByTicket[0]?.[0] as Record<string, unknown>).orderLineId, "orl_a");
+  assert.equal((createdLineEntriesByTicket[1]?.[0] as Record<string, unknown>).orderLineId, "orl_b");
+});
+
+test("ticket.queueAll rejects ambiguous multi-primary loads without primaryOrderLineId", async () => {
+  const { ctx } = makeContext({
+    ticket: null,
+    orderOverrides: { status: "draft", quantityOrdered: 30, quantityDelivered: 0 },
+    orderLines: [
+      makeOrderLine({ id: "orl_a", lineNo: 1, productId: "mix_1" }),
+      makeOrderLine({ id: "orl_b", lineNo: 2, productId: "mix_2" }),
+    ],
+  });
+  const caller = ticketRouter.createCaller(ctx);
+
+  await assert.rejects(
+    () => caller.queueAll({
+      orderId: "ord_1",
+      loads: [
+        {
+          loadNumber: 1,
+          totalLoads: 4,
+          quantityYd: 10,
+          scheduledTime: new Date("2099-01-01T12:00:00Z"),
+        },
+      ],
+    }),
+    (error: unknown) =>
+      error instanceof TRPCError &&
+      error.code === "BAD_REQUEST" &&
+      error.message === "Order has multiple primary mix lines; select primaryOrderLineId before creating a ticket.",
+  );
+});
+
 test("ticket.addLine allows auto-applied extra without order or project lineage", async () => {
   const { ctx } = makeContext();
   const caller = ticketRouter.createCaller(ctx);
@@ -592,6 +824,86 @@ test("ticket.update can update primary ticket-line shipment quantities", async (
   assert.equal(ticketLines[0]?.shippedQty, 9);
   assert.equal(ticketLines[0]?.dischargedQty, 7);
   assert.equal(ticketLines[0]?.returnedQty, 2);
+});
+
+test("ticket.update inserts an auto-applied wait-time extra line", async () => {
+  const { ctx, ticketLines } = makeContext({
+    ticketLines: [makeTicketLine()],
+    extras: [
+      makeExtra({
+        id: "ext_wait",
+        code: "WAIT",
+        name: "Wait Time",
+        calcMethod: "per_minute",
+        calcRate: 3,
+        calcThreshold: 30,
+        trigger: "auto_duration",
+      }),
+    ],
+  });
+  const caller = ticketRouter.createCaller(ctx);
+
+  await caller.update({
+    ticketId: "tkt_1",
+    waitTimeMin: 45,
+  });
+
+  const waitLine = ticketLines.find((line) => line.productId === "ext_wait");
+  assert.ok(waitLine);
+  assert.equal(waitLine.lineType, "extra");
+  assert.equal(waitLine.source, "auto_applied");
+  assert.equal(waitLine.orderLineId, null);
+  assert.equal(waitLine.projectLineId, null);
+  assert.equal(waitLine.plannedQty, 15);
+  assert.equal(waitLine.billableQty, 15);
+  assert.equal(waitLine.unit, "min");
+  assert.equal(waitLine.unitPrice, 3);
+  assert.equal(waitLine.amount, 45);
+});
+
+test("ticket.update refreshes an existing auto-applied wait-time extra line", async () => {
+  const { ctx, ticketLines } = makeContext({
+    ticketLines: [
+      makeTicketLine(),
+      makeTicketLine({
+        id: "tln_wait",
+        lineNo: 2,
+        lineType: "extra",
+        orderLineId: null,
+        projectLineId: null,
+        productId: "ext_wait",
+        source: "auto_applied",
+        plannedQty: 15,
+        billableQty: 15,
+        unit: "min",
+        unitPrice: 3,
+        amount: 45,
+      }),
+    ],
+    extras: [
+      makeExtra({
+        id: "ext_wait",
+        code: "WAIT",
+        name: "Wait Time",
+        calcMethod: "per_minute",
+        calcRate: 3,
+        calcThreshold: 30,
+        trigger: "auto_duration",
+      }),
+    ],
+  });
+  const caller = ticketRouter.createCaller(ctx);
+
+  await caller.update({
+    ticketId: "tkt_1",
+    waitTimeMin: 25,
+  });
+
+  const waitLine = ticketLines.find((line) => line.id === "tln_wait");
+  assert.ok(waitLine);
+  assert.equal(waitLine.plannedQty, 0);
+  assert.equal(waitLine.billableQty, 0);
+  assert.equal(waitLine.amount, 0);
 });
 
 test("ticket.updateLine mirrors primary quantities to ticket compatibility fields", async () => {
@@ -686,9 +998,10 @@ test("ticket.updateBillingStatus allows admin and publishes ticket invalidation"
 });
 
 test("ticket.cancel zeros fulfilled quantity and recalculates the order", async () => {
-  const { ctx, getOrder } = makeContext({
+  const { ctx, getOrder, orderLines, ticketLines } = makeContext({
     role: "dispatcher",
     ticket: makeTicket({ status: "scheduled", fulfilledQuantityYd: 10 }),
+    ticketLines: [makeTicketLine({ billableQty: 10 })],
   });
   const caller = ticketRouter.createCaller(ctx);
 
@@ -703,11 +1016,13 @@ test("ticket.cancel zeros fulfilled quantity and recalculates the order", async 
   assert.equal(updated.responsibility, "none");
   assert.equal(updated.outcomeReason, "dispatcher_decision");
   assert.equal(updated.fulfilledQuantityYd, 0);
+  assert.equal(ticketLines[0]?.billableQty, 0);
   assert.equal(getOrder().quantityDelivered, 0);
+  assert.equal(orderLines[0]?.deliveredQty, 0);
 });
 
-test("ticket.markReturned defaults credited quantity to discharged quantity", async () => {
-  const { ctx, getOrder, getTicket } = makeContext({
+test("ticket.markReturned defaults credited quantity to discharged quantity and syncs the primary line", async () => {
+  const { ctx, getOrder, getTicket, ticketLines, orderLines } = makeContext({
     role: "dispatcher",
     ticket: makeTicket({
       status: "loaded",
@@ -715,6 +1030,7 @@ test("ticket.markReturned defaults credited quantity to discharged quantity", as
       quantityDischarged: 4,
       fulfilledQuantityYd: null,
     }),
+    ticketLines: [makeTicketLine({ billableQty: null })],
     orderOverrides: { quantityDelivered: 0, quantityOrdered: 10 },
   });
   const caller = ticketRouter.createCaller(ctx);
@@ -722,6 +1038,7 @@ test("ticket.markReturned defaults credited quantity to discharged quantity", as
   const updated = await caller.markReturned({
     ticketId: "tkt_1",
     reason: "site_not_ready",
+    returnDisposition: "reclaimed",
     responsibility: "customer",
     notes: "Truck turned around after partial unload",
   });
@@ -729,14 +1046,18 @@ test("ticket.markReturned defaults credited quantity to discharged quantity", as
   assert.ok(updated);
   assert.equal(updated.outcomeType, "returned");
   assert.equal(updated.returnReason, "site_not_ready");
+  assert.equal(updated.returnDisposition, "reclaimed");
   assert.equal(updated.fulfilledQuantityYd, 4);
   assert.equal(updated.quantityReturned, 6);
+  assert.equal(ticketLines[0]?.billableQty, 4);
+  assert.equal(ticketLines[0]?.returnedQty, 6);
   assert.equal(getTicket()?.cumulativeDelivered, 4);
   assert.equal(getOrder().quantityDelivered, 4);
+  assert.equal(orderLines[0]?.deliveredQty, 4);
 });
 
-test("ticket.markRejected requires dispatcher-entered credited quantity and recalculates the order", async () => {
-  const { ctx, getOrder, getTicket } = makeContext({
+test("ticket.markRejected requires credited quantity and syncs the primary line", async () => {
+  const { ctx, getOrder, getTicket, ticketLines, orderLines } = makeContext({
     role: "dispatcher",
     ticket: makeTicket({
       status: "completed",
@@ -744,6 +1065,7 @@ test("ticket.markRejected requires dispatcher-entered credited quantity and reca
       quantityDischarged: 8,
       fulfilledQuantityYd: 8,
     }),
+    ticketLines: [makeTicketLine({ dischargedQty: 8, billableQty: 8 })],
     orderOverrides: { quantityDelivered: 8, quantityOrdered: 10 },
   });
   const caller = ticketRouter.createCaller(ctx);
@@ -761,12 +1083,15 @@ test("ticket.markRejected requires dispatcher-entered credited quantity and reca
   assert.equal(updated.responsibility, "producer");
   assert.equal(updated.outcomeReason, "wrong_mix");
   assert.equal(updated.fulfilledQuantityYd, 0);
+  assert.equal(ticketLines[0]?.billableQty, 0);
+  assert.equal(ticketLines[0]?.returnedQty, 8);
   assert.equal(getTicket()?.cumulativeDelivered, 0);
   assert.equal(getOrder().quantityDelivered, 0);
+  assert.equal(orderLines[0]?.deliveredQty, 0);
 });
 
 test("ticket.transition to completed credits fulfilled quantity from discharge quantity", async () => {
-  const { ctx, getOrder, orderLines } = makeContext({
+  const { ctx, getOrder, orderLines, ticketLines } = makeContext({
     role: "dispatcher",
     ticket: makeTicket({
       status: "returning",
@@ -790,6 +1115,8 @@ test("ticket.transition to completed credits fulfilled quantity from discharge q
   assert.equal(updated.quantityDischarged, 6);
   assert.equal(updated.fulfilledQuantityYd, 6);
   assert.equal(updated.billingStatus, "ready_to_bill");
+  assert.equal(ticketLines[0]?.dischargedQty, 6);
+  assert.equal(ticketLines[0]?.billableQty, 6);
   assert.equal(getOrder().quantityDelivered, 6);
   assert.equal(orderLines[0]?.deliveredQty, 6);
 });

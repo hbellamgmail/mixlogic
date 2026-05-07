@@ -2,7 +2,7 @@ import type { CopilotSuggestion } from "./copilot";
 import type {
   Additive, Address, AreaStatus, BusinessLine, CreditStatus, CustomerStatus, CustomerType,
   Extra, ExtraCalcMethod, ExtraTrigger, ExtraType,
-  FeatureFlags, FuelType, Material, MaterialStatus, MaterialType, MaxTruckSize, Mix, MixSpecs, MixStatus, ProjectStatus,
+  FeatureFlags, FuelType, Material, MaterialStatus, MaterialType, MaxTruckSize, Mix, MixSpecs, MixStatus, PlantMix, ProjectStatus,
   OperationalDefaults, OrderPriority, PaymentTerms, PlacementMethod, Plant, PourType, Price, PriceProductType, PriceScope, PriceStatus,
   PriorityTier, Segment, SpecType, Tenant, TenantMembership, Ticket, Truck,
   TransmissionType, TruckAssignmentType, TruckOwnershipType, TruckStatus, TruckType,
@@ -505,6 +505,12 @@ export interface DispatchNextLoadViewModel {
   loadNumber: number;
   totalLoads: number;
   loadLabel: string;
+  primaryOrderLineId: string | null;
+  mixId: string | null;
+  mixLabel: string | null;
+  lineLoadNumber: number;
+  lineTotalLoads: number;
+  lineLoadLabel: string;
   quantityYd: number;
   scheduledTime: Date;
   scheduledTimeLabel: string;
@@ -985,6 +991,14 @@ export interface MixCatalogPage {
   hasNext: boolean;
 }
 
+export interface MixCatalogSummary {
+  total: number;
+  readyMix: number;
+  asphalt: number;
+  active: number;
+  withPrice: number;
+}
+
 export interface MaterialCatalogPage {
   items: Material[];
   page: number;
@@ -1168,12 +1182,42 @@ export interface PlantMixConfigViewModel {
   marginLabel: string | null;
   available: boolean;
   seasonal: boolean;
+  seasonStart: string | null;
+  seasonEnd: string | null;
   seasonLabel: string | null;
   dotApproved: boolean;
   dotJmfNumber: string | null;
   dotApprovalExpiry: Date | null;
   dotStatusLabel: string;
   materialCount: number;
+}
+
+/** Joined recipe material row returned by the mix comparison read model. */
+export interface MixRecipeMaterialRow {
+  id: string;
+  plantMixId: string;
+  plantMaterialId: string;
+  materialId: string;
+  materialName: string;
+  materialCode: string;
+  materialType: Material["materialType"];
+  quantityPerUnit: number;
+  quantityUom: string;
+  sortOrder: number;
+  notes: string | null;
+}
+
+/** One plant recipe plus its resolved material lines for comparison/detail views. */
+export interface MixRecipeComparisonPlant {
+  plantMix: PlantMix;
+  plantName: string;
+  materialCount: number;
+  materials: MixRecipeMaterialRow[];
+}
+
+export interface MixRecipeComparison {
+  mixId: string;
+  plantRecipes: MixRecipeComparisonPlant[];
 }
 
 /** Recipe BOM line item for the recipe editor. */
@@ -1381,11 +1425,13 @@ export interface OrderLineViewModel {
   productLabel: string;
   projectLineId: string;
   parentOrderLineId: string | null;
+  parentProductLabel: string | null;
   orderQty: number | null;
   unit: string;
   unitPrice: number;
   lineTotal: number;
   deliveredQty: number;
+  remainingQty: number | null;
   status: import("./entities").OrderLineStatus;
   notes: string | null;
 }
@@ -1399,6 +1445,14 @@ export interface OrderDetailViewModel extends OrderListViewModel {
   createdByUserId: string | null;
   copilotReasoning: string | null;
   metadata: Record<string, unknown> | null;
+  siteAddressLabel: string | null;
+  accessNotes: string | null;
+  maxTruckSize: import("./entities").MaxTruckSize | null;
+  travelTimeMin: number | null;
+  dispatchSiteContactName: string | null;
+  dispatchSiteContactPhone: string | null;
+  dispatchPourTypeLabel: string | null;
+  dispatchPlacementMethodLabel: string | null;
   lines: OrderLineViewModel[];
 }
 
@@ -1481,6 +1535,7 @@ export interface TicketListViewModel {
 
 export interface TicketLineViewModel {
   id: string;
+  ticketId: string;
   lineNo: number;
   lineType: import("./entities").TicketLineType;
   orderLineId: string | null;

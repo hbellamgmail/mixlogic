@@ -1,5 +1,5 @@
-import type { Material, PlantMixConfigViewModel, PlantMixMaterial } from "@dcop/types";
-import { useMemo, useState } from "react";
+import type { MixRecipeComparisonPlant, PlantMixConfigViewModel } from "@dcop/types";
+import { Fragment, useMemo, useState } from "react";
 import { ArrowUpDown } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -57,7 +56,7 @@ const typeBadgeVariant: Record<string, "info" | "secondary" | "warning" | "succe
 
 interface RecipeCompareProps {
   plantMixes: PlantMixConfigViewModel[];
-  materials: Material[];
+  plantRecipes: MixRecipeComparisonPlant[];
   unitOfMeasure: string;
 }
 
@@ -78,75 +77,35 @@ interface MatrixRow {
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
-export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCompareProps) {
+export function RecipeCompare({ plantMixes, plantRecipes, unitOfMeasure }: RecipeCompareProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("absolute");
   const [highlightVariance, setHighlightVariance] = useState(true);
 
-  // ---- Fetch all recipes in parallel ----
-  // Use individual queries per plantMix. tRPC batches them automatically.
-  const recipeQueries = plantMixes.map((pm) =>
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    trpc.mix.plantMix.materials.list.useQuery(
-      { plantMixId: pm.id },
-      { enabled: !!pm.id },
-    ),
-  );
-
-  // Also fetch plant materials for each plant to resolve plantMaterialId → materialId
-  const uniquePlantIds = [...new Set(plantMixes.map((pm) => pm.plantId))];
-  const plantMaterialQueries = uniquePlantIds.map((plantId) =>
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    trpc.material.plantMaterial.listByPlant.useQuery(
-      { plantId },
-      { enabled: !!plantId },
-    ),
-  );
-
-  const isLoading =
-    recipeQueries.some((q) => q.isLoading) ||
-    plantMaterialQueries.some((q) => q.isLoading);
-
   // ---- Build lookups ----
-  const materialMap = useMemo(
-    () => new Map(materials.map((m) => [m.id, m])),
-    [materials],
+  const recipesByPlantMix = useMemo(
+    () => new Map(plantRecipes.map((recipe) => [recipe.plantMix.id, recipe.materials])),
+    [plantRecipes],
   );
-
-  // plantMaterialId → materialId
-  const pmToMaterialId = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const q of plantMaterialQueries) {
-      for (const pm of q.data ?? []) {
-        map.set(pm.id, pm.materialId);
-      }
-    }
-    return map;
-  }, [plantMaterialQueries]);
 
   // ---- Build the matrix ----
   const { rows, plantTotals } = useMemo(() => {
     // Collect all materials used across all recipes
     const materialRows = new Map<string, MatrixRow>();
 
-    plantMixes.forEach((pm, idx) => {
-      const items: PlantMixMaterial[] = recipeQueries[idx]?.data ?? [];
+    plantMixes.forEach((pm) => {
+      const items = recipesByPlantMix.get(pm.id) ?? [];
       for (const item of items) {
-        const matId = pmToMaterialId.get(item.plantMaterialId);
-        if (!matId) continue;
-        const mat = materialMap.get(matId);
-        if (!mat) continue;
-
-        let row = materialRows.get(matId);
+        let row = materialRows.get(item.materialId);
         if (!row) {
           row = {
-            materialId: matId,
-            materialName: mat.name,
-            materialCode: mat.code,
-            materialType: mat.materialType,
+            materialId: item.materialId,
+            materialName: item.materialName,
+            materialCode: item.materialCode,
+            materialType: item.materialType,
             uom: item.quantityUom,
             byPlant: {},
           };
-          materialRows.set(matId, row);
+          materialRows.set(item.materialId, row);
         }
         row.byPlant[pm.id] = item.quantityPerUnit;
       }
@@ -176,7 +135,7 @@ export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCo
     }
 
     return { rows: sorted, plantTotals: totals };
-  }, [plantMixes, recipeQueries, pmToMaterialId, materialMap]);
+  }, [plantMixes, recipesByPlantMix]);
 
   // ---- Group rows by type for section headers ----
   const groupedRows = useMemo(() => {
@@ -226,7 +185,7 @@ export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCo
     const pctDiff = Math.abs((qty - avg) / avg) * 100;
 
     if (pctDiff > 10) return "text-destructive font-semibold";
-    if (pctDiff > 5) return "text-amber-500 font-medium";
+    if (pctDiff > 5) return "text-warning font-medium";
     return "";
   }
 
@@ -251,14 +210,6 @@ export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCo
           No plants assigned yet. Assign plants on the Plant Recipes tab first.
         </p>
       </Card>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <p className="py-12 text-center text-sm text-muted-foreground">
-        Loading recipes for comparison...
-      </p>
     );
   }
 
@@ -309,7 +260,7 @@ export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCo
       {highlightVariance && (
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-warning" />
             &gt;5% from avg
           </span>
           <span className="flex items-center gap-1">
@@ -324,11 +275,11 @@ export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCo
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="sticky left-0 z-10 bg-card min-w-[200px]">Material</TableHead>
+              <TableHead className="sticky left-0 z-10 min-w-52 bg-card">Material</TableHead>
               {plantMixes.map((pm) => (
-                <TableHead key={pm.id} className="whitespace-nowrap text-center min-w-[120px]">
+                <TableHead key={pm.id} className="min-w-32 whitespace-nowrap text-center">
                   <div className="font-medium">{pm.plantName}</div>
-                  <div className="text-[10px] text-muted-foreground font-normal">
+                  <div className="text-xs font-normal text-muted-foreground">
                     {pm.plantPriceLabel}
                   </div>
                 </TableHead>
@@ -337,14 +288,14 @@ export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCo
           </TableHeader>
           <TableBody>
             {groupedRows.map((group) => (
-              <>
+              <Fragment key={group.key}>
                 {/* Group header row */}
                 <TableRow key={`group-${group.key}`} className="bg-muted/30">
                   <TableCell
                     colSpan={plantMixes.length + 1}
                     className="sticky left-0 z-10 bg-muted/30 py-1.5"
                   >
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       {group.label}
                     </span>
                   </TableCell>
@@ -358,12 +309,12 @@ export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCo
                         <span className="text-sm font-medium">{row.materialName}</span>
                         <Badge
                           variant={typeBadgeVariant[row.materialType] ?? "secondary"}
-                          className="hidden sm:inline-flex text-[9px]"
+                          className="hidden text-xs sm:inline-flex"
                         >
                           {row.materialType.replace(/_/g, " ")}
                         </Badge>
                       </div>
-                      <div className="text-[11px] text-muted-foreground">{row.materialCode}</div>
+                      <div className="text-xs text-muted-foreground">{row.materialCode}</div>
                     </TableCell>
                     {plantMixes.map((pm) => {
                       const qty = row.byPlant[pm.id];
@@ -382,7 +333,7 @@ export function RecipeCompare({ plantMixes, materials, unitOfMeasure }: RecipeCo
                     })}
                   </TableRow>
                 ))}
-              </>
+              </Fragment>
             ))}
 
             {/* Totals row */}

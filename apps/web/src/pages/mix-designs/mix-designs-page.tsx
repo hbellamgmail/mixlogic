@@ -136,7 +136,7 @@ export function MixDesignsPage() {
 
   const {
     mixes,
-    allMixes,
+    summary,
     totalItems,
     totalPages,
     hasPrevious,
@@ -161,11 +161,11 @@ export function MixDesignsPage() {
   const pageEnd = totalItems === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, totalItems);
 
   /* ---- Summary metrics (from unfiltered list) ---- */
-  const totalMixes = allMixes.length;
-  const readyMixCount = allMixes.filter((m) => m.businessLine === "ready_mix").length;
-  const asphaltCount = allMixes.filter((m) => m.businessLine === "asphalt").length;
-  const activeCount = allMixes.filter((m) => m.status === "active").length;
-  const withPrice = allMixes.filter((m) => m.listPricePerUnit != null).length;
+  const totalMixes = summary.total;
+  const readyMixCount = summary.readyMix;
+  const asphaltCount = summary.asphalt;
+  const activeCount = summary.active;
+  const withPrice = summary.withPrice;
 
   /* ---- Handlers ---- */
   async function handleAdd(values: MixCreateInput) {
@@ -305,9 +305,9 @@ export function MixDesignsPage() {
                         {mix.code}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span>{mix.name}</span>
-                          <Badge variant={lineBadgeVariant[mix.businessLine as keyof typeof lineBadgeVariant] ?? "secondary"} className="text-[10px]">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="min-w-0">{mix.name}</span>
+                          <Badge variant={lineBadgeVariant[mix.businessLine as keyof typeof lineBadgeVariant] ?? "secondary"} className="shrink-0 whitespace-nowrap text-xs">
                             {mix.businessLineLabel}
                           </Badge>
                         </div>
@@ -316,7 +316,7 @@ export function MixDesignsPage() {
                         </div>
                       </TableCell>
                       <TableCell className="hidden sm:table-cell">
-                        <div className="max-w-[200px] truncate text-sm" title={mix.specsLabel}>{mix.specsLabel}</div>
+                        <div className="max-w-52 truncate text-sm" title={mix.specsLabel}>{mix.specsLabel}</div>
                         <div className="text-xs text-muted-foreground">{mix.specTypeLabel}</div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
@@ -330,7 +330,7 @@ export function MixDesignsPage() {
                           {mix.status === "active" ? "Active" : mix.status === "inactive" ? "Inactive" : "Discontinued"}
                         </Badge>
                       </TableCell>
-                      {canWrite && (
+                      {(canWrite || canDelete) && (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -339,17 +339,21 @@ export function MixDesignsPage() {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => setEditingMix(mix)}>
-                                <Pencil className="mr-2 h-4 w-4" />
-                                Edit
-                              </DropdownMenuItem>
-                              {canDelete && <DropdownMenuItem
-                                className="text-destructive focus:text-destructive"
-                                onClick={() => setDeletingMix(mix)}
-                              >
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Delete
-                              </DropdownMenuItem>}
+                              {canWrite && (
+                                <DropdownMenuItem onClick={() => setEditingMix(mix)}>
+                                  <Pencil className="mr-2 h-4 w-4" />
+                                  Edit
+                                </DropdownMenuItem>
+                              )}
+                              {canDelete && (
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  onClick={() => setDeletingMix(mix)}
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>

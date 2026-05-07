@@ -101,7 +101,7 @@ export const projectCreateSchema = z.object({
   notes: z.string().max(5000).nullable().optional(),
   metadata: z.record(z.unknown()).nullable().optional(),
 
-  // Sold Products (Phase 2): committed bid lines, written atomically with the project
+  // Committed Products (Phase 2): committed bid lines, written atomically with the project
   lines: projectLineCreateSchema.array().default([]),
 });
 

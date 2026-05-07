@@ -4,7 +4,7 @@ import {
   ArrowLeft, XCircle, Ban, ChevronRight,
   AlertTriangle, MoreHorizontal, RotateCcw,
 } from "lucide-react";
-import type { RejectReason, ReturnReason, TicketResponsibility, TicketStatus } from "@dcop/types";
+import type { RejectReason, ReturnDisposition, ReturnReason, TicketResponsibility, TicketStatus } from "@dcop/types";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { MetricCardGrid } from "@/components/metric-card";
@@ -42,6 +42,7 @@ import {
   orderCancelReasons as cancelReasons,
   rejectReasons,
   responsibilityOptions,
+  returnDispositions,
   returnReasons,
 } from "@/lib/status-maps";
 import {
@@ -94,6 +95,7 @@ export function TicketDetailPage() {
   const [voidReason, setVoidReason] = useState("");
   const [returnedOpen, setReturnedOpen] = useState(false);
   const [returnedReason, setReturnedReason] = useState<ReturnReason>("site_not_ready");
+  const [returnedDisposition, setReturnedDisposition] = useState<ReturnDisposition>("pending");
   const [returnedResponsibility, setReturnedResponsibility] = useState<ResponsibilityValue>("customer");
   const [returnedNotes, setReturnedNotes] = useState("");
   const [returnedFulfilledQuantity, setReturnedFulfilledQuantity] = useState(0);
@@ -143,12 +145,14 @@ export function TicketDetailPage() {
     try {
       await markReturnedTicket(
         returnedReason,
+        returnedDisposition,
         returnedResponsibility,
         returnedNotes || undefined,
         returnedFulfilledQuantity,
       );
       setReturnedOpen(false);
       setReturnedReason("site_not_ready");
+      setReturnedDisposition("pending");
       setReturnedResponsibility("customer");
       setReturnedNotes("");
       setReturnedFulfilledQuantity(getDefaultReturnedFulfilledQuantity(ticket));
@@ -259,6 +263,12 @@ export function TicketDetailPage() {
   const outcomeSummary = getTicketOutcomeSummary(ticket);
   const defaultReturnedFulfilledQuantity = getDefaultReturnedFulfilledQuantity(ticket);
   const maxExceptionFulfilledQuantity = getMaxExceptionFulfilledQuantity(ticket);
+  const primaryLine = ticket.lines.find((line) => line.lineType === "primary") ?? ticket.lines[0] ?? null;
+  const primaryUnit = primaryLine?.unit ?? ticket.quantityUnit;
+  const shippedQty = primaryLine?.shippedQty ?? ticket.quantityBatched;
+  const dischargedQty = primaryLine?.dischargedQty ?? ticket.quantityDischarged;
+  const returnedQty = primaryLine?.returnedQty ?? ticket.quantityReturned;
+  const billableQty = primaryLine?.billableQty ?? ticket.fulfilledQuantityYd;
 
   return (
     <AppShell>
@@ -371,10 +381,10 @@ export function TicketDetailPage() {
         {/* Metrics */}
         <MetricCardGrid
           items={[
-            { label: "Qty Batched", value: ticket.quantityBatched != null ? `${ticket.quantityBatched} ${ticket.quantityUnit}` : "—" },
-            { label: "Qty Discharged", value: ticket.quantityDischarged != null ? `${ticket.quantityDischarged} ${ticket.quantityUnit}` : "—" },
-            { label: "Returned Material", value: ticket.quantityReturned != null ? `${ticket.quantityReturned} ${ticket.quantityUnit}` : "None" },
-            { label: "Qty Fulfilled", value: ticket.fulfilledQuantityYd != null ? `${ticket.fulfilledQuantityYd} ${ticket.quantityUnit}` : "—" },
+            { label: "Qty Batched", value: shippedQty != null ? `${shippedQty} ${primaryUnit}` : "—" },
+            { label: "Qty Discharged", value: dischargedQty != null ? `${dischargedQty} ${primaryUnit}` : "—" },
+            { label: "Returned Material", value: returnedQty != null ? `${returnedQty} ${primaryUnit}` : "None" },
+            { label: "Qty Fulfilled", value: billableQty != null ? `${billableQty} ${primaryUnit}` : "—" },
             { label: "Cycle Time", value: ticket.cycleTimeLabel },
             { label: "Wait Time", value: ticket.waitTimeMin != null ? `${ticket.waitTimeMin} min` : "—" },
           ]}
@@ -465,7 +475,7 @@ export function TicketDetailPage() {
       </Dialog>
 
       {/* Returned dialog */}
-      <Dialog open={returnedOpen} onOpenChange={(open) => { if (!open) { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedResponsibility("customer"); setReturnedNotes(""); setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity); } }}>
+      <Dialog open={returnedOpen} onOpenChange={(open) => { if (!open) { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedDisposition("pending"); setReturnedResponsibility("customer"); setReturnedNotes(""); setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Mark Returned</DialogTitle>
@@ -501,6 +511,19 @@ export function TicketDetailPage() {
               </Select>
             </div>
             <div>
+              <label className="mb-1 block text-sm font-medium">Disposition</label>
+              <Select value={returnedDisposition} onValueChange={(value) => setReturnedDisposition(value as ReturnDisposition)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {returnDispositions.map((disposition) => (
+                    <SelectItem key={disposition.value} value={disposition.value}>{disposition.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
               <label className="mb-1 block text-sm font-medium">Credited To Order</label>
               <Input
                 type="number"
@@ -525,7 +548,7 @@ export function TicketDetailPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedResponsibility("customer"); setReturnedNotes(""); setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity); }}>Back</Button>
+            <Button variant="ghost" onClick={() => { setReturnedOpen(false); setReturnedReason("site_not_ready"); setReturnedDisposition("pending"); setReturnedResponsibility("customer"); setReturnedNotes(""); setReturnedFulfilledQuantity(defaultReturnedFulfilledQuantity); }}>Back</Button>
             <Button onClick={handleMarkReturned}>Mark Returned</Button>
           </DialogFooter>
         </DialogContent>

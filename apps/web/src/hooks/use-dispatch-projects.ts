@@ -9,11 +9,13 @@ import type {
   FleetSidebarTruckViewModel,
   Mix,
   Order,
+  OrderLine,
   Plant,
   PlantCapacitySlotViewModel,
   PlantCapacityViewModel,
   Project,
   Ticket,
+  TicketLine,
   TicketStage,
   Truck,
   UiTone,
@@ -138,6 +140,14 @@ export function useDispatchProjects() {
     { deliveryDate: today },
     { refetchInterval, staleTime: HOT_STALE_TIME },
   );
+  const orderIds = useMemo(
+    () => ((ordersQuery.data ?? []) as Order[]).map((order) => order.id),
+    [ordersQuery.data],
+  );
+  const orderLinesQuery = trpc.order.listLinesByOrderIds.useQuery(
+    { orderIds },
+    { enabled: orderIds.length > 0, staleTime: HOT_STALE_TIME },
+  );
   const ticketsQuery = trpc.ticket.listToday.useQuery(undefined, {
     refetchInterval,
     staleTime: HOT_STALE_TIME,
@@ -220,6 +230,12 @@ export function useDispatchProjects() {
     return result;
   }, [ticketsQuery.data, scheduledTicketsQuery.data, orderMap, today, tz]);
 
+  const ticketIds = useMemo(() => allTickets.map((ticket) => ticket.id), [allTickets]);
+  const ticketLinesQuery = trpc.ticket.listLinesByTicketIds.useQuery(
+    { ticketIds },
+    { enabled: ticketIds.length > 0, staleTime: HOT_STALE_TIME },
+  );
+
   // Group tickets by orderId
   const ticketsByOrderMap = useMemo(() => {
     const m = new Map<string, Ticket[]>();
@@ -230,6 +246,26 @@ export function useDispatchProjects() {
     }
     return m;
   }, [allTickets]);
+
+  const orderLinesByOrderMap = useMemo(() => {
+    const m = new Map<string, OrderLine[]>();
+    for (const line of (orderLinesQuery.data ?? []) as OrderLine[]) {
+      const lines = m.get(line.orderId);
+      if (lines) lines.push(line);
+      else m.set(line.orderId, [line]);
+    }
+    return m;
+  }, [orderLinesQuery.data]);
+
+  const ticketPrimaryOrderLineIdMap = useMemo(() => {
+    const m = new Map<string, string | null>();
+    for (const line of (ticketLinesQuery.data ?? []) as TicketLine[]) {
+      if (line.lineType === "primary") {
+        m.set(line.ticketId, line.orderLineId);
+      }
+    }
+    return m;
+  }, [ticketLinesQuery.data]);
 
   // Ticket lookup for truck→ticket→order→job resolution
   const ticketMap = useMemo(() => {
@@ -322,13 +358,30 @@ export function useDispatchProjects() {
   function mapOrder(order: Order): DispatchOrderViewModel {
     const plant = plantMap.get(order.plantId);
     const rawOrderTickets = ticketsByOrderMap.get(order.id) ?? [];
-    // Derive primary mix from any existing ticket of this order. The first
-    // ticket created for an order carries the primary mix forward; if no
-    // ticket exists yet, mix is shown as pending.
-    const mixIdFromTicket = rawOrderTickets[0]?.mixId ?? null;
-    const mix = mixIdFromTicket ? mixMap.get(mixIdFromTicket) : undefined;
+    const orderLines = orderLinesByOrderMap.get(order.id) ?? [];
+    const primaryLines = orderLines.filter((line) => line.lineType === "primary" && line.status !== "cancelled");
+    const primaryLineInputs = primaryLines.map((line) => {
+      const mix = mixMap.get(line.productId);
+      return {
+        primaryOrderLineId: line.id,
+        mixId: line.productId,
+        mixLabel: mix ? `${mix.code} — ${mix.name}` : line.productId,
+        quantityOrdered: line.orderQty ?? 0,
+        fulfilledQuantity: line.deliveredQty,
+        sortOrder: line.lineNo,
+      };
+    });
+    const fallbackMixId = rawOrderTickets[0]?.mixId ?? null;
+    const mixDescription = primaryLineInputs.length > 0
+      ? primaryLineInputs.map((line) => line.mixLabel ?? "Pending mix").join(", ")
+      : fallbackMixId
+        ? (() => {
+            const mix = mixMap.get(fallbackMixId);
+            return mix ? `${mix.code} — ${mix.name}` : "Pending mix";
+          })()
+        : "Pending mix";
     const orderTickets = rawOrderTickets.map(mapTicket);
-    const pipeline = getDispatchPipelineSummary(order, rawOrderTickets, tz);
+    const pipeline = getDispatchPipelineSummary(order, rawOrderTickets, tz, primaryLineInputs, ticketPrimaryOrderLineIdMap);
     const { dispatchState, dispatchBlockReason } = getDispatchOrderState(order, pipeline);
 
     // Derive order tone from ticket tones
@@ -341,7 +394,7 @@ export function useDispatchProjects() {
       id: order.id,
       code: order.orderNumber,
       orderType: order.orderType,
-      mixDescription: mix ? `${mix.code} — ${mix.name}` : "Pending mix",
+      mixDescription,
       windowLabel: order.requestedTime ? formatTime(order.requestedTime, tz) : "—",
       totalYd: order.quantityOrdered,
       deliveredYd: order.quantityDelivered,
@@ -532,7 +585,18 @@ export function useDispatchProjects() {
     });
 
     return projectsList;
-  }, [ordersQuery.data, projectMap, customerMap, mixMap, plantMap, ticketsByOrderMap, truckMap, tz]);
+  }, [
+    ordersQuery.data,
+    projectMap,
+    customerMap,
+    mixMap,
+    plantMap,
+    ticketsByOrderMap,
+    truckMap,
+    orderLinesByOrderMap,
+    ticketPrimaryOrderLineIdMap,
+    tz,
+  ]);
 
   // ── Fleet sidebar ────────────────────────────────────────────────────
 
@@ -840,7 +904,21 @@ export function useDispatchProjects() {
       if (!truck) { toast.error("Truck not found."); return false; }
 
       const existingTickets = ticketsByOrderMap.get(orderId) ?? [];
-      const pipeline = getDispatchPipelineSummary(order, existingTickets, tz);
+      const orderLines = orderLinesByOrderMap.get(orderId) ?? [];
+      const primaryLineInputs = orderLines
+        .filter((line) => line.lineType === "primary" && line.status !== "cancelled")
+        .map((line) => {
+          const mix = mixMap.get(line.productId);
+          return {
+            primaryOrderLineId: line.id,
+            mixId: line.productId,
+            mixLabel: mix ? `${mix.code} — ${mix.name}` : line.productId,
+            quantityOrdered: line.orderQty ?? 0,
+            fulfilledQuantity: line.deliveredQty,
+            sortOrder: line.lineNo,
+          };
+        });
+      const pipeline = getDispatchPipelineSummary(order, existingTickets, tz, primaryLineInputs, ticketPrimaryOrderLineIdMap);
       const readiness = getDispatchOrderState(order, pipeline);
       if (readiness.dispatchState !== "ready" || !pipeline.nextLoad) {
         toast.error(readiness.dispatchBlockReason ?? "This order cannot be dispatched right now.");
@@ -857,6 +935,7 @@ export function useDispatchProjects() {
         truckId,
         driverId: driverId ?? undefined,
         // mixId omitted — server derives from order's primary order_line
+        primaryOrderLineId: nextLoad.primaryOrderLineId ?? undefined,
         loadNumber: nextLoad.loadNumber,
         totalLoads: nextLoad.totalLoads,
         quantityYd: nextLoad.quantityYd,
@@ -871,7 +950,7 @@ export function useDispatchProjects() {
       );
       return true;
     },
-    [orderMap, truckMap, ticketsByOrderMap, createTicketMut, tz],
+    [orderLinesByOrderMap, orderMap, truckMap, ticketsByOrderMap, createTicketMut, mixMap, ticketPrimaryOrderLineIdMap, tz],
   );
 
   // ── Return ───────────────────────────────────────────────────────────
@@ -885,8 +964,9 @@ export function useDispatchProjects() {
     plants: (plantsQuery.data ?? []) as Plant[],
     isLoading:
       tenantSettingsLoading ||
-      ordersQuery.isLoading || ticketsQuery.isLoading || trucksQuery.isLoading,
-    error: ordersQuery.error || ticketsQuery.error || trucksQuery.error,
+      ordersQuery.isLoading || orderLinesQuery.isLoading || ticketsQuery.isLoading ||
+      ticketLinesQuery.isLoading || trucksQuery.isLoading,
+    error: ordersQuery.error || orderLinesQuery.error || ticketsQuery.error || ticketLinesQuery.error || trucksQuery.error,
     dispatchLoad,
     isDispatching: createTicketMut.isPending,
     availableDrivers,

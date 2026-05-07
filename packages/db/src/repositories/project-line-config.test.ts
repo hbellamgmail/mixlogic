@@ -3,7 +3,7 @@ import test from "node:test";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { closeDatabaseClients, createDatabaseClients } from "../client";
-import { customers, mixes, prices, projectLines, projects } from "../schema";
+import { customers, extras, mixes, prices, projectLines, projects } from "../schema";
 import { createProjectLineConfigRepository } from "./project-line-config";
 import { createProjectConfigRepository } from "./project-config";
 
@@ -33,6 +33,7 @@ async function cleanupTenant(tenantId: string) {
     await db.delete(projectLines).where(eq(projectLines.tenantId, tenantId));
     await db.delete(projects).where(eq(projects.tenantId, tenantId));
     await db.delete(customers).where(eq(customers.tenantId, tenantId));
+    await db.delete(extras).where(eq(extras.tenantId, tenantId));
     await db.delete(mixes).where(eq(mixes.tenantId, tenantId));
   } finally {
     await closeDatabaseClients(clients);
@@ -46,6 +47,7 @@ async function seedFixture(tenantId: string) {
 
   const customerId = `cust_${tenantId}`;
   const mixId = `mix_${tenantId}`;
+  const extraId = `ext_${tenantId}`;
   const ts = new Date();
 
   await db.insert(customers).values({
@@ -66,8 +68,22 @@ async function seedFixture(tenantId: string) {
     createdAt: ts,
     updatedAt: ts,
   });
+  await db.insert(extras).values({
+    id: extraId,
+    tenantId,
+    code: `EXT-${tenantId.slice(-4).toUpperCase()}`,
+    name: "Environmental fee",
+    extraType: "fee",
+    scope: "load",
+    status: "active",
+    calcMethod: "flat",
+    calcRate: "8.0000",
+    trigger: "manual",
+    createdAt: ts,
+    updatedAt: ts,
+  });
 
-  return { clients, customerId, mixId };
+  return { clients, customerId, mixId, extraId };
 }
 
 test("project-config.create writes project + lines + prices atomically (1 tx, 3 tables)", async () => {
@@ -197,6 +213,90 @@ test("projectLine.update bumps committed price + syncs matching prices row", asy
         isNull(prices.deletedAt),
       ));
     assert.equal(price?.pricePerUnit, "142.50");
+  } finally {
+    await closeDatabaseClients(clients);
+    await cleanupTenant(tenantId);
+  }
+});
+
+test("projectLine.add and update sync extra lines as calc-rate project prices", async () => {
+  const tenantId = makeTenantId();
+  const { clients, customerId, extraId } = await seedFixture(tenantId);
+  const projectRepo = createProjectConfigRepository(clients);
+  const lineRepo = createProjectLineConfigRepository(clients);
+
+  try {
+    const projectId = `project_${tenantId}`;
+    const lineId = `pln_${tenantId}_extra`;
+    const priceId = `prc_${tenantId}_extra`;
+
+    await projectRepo.create(
+      projectId,
+      tenantId,
+      "PRJ-TEST-EXTRA",
+      {
+        name: "Extra Line Test",
+        customerId,
+        status: "active",
+        siteAddress: { street: "1 Main St", city: "Chicago", state: "IL", zip: "60601", country: "US" },
+        deliveredVolumeYd: 0,
+        isDotJob: false,
+        isPrevailingWage: false,
+        startDate: "2026-04-01",
+        lines: [],
+      },
+      [],
+      null,
+    );
+
+    await lineRepo.add(
+      lineId,
+      priceId,
+      { tenantId, projectId, effectiveFrom: new Date("2026-04-01T00:00:00.000Z"), createdBy: null },
+      {
+        lineType: "extra",
+        productId: extraId,
+        committedQty: null,
+        committedUnit: "load",
+        committedUnitPrice: 10,
+        sourcePriceScope: "override",
+        notes: null,
+      },
+    );
+
+    const db = clients.database.db!;
+    const [createdPrice] = await db
+      .select()
+      .from(prices)
+      .where(and(
+        eq(prices.tenantId, tenantId),
+        eq(prices.scope, "project"),
+        eq(prices.scopeId, projectId),
+        eq(prices.productType, "extra"),
+        eq(prices.productId, extraId),
+        eq(prices.status, "active"),
+        isNull(prices.deletedAt),
+      ));
+
+    assert.ok(createdPrice);
+    assert.equal(createdPrice?.pricePerUnit, null);
+    assert.equal(createdPrice?.calcRate, "10.0000");
+    assert.equal(createdPrice?.calcMethod, "flat");
+    assert.equal(createdPrice?.calcThreshold, null);
+
+    const updated = await lineRepo.update(lineId, tenantId, {
+      committedUnitPrice: 12.5,
+      reason: "Updated project fee",
+    });
+    assert.equal(updated?.committedUnitPrice, 12.5);
+
+    const [updatedPrice] = await db
+      .select()
+      .from(prices)
+      .where(eq(prices.id, createdPrice.id));
+    assert.equal(updatedPrice?.pricePerUnit, null);
+    assert.equal(updatedPrice?.calcRate, "12.5000");
+    assert.equal(updatedPrice?.calcMethod, "flat");
   } finally {
     await closeDatabaseClients(clients);
     await cleanupTenant(tenantId);

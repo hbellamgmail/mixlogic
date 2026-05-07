@@ -64,8 +64,17 @@ export function DispatchLoadDialog({
     { enabled: !!truckId },
   );
   const resolvedDriver = resolvedDriverQuery.data ?? null;
-  const primaryLine = order.lines.find((line) => line.lineType === "primary" && line.status !== "cancelled");
-  const includedLines = order.lines.filter((line) => line.status !== "cancelled" && line.lineType !== "primary");
+  const primaryLine =
+    order.lines.find((line) => line.id === load.primaryOrderLineId) ??
+    order.lines.find((line) => line.lineType === "primary" && line.status !== "cancelled");
+  const includedLines = order.lines.filter((line) =>
+    line.status !== "cancelled" &&
+    line.lineType !== "primary" &&
+    (
+      line.parentOrderLineId === primaryLine?.id ||
+      (line.lineType === "extra" && !line.parentOrderLineId)
+    ),
+  );
 
   async function handleSubmit() {
     if (!plantId || !truckId) return;
@@ -76,6 +85,7 @@ export function DispatchLoadDialog({
         customerId: order.customerId,
         projectId: order.projectId ?? undefined,
         // mixId omitted — server derives from the order's primary order_line
+        primaryOrderLineId: load.primaryOrderLineId ?? undefined,
         plantId,
         truckId,
         driverId: resolvedDriver?.id ?? undefined,
@@ -116,7 +126,7 @@ export function DispatchLoadDialog({
             </div>
             <div>
               <span className="text-xs uppercase text-muted-foreground">Mix</span>
-              <p className="font-medium">{primaryLine?.productLabel ?? order.primaryMixName ?? "Pending"}</p>
+              <p className="font-medium">{load.mixLabel ?? primaryLine?.productLabel ?? order.primaryMixName ?? "Pending"}</p>
             </div>
             <div>
               <span className="text-xs uppercase text-muted-foreground">Quantity</span>

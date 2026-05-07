@@ -1,10 +1,10 @@
 import type {
   Additive, Customer, Extra, Mix, Order, OrderDetailViewModel, OrderLine, OrderLineViewModel, OrderUpdateInput,
-  Plant, Project, Ticket, TicketCreateInput, TicketListViewModel, Truck, UiTone, Worker,
+  Plant, Project, Ticket, TicketCreateInput, TicketLine, TicketLineViewModel, TicketListViewModel, Truck, UiTone, Worker,
 } from "@dcop/types";
 
 import { trpc } from "@/lib/trpc";
-import { formatLastUpdate, formatTime } from "@/lib/format";
+import { formatAddress, formatLastUpdate, formatTime } from "@/lib/format";
 import { useTenantSettings } from "@/hooks/use-tenant-settings";
 import { formatTicketLoadLabel, getEffectiveOutcomeType, getEffectiveResponsibility } from "@/lib/ticket-utils";
 
@@ -58,6 +58,43 @@ const statusPhaseMap: Record<string, TicketStatusPhase> = {
   completed: "terminal", cancelled: "terminal",
 };
 
+function productLabelForOrderLine(
+  line: OrderLine,
+  mixLookup: Map<string, Mix>,
+  additiveLookup: Map<string, Additive>,
+  extraLookup: Map<string, Extra>,
+): string {
+  if (line.lineType === "primary") {
+    const mix = mixLookup.get(line.productId);
+    return mix ? `${mix.code} \u2014 ${mix.name}` : line.productId;
+  }
+  if (line.lineType === "additive") {
+    return additiveLookup.get(line.productId)?.name ?? line.productId;
+  }
+  return extraLookup.get(line.productId)?.name ?? line.productId;
+}
+
+function productLabelForTicketLine(
+  line: TicketLine,
+  mixLookup: Map<string, Mix>,
+  additiveLookup: Map<string, Additive>,
+  extraLookup: Map<string, Extra>,
+): string {
+  if (line.productCodeSnapshot && line.productNameSnapshot) {
+    return `${line.productCodeSnapshot} \u2014 ${line.productNameSnapshot}`;
+  }
+  if (line.productNameSnapshot) return line.productNameSnapshot;
+  if (line.productCodeSnapshot) return line.productCodeSnapshot;
+  if (line.lineType === "primary") {
+    const mix = mixLookup.get(line.productId);
+    return mix ? `${mix.code} \u2014 ${mix.name}` : line.productId;
+  }
+  if (line.lineType === "additive") {
+    return additiveLookup.get(line.productId)?.name ?? line.productId;
+  }
+  return extraLookup.get(line.productId)?.name ?? line.productId;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Mappers                                                            */
 /* ------------------------------------------------------------------ */
@@ -78,35 +115,34 @@ function mapOrderDetail(
   const project = projectLookup.get(order.projectId);
   const plant = plantLookup.get(order.plantId);
 
-  const primaryLine = orderLines.find((l) => l.lineType === "primary" && l.status !== "cancelled");
-  const primaryMix = primaryLine ? mixLookup.get(primaryLine.productId) : undefined;
+  const primaryLines = orderLines.filter((l) => l.lineType === "primary" && l.status !== "cancelled");
+  const primaryLine = primaryLines[0];
+  const primaryMixNames = primaryLines.map((line) =>
+    productLabelForOrderLine(line, mixLookup, additiveLookup, extraLookup),
+  );
   const additiveLines = orderLines.filter((l) => l.lineType === "additive" && l.status !== "cancelled");
   const extraLines = orderLines.filter((l) => l.lineType === "extra" && l.status !== "cancelled");
 
-  const labelForLine = (line: OrderLine): string => {
-    if (line.lineType === "primary") {
-      const m = mixLookup.get(line.productId);
-      return m ? `${m.code} — ${m.name}` : line.productId;
-    }
-    if (line.lineType === "additive") {
-      return additiveLookup.get(line.productId)?.name ?? line.productId;
-    }
-    return extraLookup.get(line.productId)?.name ?? line.productId;
-  };
+  const lineLabelById = new Map<string, string>();
+  for (const line of orderLines) {
+    lineLabelById.set(line.id, productLabelForOrderLine(line, mixLookup, additiveLookup, extraLookup));
+  }
 
   const lines: OrderLineViewModel[] = orderLines.map((l) => ({
     id: l.id,
     lineNo: l.lineNo,
     lineType: l.lineType,
     productId: l.productId,
-    productLabel: labelForLine(l),
+    productLabel: lineLabelById.get(l.id) ?? l.productId,
     projectLineId: l.projectLineId,
     parentOrderLineId: l.parentOrderLineId,
+    parentProductLabel: l.parentOrderLineId ? (lineLabelById.get(l.parentOrderLineId) ?? null) : null,
     orderQty: l.orderQty,
     unit: l.unit,
     unitPrice: l.unitPrice,
     lineTotal: (l.orderQty ?? 0) * l.unitPrice,
     deliveredQty: l.deliveredQty,
+    remainingQty: l.orderQty == null ? null : Math.max(0, l.orderQty - l.deliveredQty),
     status: l.status,
     notes: l.notes,
   }));
@@ -133,7 +169,7 @@ function mapOrderDetail(
     plantId: order.plantId,
     plantName: plant?.name ?? null,
     primaryMixId: primaryLine?.productId ?? null,
-    primaryMixName: primaryMix ? `${primaryMix.code} — ${primaryMix.name}` : null,
+    primaryMixName: primaryMixNames.length > 0 ? primaryMixNames.join(", ") : null,
     additiveIds: additiveLines.map((l) => l.productId),
     additiveNames: additiveLines.map((l) => additiveLookup.get(l.productId)?.name ?? l.productId),
     extraIds: extraLines.map((l) => l.productId),
@@ -173,6 +209,51 @@ function mapOrderDetail(
     salesRepId: order.salesRepId,
     createdByUserId: order.createdByUserId,
     metadata: order.metadata,
+    siteAddressLabel: project ? formatAddress(project.siteAddress) : null,
+    accessNotes: project?.accessNotes ?? null,
+    maxTruckSize: project?.maxTruckSize ?? null,
+    travelTimeMin: project?.travelTimeMin ?? null,
+    dispatchSiteContactName: order.siteContactName ?? project?.siteContactName ?? null,
+    dispatchSiteContactPhone: order.siteContactPhone ?? project?.siteContactPhone ?? null,
+    dispatchPourTypeLabel: order.pourType
+      ? (pourTypeLabels[order.pourType] ?? order.pourType)
+      : project?.pourType
+        ? (pourTypeLabels[project.pourType] ?? project.pourType)
+        : null,
+    dispatchPlacementMethodLabel: order.placementMethod
+      ? (placementMethodLabels[order.placementMethod] ?? order.placementMethod)
+      : project?.placementMethod
+        ? (placementMethodLabels[project.placementMethod] ?? project.placementMethod)
+        : null,
+  };
+}
+
+function mapTicketLineForOrder(
+  line: TicketLine,
+  mixLookup: Map<string, Mix>,
+  additiveLookup: Map<string, Additive>,
+  extraLookup: Map<string, Extra>,
+): TicketLineViewModel {
+  return {
+    id: line.id,
+    ticketId: line.ticketId,
+    lineNo: line.lineNo,
+    lineType: line.lineType,
+    orderLineId: line.orderLineId,
+    projectLineId: line.projectLineId,
+    productId: line.productId,
+    productLabel: productLabelForTicketLine(line, mixLookup, additiveLookup, extraLookup),
+    plannedQty: line.plannedQty,
+    shippedQty: line.shippedQty,
+    dischargedQty: line.dischargedQty,
+    returnedQty: line.returnedQty,
+    billableQty: line.billableQty,
+    unit: line.unit,
+    unitPrice: line.unitPrice,
+    amount: line.amount,
+    source: line.source,
+    waived: line.waived,
+    notes: line.notes,
   };
 }
 
@@ -269,6 +350,11 @@ export function useOrderDetail(orderId: string) {
   const orderQuery = trpc.order.getById.useQuery({ orderId }, { enabled: !!orderId });
   const orderLinesQuery = trpc.order.listLines.useQuery({ orderId }, { enabled: !!orderId });
   const ticketsQuery = trpc.ticket.listByOrder.useQuery({ orderId }, { enabled: !!orderId });
+  const ticketIds = (ticketsQuery.data ?? []).map((ticket) => ticket.id);
+  const ticketLinesQuery = trpc.ticket.listLinesByTicketIds.useQuery(
+    { ticketIds },
+    { enabled: ticketIds.length > 0 },
+  );
   const customersQuery = trpc.customer.list.useQuery();
   const projectsQuery = trpc.project.list.useQuery();
   const mixesQuery = trpc.mix.list.useQuery();
@@ -305,18 +391,21 @@ export function useOrderDetail(orderId: string) {
   const createTicketMut = trpc.ticket.create.useMutation({
     onSuccess: () => {
       utils.ticket.listByOrder.invalidate({ orderId });
+      utils.ticket.listLinesByTicketIds.invalidate();
       utils.order.getById.invalidate({ orderId });
     },
   });
   const createTicketBatchMut = trpc.ticket.createBatch.useMutation({
     onSuccess: () => {
       utils.ticket.listByOrder.invalidate({ orderId });
+      utils.ticket.listLinesByTicketIds.invalidate();
       utils.order.getById.invalidate({ orderId });
     },
   });
   const queueAllMut = trpc.ticket.queueAll.useMutation({
     onSuccess: () => {
       utils.ticket.listByOrder.invalidate({ orderId });
+      utils.ticket.listLinesByTicketIds.invalidate();
       utils.order.getById.invalidate({ orderId });
       utils.order.list.invalidate();
     },
@@ -379,10 +468,21 @@ export function useOrderDetail(orderId: string) {
   const ticketViewModels: TicketListViewModel[] = tickets.map((t) =>
     mapTicketForOrder(t, orderLookup, customerLookup, projectLookup, plantLookup, truckLookup, driverLookup, mixLookup, tz),
   );
+  const ticketLines: TicketLineViewModel[] = (ticketLinesQuery.data ?? []).map((line) =>
+    mapTicketLineForOrder(line, mixLookup, additiveLookup, extraLookup),
+  );
+  const ticketLinesByTicketId = new Map<string, TicketLineViewModel[]>();
+  for (const line of ticketLines) {
+    const lines = ticketLinesByTicketId.get(line.ticketId);
+    if (lines) lines.push(line);
+    else ticketLinesByTicketId.set(line.ticketId, [line]);
+  }
 
   return {
     order,
     tickets: ticketViewModels,
+    ticketLines,
+    ticketLinesByTicketId,
     customers: customersQuery.data ?? [],
     projects: projectsQuery.data ?? [],
     mixes: mixesQuery.data ?? [],
@@ -391,9 +491,9 @@ export function useOrderDetail(orderId: string) {
     trucks: trucksQuery.data ?? [],
     workers: workersQuery.data ?? [],
     isLoading:
-      orderQuery.isLoading || ticketsQuery.isLoading || customersQuery.isLoading ||
+      orderQuery.isLoading || ticketsQuery.isLoading || ticketLinesQuery.isLoading || customersQuery.isLoading ||
       projectsQuery.isLoading || mixesQuery.isLoading,
-    error: orderQuery.error || ticketsQuery.error,
+    error: orderQuery.error || ticketsQuery.error || ticketLinesQuery.error,
     updateOrder: (input: OrderUpdateInput) => updateMut.mutateAsync({ orderId, ...input }),
     cancelOrder: (reason: string) => cancelMut.mutateAsync({ orderId, reason }),
     holdOrder: (reason: string) => holdMut.mutateAsync({ orderId, reason }),
@@ -402,7 +502,13 @@ export function useOrderDetail(orderId: string) {
     timezone: tz,
     createTicket: (input: TicketCreateInput) => createTicketMut.mutateAsync(input),
     createTicketBatch: (tickets: TicketCreateInput[]) => createTicketBatchMut.mutateAsync({ tickets }),
-    queueAll: (loads: { loadNumber: number; totalLoads: number; quantityYd: number; scheduledTime: Date }[]) =>
+    queueAll: (loads: {
+      loadNumber: number;
+      totalLoads: number;
+      primaryOrderLineId?: string;
+      quantityYd: number;
+      scheduledTime: Date;
+    }[]) =>
       queueAllMut.mutateAsync({ orderId, loads }),
   };
 }
