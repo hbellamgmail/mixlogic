@@ -73,6 +73,7 @@ function mapPlantMix(row: typeof plantMixes.$inferSelect): PlantMix {
     dotApprovalExpiry: row.dotApprovalExpiry,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
   };
 }
 
@@ -240,7 +241,7 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
             isNull(plants.deletedAt),
           ),
         )
-        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), plantScopeCondition))
+        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt), plantScopeCondition))
         .orderBy(asc(plants.name), asc(plantMixes.plantMixCode), asc(plantMixes.id));
 
       if (plantRows.length === 0) {
@@ -269,6 +270,7 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
             eq(plantMixMaterials.plantMaterialId, plantMaterials.id),
             eq(plantMaterials.tenantId, tenantId),
             eq(plantMaterials.plantId, plantMixes.plantId),
+            isNull(plantMaterials.deletedAt),
           ),
         )
         .innerJoin(
@@ -279,7 +281,7 @@ export function createMixConfigRepository(clients: DatabaseClients): MixConfigRe
             isNull(materials.deletedAt),
           ),
         )
-        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), plantScopeCondition))
+        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt), plantScopeCondition))
         .orderBy(asc(plantMixMaterials.sortOrder), asc(materials.name), asc(plantMixMaterials.id));
 
       const materialsByPlantMix = new Map<string, MixRecipeMaterialRow[]>();
@@ -422,7 +424,7 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
       const [row] = await db
         .select()
         .from(plantMixes)
-        .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
+        .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt)))
         .limit(1);
       return row ? mapPlantMix(row) : null;
     },
@@ -440,7 +442,7 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
             isNull(mixes.deletedAt),
           ),
         )
-        .where(and(eq(plantMixes.plantId, plantId), eq(plantMixes.tenantId, tenantId)))
+        .where(and(eq(plantMixes.plantId, plantId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt)))
         .orderBy(asc(plantMixes.plantMixCode));
       return rows.map((row) => mapPlantMix(row.plantMix));
     },
@@ -462,7 +464,7 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
             isNull(plants.deletedAt),
           ),
         )
-        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), plantScopeCondition))
+        .where(and(eq(plantMixes.mixId, mixId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt), plantScopeCondition))
         .orderBy(asc(plantMixes.plantMixCode));
       return rows.map((row) => mapPlantMix(row.plantMix));
     },
@@ -516,7 +518,7 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
         const [updated] = await tx
           .update(plantMixes)
           .set(setData)
-          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
+          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt)))
           .returning();
         if (!updated) return null;
 
@@ -542,14 +544,16 @@ export function createPlantMixRepository(clients: DatabaseClients): PlantMixRepo
         const [existing] = await tx
           .select()
           .from(plantMixes)
-          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
+          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt)))
           .limit(1);
         if (!existing) return null;
 
-        await tx.delete(plantMixMaterials).where(eq(plantMixMaterials.plantMixId, plantMixId));
+        // Soft-delete the plant recipe; leave its recipe lines intact for recoverability
+        // (they are unreachable while the parent is soft-deleted, restored with it).
         const [deleted] = await tx
-          .delete(plantMixes)
-          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId)))
+          .update(plantMixes)
+          .set({ deletedAt: new Date(), updatedAt: new Date() })
+          .where(and(eq(plantMixes.id, plantMixId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt)))
           .returning();
         if (!deleted) return null;
 
@@ -609,6 +613,7 @@ export function createPlantMixMaterialRepository(clients: DatabaseClients): Plan
                 eq(plantMaterials.tenantId, tenantId),
                 eq(plantMaterials.plantId, plantMix.plantId),
                 inArray(plantMaterials.id, plantMaterialIds),
+                isNull(plantMaterials.deletedAt),
               ),
             );
 

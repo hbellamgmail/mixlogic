@@ -60,6 +60,7 @@ function mapPlantMaterial(row: typeof plantMaterials.$inferSelect): PlantMateria
     currentMoisturePct: row.currentMoisturePct ? Number(row.currentMoisturePct) : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    deletedAt: row.deletedAt,
   };
 }
 
@@ -249,7 +250,7 @@ export function createPlantMaterialRepository(clients: DatabaseClients): PlantMa
       const [row] = await db
         .select()
         .from(plantMaterials)
-        .where(and(eq(plantMaterials.id, plantMaterialId), eq(plantMaterials.tenantId, tenantId)))
+        .where(and(eq(plantMaterials.id, plantMaterialId), eq(plantMaterials.tenantId, tenantId), isNull(plantMaterials.deletedAt)))
         .limit(1);
       return row ? mapPlantMaterial(row) : null;
     },
@@ -259,7 +260,7 @@ export function createPlantMaterialRepository(clients: DatabaseClients): PlantMa
       const rows = await db
         .select()
         .from(plantMaterials)
-        .where(and(eq(plantMaterials.plantId, plantId), eq(plantMaterials.tenantId, tenantId)));
+        .where(and(eq(plantMaterials.plantId, plantId), eq(plantMaterials.tenantId, tenantId), isNull(plantMaterials.deletedAt)));
       return rows.map(mapPlantMaterial);
     },
 
@@ -268,7 +269,7 @@ export function createPlantMaterialRepository(clients: DatabaseClients): PlantMa
       const rows = await db
         .select()
         .from(plantMaterials)
-        .where(and(eq(plantMaterials.materialId, materialId), eq(plantMaterials.tenantId, tenantId)));
+        .where(and(eq(plantMaterials.materialId, materialId), eq(plantMaterials.tenantId, tenantId), isNull(plantMaterials.deletedAt)));
       return rows.map(mapPlantMaterial);
     },
 
@@ -280,7 +281,7 @@ export function createPlantMaterialRepository(clients: DatabaseClients): PlantMa
           cnt: count(),
         })
         .from(plantMaterials)
-        .where(eq(plantMaterials.tenantId, tenantId))
+        .where(and(eq(plantMaterials.tenantId, tenantId), isNull(plantMaterials.deletedAt)))
         .groupBy(plantMaterials.materialId);
       const result: Record<string, number> = {};
       for (const row of rows) {
@@ -358,16 +359,18 @@ export function createPlantMaterialRepository(clients: DatabaseClients): PlantMa
       const [row] = await db
         .update(plantMaterials)
         .set(setData)
-        .where(and(eq(plantMaterials.id, plantMaterialId), eq(plantMaterials.tenantId, tenantId)))
+        .where(and(eq(plantMaterials.id, plantMaterialId), eq(plantMaterials.tenantId, tenantId), isNull(plantMaterials.deletedAt)))
         .returning();
       return row ? mapPlantMaterial(row) : null;
     },
 
     async delete(plantMaterialId, tenantId) {
       const db = requireDatabase(clients);
+      // Soft-delete: never hard-delete a plant-material assignment.
       const [row] = await db
-        .delete(plantMaterials)
-        .where(and(eq(plantMaterials.id, plantMaterialId), eq(plantMaterials.tenantId, tenantId)))
+        .update(plantMaterials)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(plantMaterials.id, plantMaterialId), eq(plantMaterials.tenantId, tenantId), isNull(plantMaterials.deletedAt)))
         .returning();
       return !!row;
     },

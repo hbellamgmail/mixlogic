@@ -81,6 +81,10 @@ export function App() {
       <Route path="/mix-designs/:id" element={<RequirePermission resource="mix_designs" action="read" redirect><MixDetailPage /></RequirePermission>} />
       <Route path="/materials" element={<RequirePermission resource="materials" action="read" redirect><MaterialsPage /></RequirePermission>} />
       <Route path="/materials/:id" element={<RequirePermission resource="materials" action="read" redirect><MaterialDetailPage /></RequirePermission>} />
+      {/* Catalog permission mapping is intentional, not an oversight: extras are commercial
+          fees → "pricing" (sales/accounting); additives are batch admixtures → "materials"
+          (plant_manager/batch_operator). Each rides an existing resource rather than adding a
+          dedicated one. Keep route guard and the matching router procedures in sync per entity. */}
       <Route path="/extras" element={<RequirePermission resource="pricing" action="read" redirect><ExtrasPage /></RequirePermission>} />
       <Route path="/additives" element={<RequirePermission resource="materials" action="read" redirect><AdditivesPage /></RequirePermission>} />
       <Route path="/pricing" element={<RequirePermission resource="pricing" action="read" redirect><PricingPage /></RequirePermission>} />

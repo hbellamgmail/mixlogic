@@ -1058,8 +1058,12 @@ export const materials = pgTable(
   },
   (table) => ({
     tenantIdx: index("materials_tenant_idx").on(table.tenantId),
-    tenantExternalIdx: uniqueIndex("materials_tenant_external_idx").on(table.tenantId, table.externalId),
-    tenantCodeIdx: uniqueIndex("materials_tenant_code_idx").on(table.tenantId, table.code),
+    tenantExternalIdx: uniqueIndex("materials_tenant_external_idx")
+      .on(table.tenantId, table.externalId)
+      .where(sql`${table.deletedAt} IS NULL`),
+    tenantCodeIdx: uniqueIndex("materials_tenant_code_idx")
+      .on(table.tenantId, table.code)
+      .where(sql`${table.deletedAt} IS NULL`),
     typeIdx: index("materials_type_idx").on(table.tenantId, table.materialType),
   }),
 );
@@ -1087,11 +1091,14 @@ export const plantMaterials = pgTable(
     currentMoisturePct: numeric("current_moisture_pct", { precision: 5, scale: 3 }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
   },
   (table) => ({
     tenantIdx: index("plant_materials_tenant_idx").on(table.tenantId),
     plantIdx: index("plant_materials_plant_idx").on(table.plantId),
-    plantMaterialIdx: uniqueIndex("plant_materials_plant_material_idx").on(table.plantId, table.materialId),
+    plantMaterialIdx: uniqueIndex("plant_materials_plant_material_idx")
+      .on(table.plantId, table.materialId)
+      .where(sql`${table.deletedAt} IS NULL`),
   }),
 );
 
@@ -1124,8 +1131,12 @@ export const mixes = pgTable(
   },
   (table) => ({
     tenantIdx: index("mixes_tenant_idx").on(table.tenantId),
-    tenantExternalIdx: uniqueIndex("mixes_tenant_external_idx").on(table.tenantId, table.externalId),
-    tenantCodeIdx: uniqueIndex("mixes_tenant_code_idx").on(table.tenantId, table.code),
+    tenantExternalIdx: uniqueIndex("mixes_tenant_external_idx")
+      .on(table.tenantId, table.externalId)
+      .where(sql`${table.deletedAt} IS NULL`),
+    tenantCodeIdx: uniqueIndex("mixes_tenant_code_idx")
+      .on(table.tenantId, table.code)
+      .where(sql`${table.deletedAt} IS NULL`),
     businessLineIdx: index("mixes_business_line_idx").on(table.tenantId, table.businessLine),
     statusIdx: index("mixes_status_idx").on(table.tenantId, table.status),
   }),
@@ -1154,12 +1165,15 @@ export const plantMixes = pgTable(
     dotApprovalExpiry: date("dot_approval_expiry", { mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
   },
   (table) => ({
     tenantIdx: index("plant_mixes_tenant_idx").on(table.tenantId),
     plantIdx: index("plant_mixes_plant_idx").on(table.plantId),
     mixIdx: index("plant_mixes_mix_idx").on(table.mixId),
-    plantMixIdx: uniqueIndex("plant_mixes_plant_mix_idx").on(table.plantId, table.mixId),
+    plantMixIdx: uniqueIndex("plant_mixes_plant_mix_idx")
+      .on(table.plantId, table.mixId)
+      .where(sql`${table.deletedAt} IS NULL`),
   }),
 );
 
@@ -1215,8 +1229,12 @@ export const extras = pgTable(
   },
   (table) => ({
     tenantIdx: index("extras_tenant_idx").on(table.tenantId),
-    tenantExternalIdx: uniqueIndex("extras_tenant_external_idx").on(table.tenantId, table.externalId),
-    tenantCodeIdx: uniqueIndex("extras_tenant_code_idx").on(table.tenantId, table.code),
+    tenantExternalIdx: uniqueIndex("extras_tenant_external_idx")
+      .on(table.tenantId, table.externalId)
+      .where(sql`${table.deletedAt} IS NULL`),
+    tenantCodeIdx: uniqueIndex("extras_tenant_code_idx")
+      .on(table.tenantId, table.code)
+      .where(sql`${table.deletedAt} IS NULL`),
     typeIdx: index("extras_type_idx").on(table.tenantId, table.extraType),
     tenantScopeIdx: index("extras_tenant_scope_idx").on(table.tenantId, table.scope),
   }),
@@ -1249,8 +1267,12 @@ export const additives = pgTable(
   },
   (table) => ({
     tenantIdx: index("additives_tenant_idx").on(table.tenantId),
-    tenantExternalIdx: uniqueIndex("additives_tenant_external_idx").on(table.tenantId, table.externalId),
-    tenantCodeIdx: uniqueIndex("additives_tenant_code_idx").on(table.tenantId, table.code),
+    tenantExternalIdx: uniqueIndex("additives_tenant_external_idx")
+      .on(table.tenantId, table.externalId)
+      .where(sql`${table.deletedAt} IS NULL`),
+    tenantCodeIdx: uniqueIndex("additives_tenant_code_idx")
+      .on(table.tenantId, table.code)
+      .where(sql`${table.deletedAt} IS NULL`),
     materialIdx: index("additives_material_idx").on(table.defaultMaterialId),
   }),
 );

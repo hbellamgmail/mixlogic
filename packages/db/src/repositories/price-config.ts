@@ -310,7 +310,7 @@ async function resolveLegacyPrice(
         const [pm] = await db
           .select({ plantPricePerUnit: plantMixes.plantPricePerUnit, plantId: plantMixes.plantId })
           .from(plantMixes)
-          .where(and(eq(plantMixes.mixId, productId), eq(plantMixes.plantId, entry.scopeId), eq(plantMixes.tenantId, tenantId)))
+          .where(and(eq(plantMixes.mixId, productId), eq(plantMixes.plantId, entry.scopeId), eq(plantMixes.tenantId, tenantId), isNull(plantMixes.deletedAt)))
           .limit(1);
         if (pm?.plantPricePerUnit != null) {
           return makeLegacyPrice(tenantId, "mix", productId, "plant", entry.scopeId, scopeChain, {

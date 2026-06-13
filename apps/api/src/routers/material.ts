@@ -146,6 +146,17 @@ export const materialRouter = router({
       .input(z.object({ plantMaterialId: z.string() }).merge(plantMaterialUpdateSchema))
       .mutation(async ({ ctx, input }) => {
         const { plantMaterialId, ...data } = input;
+        // Re-validate FKs in update (mirrors create) — prevents repointing to a
+        // plant outside scope or a non-existent plant/material.
+        if (data.plantId !== undefined) {
+          assertPlantInScope(ctx.session, data.plantId);
+          const plant = await ctx.repositories.plant.getById(data.plantId, ctx.tenantId);
+          if (!plant) throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${data.plantId} not found.` });
+        }
+        if (data.materialId !== undefined) {
+          const material = await ctx.repositories.material.getById(data.materialId, ctx.tenantId);
+          if (!material) throw new TRPCError({ code: "BAD_REQUEST", message: `Material ${data.materialId} not found.` });
+        }
         const updated = await ctx.repositories.plantMaterial.update(plantMaterialId, ctx.tenantId, data);
         if (!updated) throwNotFound("PlantMaterial", plantMaterialId);
         return updated;

@@ -765,6 +765,7 @@ export interface PlantMaterial {
   currentMoisturePct: number | null;
   createdAt: Date;
   updatedAt: Date;
+  deletedAt: Date | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -833,6 +834,7 @@ export interface PlantMix {
   dotApprovalExpiry: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  deletedAt: Date | null;
 }
 
 export interface PlantMixMaterial {
