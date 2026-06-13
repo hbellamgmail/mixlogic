@@ -188,6 +188,11 @@ If you want this rule enforced technically, the right place to enforce it is AWS
 - GitHub Actions deploy role can deploy `dev` and `prod`
 - local credentials should not have `prod` deploy authority
 
+The minimum policy a deploy principal needs — role create/manage, ECR push, and
+application-autoscaling, all scoped to `dcop-*` resources — is checked in at
+[`iam-policy.json`](../iam-policy.json) in the repo root. Attach that to the CI/GitHub
+Actions deploy role rather than granting broad admin.
+
 This guide documents the intended operating model even if a local machine still has broad AWS permissions.
 
 ---

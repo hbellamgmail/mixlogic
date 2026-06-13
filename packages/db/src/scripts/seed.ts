@@ -358,8 +358,6 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     { id: "usr_demo_admin_001", email: "admin@demo.dcop.dev", name: "Maria Santos", status: "active", platformRole: "platform_admin" },
     { id: "usr_demo_dispatch_001", email: "dispatch@demo.dcop.dev", name: "Jake Morrison", status: "active" },
     { id: "usr_demo_plant_001", email: "plant@demo.dcop.dev", name: "Ray Chen", status: "active" },
-    { id: "usr_demo_driver_001", email: "driver@demo.dcop.dev", name: "Carlos Rivera", status: "active" },
-    { id: "usr_demo_viewer_001", email: "viewer@demo.dcop.dev", name: "Sarah Kim", status: "active" },
   ];
   await db.insert(users).values(demoUsers);
 
@@ -368,8 +366,6 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     { id: "mem_demo_001", tenantId: scenario.tenantId, userId: "usr_demo_admin_001", role: "owner", status: "active", acceptedAt: new Date("2025-01-01") },
     { id: "mem_demo_002", tenantId: scenario.tenantId, userId: "usr_demo_dispatch_001", role: "dispatcher", status: "active", acceptedAt: new Date("2025-01-15") },
     { id: "mem_demo_003", tenantId: scenario.tenantId, userId: "usr_demo_plant_001", role: "plant_manager", status: "active", acceptedAt: new Date("2025-02-01") },
-    { id: "mem_demo_004", tenantId: scenario.tenantId, userId: "usr_demo_driver_001", role: "driver", status: "active", acceptedAt: new Date("2025-02-15") },
-    { id: "mem_demo_005", tenantId: scenario.tenantId, userId: "usr_demo_viewer_001", role: "viewer", status: "active", acceptedAt: new Date("2025-03-01") },
   ];
   await db.insert(tenantMemberships).values(demoMemberships);
 
@@ -383,25 +379,6 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     isSystem: true,
     permissions: preset.permissions,
   }));
-  // Custom "viewer" role (not a preset — demonstrates custom roles)
-  demoRoles.push({
-    id: "role_demo_viewer",
-    tenantId: scenario.tenantId,
-    slug: "viewer",
-    name: "View Only",
-    description: "Read-only access to operational data. No write permissions.",
-    isSystem: false,
-    permissions: {
-      dispatch: ["read"],
-      plant_ops: ["read"],
-      fleet: ["read"],
-      drivers: ["read"],
-      customers: ["read"],
-      orders: ["read"],
-      mix_designs: ["read"],
-      reports: ["read"],
-    },
-  });
   await db.insert(roles).values(demoRoles);
 
   // --- User ↔ Role assignments ---
@@ -409,8 +386,6 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
     { id: "ur_demo_001", userId: "usr_demo_admin_001", membershipId: "mem_demo_001", roleId: "role_demo_admin" },
     { id: "ur_demo_002", userId: "usr_demo_dispatch_001", membershipId: "mem_demo_002", roleId: "role_demo_dispatcher" },
     { id: "ur_demo_003", userId: "usr_demo_plant_001", membershipId: "mem_demo_003", roleId: "role_demo_plant_manager" },
-    { id: "ur_demo_004", userId: "usr_demo_driver_001", membershipId: "mem_demo_004", roleId: "role_demo_driver" },
-    { id: "ur_demo_005", userId: "usr_demo_viewer_001", membershipId: "mem_demo_005", roleId: "role_demo_viewer" },
   ];
   await db.insert(userRoles).values(demoUserRoles);
 
