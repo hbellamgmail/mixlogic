@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { BrandMark } from "@/components/brand-mark";
 import {
   Bell,
   Blocks,
@@ -328,7 +329,7 @@ export function AppShell({ children, flush }: AppShellProps) {
       >
         {/* Logo */}
         <div className={cn("flex h-14 items-center", collapsed ? "justify-center px-2" : "gap-2.5 px-5")}>
-          <img src="/dispatchiq-logo.png" alt="DispatchIQ" className="h-7 w-7 shrink-0 rounded-md" />
+          <BrandMark className="h-7 w-7 shrink-0" />
           {!collapsed && (
             <Link className="text-sm font-semibold tracking-tight" to="/">
               DispatchIQ
@@ -381,7 +382,7 @@ export function AppShell({ children, flush }: AppShellProps) {
             <SheetContent className="max-w-sm">
               <div className="flex h-full flex-col">
                 <div className="flex h-14 items-center gap-2.5 px-5">
-                  <img src="/dispatchiq-logo.png" alt="DispatchIQ" className="h-7 w-7 rounded-md" />
+                  <BrandMark className="h-7 w-7" />
                   <span className="text-sm font-semibold tracking-tight">DispatchIQ</span>
                 </div>
                 <nav className="flex-1 space-y-4 px-3 py-4">
