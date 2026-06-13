@@ -74,7 +74,7 @@ function DispatchBoardMockup() {
   return (
     <div className="relative">
       {/* Glow behind the board */}
-      <div className="absolute -left-10 -top-10 h-72 w-72 rounded-full bg-amber-500/20 blur-3xl" />
+      <div className="absolute -left-10 -top-10 h-72 w-72 rounded-full bg-brand-500/20 blur-3xl" />
       <div className="absolute -bottom-10 -right-6 h-72 w-72 rounded-full bg-sky-500/10 blur-3xl" />
 
       <div className="relative overflow-hidden rounded-xl border border-slate-700/70 bg-slate-900 shadow-2xl shadow-slate-950/80">
@@ -92,7 +92,7 @@ function DispatchBoardMockup() {
         {/* App top bar */}
         <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900 px-3 py-2">
           <div className="flex items-center gap-2">
-            <span className="flex h-5 w-5 items-center justify-center rounded bg-amber-500">
+            <span className="flex h-5 w-5 items-center justify-center rounded bg-brand-600">
               <span className="h-1.5 w-1.5 rounded-full bg-slate-950" />
             </span>
             <span className="text-xs font-semibold text-slate-100">Dispatch Board</span>
@@ -123,7 +123,7 @@ function DispatchBoardMockup() {
               >
                 {item.label}
                 {item.badge ? (
-                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 px-1 text-xs font-semibold leading-none text-amber-400">
+                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-500/20 px-1 text-xs font-semibold leading-none text-brand-400">
                     {item.badge}
                   </span>
                 ) : null}
@@ -181,10 +181,10 @@ function DispatchBoardMockup() {
       </div>
 
       {/* Copilot suggestion — overlaps the board edge */}
-      <div className="absolute -bottom-10 right-2 w-64 rounded-xl border border-amber-500/30 bg-slate-900 p-3 shadow-xl shadow-amber-500/10 sm:-right-4 sm:w-72">
+      <div className="absolute -bottom-10 right-2 w-64 rounded-xl border border-brand-500/30 bg-slate-900 p-3 shadow-xl shadow-brand-500/10 sm:-right-4 sm:w-72">
         <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-500/15">
-            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-500/15">
+            <Sparkles className="h-3.5 w-3.5 text-brand-400" />
           </span>
           <span className="text-xs font-semibold text-slate-100">Copilot suggestion</span>
           <span className="ml-auto rounded-full bg-slate-800 px-2 py-0.5 text-xs leading-none tabular-nums text-slate-300">
@@ -196,7 +196,7 @@ function DispatchBoardMockup() {
           12:30 — reassigning it covers the window.
         </p>
         <div className="mt-2.5 flex items-center gap-2">
-          <span className="inline-flex h-7 items-center rounded-md bg-amber-500 px-3 text-xs font-semibold text-slate-950">
+          <span className="inline-flex h-7 items-center rounded-md bg-brand-600 px-3 text-xs font-semibold text-white">
             Approve
           </span>
           <span className="inline-flex h-7 items-center rounded-md border border-slate-700 px-3 text-xs font-medium text-slate-300">
@@ -234,14 +234,14 @@ export function LandingHero() {
           maskImage: "radial-gradient(ellipse 80% 70% at 50% 0%, rgb(0 0 0), transparent)",
         }}
       />
-      {/* Amber halo at the top */}
+      {/* Steel halo at the top */}
       <div
         aria-hidden
         className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2"
         style={{
           width: "880px",
           height: "480px",
-          background: "radial-gradient(ellipse, rgb(245 158 11 / 0.14) 0%, transparent 65%)",
+          background: "radial-gradient(ellipse, rgb(79 134 216 / 0.16) 0%, transparent 65%)",
         }}
       />
 
@@ -251,7 +251,7 @@ export function LandingHero() {
           <div className="duration-700 animate-in fade-in slide-in-from-bottom-3 lg:col-span-5">
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-1 text-xs font-medium text-slate-300">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-400" />
                 Built for ready-mix &amp; asphalt producers
               </span>
             </div>
@@ -269,7 +269,7 @@ export function LandingHero() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button
                 size="lg"
-                className="bg-amber-500 font-semibold text-slate-950 shadow-lg shadow-amber-500/25 hover:bg-amber-400"
+                className="bg-brand-600 font-semibold text-white shadow-lg shadow-brand-600/25 hover:bg-brand-500"
                 asChild
               >
                 <a href={DEMO_URL}>Book a demo</a>

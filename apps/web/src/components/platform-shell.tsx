@@ -89,7 +89,7 @@ function PlatformSidebarItem({
             "flex items-center rounded-md transition-colors",
             collapsed ? "justify-center p-2" : "gap-3 px-3 py-2",
             isActive
-              ? "bg-secondary text-foreground"
+              ? "bg-accent text-accent-foreground"
               : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
           )}
           title={collapsed ? item.label : undefined}

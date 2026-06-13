@@ -23,13 +23,13 @@ export function MetricsCallout() {
         style={{
           width: "720px",
           height: "320px",
-          background: "radial-gradient(ellipse, rgb(245 158 11 / 0.08) 0%, transparent 70%)",
+          background: "radial-gradient(ellipse, rgb(79 134 216 / 0.10) 0%, transparent 70%)",
         }}
       />
       <div className="relative mx-auto grid max-w-6xl gap-10 px-6 text-center sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-slate-800 sm:px-8 lg:px-16">
         {outcomes.map((o) => (
           <div key={o.value} className="flex flex-col items-center sm:px-8">
-            <span className="bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-4xl font-semibold tracking-tight tabular-nums text-transparent">
+            <span className="bg-gradient-to-r from-brand-400 to-brand-600 bg-clip-text text-4xl font-semibold tracking-tight tabular-nums text-transparent">
               {o.value}
             </span>
             <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed text-slate-400">

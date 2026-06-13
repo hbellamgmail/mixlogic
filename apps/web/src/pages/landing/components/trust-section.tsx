@@ -32,7 +32,7 @@ export function TrustSection() {
     <section id="security" className="border-t border-slate-800 bg-slate-900/30 py-16 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-16">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-semibold uppercase tracking-eyebrow text-amber-400">
+          <p className="font-mono text-xs font-semibold uppercase tracking-eyebrow text-brand-400">
             Security &amp; architecture
           </p>
           <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl lg:text-4xl">
@@ -44,7 +44,7 @@ export function TrustSection() {
           {pillars.map(({ icon: Icon, title, description }) => (
             <div key={title} className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-slate-950">
-                <Icon className="h-4 w-4 text-amber-400" />
+                <Icon className="h-4 w-4 text-brand-400" />
               </span>
               <h3 className="mt-4 text-sm font-semibold text-white">{title}</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-400">

@@ -9,14 +9,14 @@
   --popover: 0 0% 100%;
   --popover-foreground: 240 10% 3.9%;
 
-  --primary: 240 5.9% 10%;
-  --primary-foreground: 0 0% 98%;
+  --primary: 218 58% 44%;
+  --primary-foreground: 0 0% 100%;
   --secondary: 240 4.8% 95.9%;
   --secondary-foreground: 240 5.9% 10%;
   --muted: 240 4.8% 95.9%;
   --muted-foreground: 240 3.8% 46.1%;
-  --accent: 240 4.8% 95.9%;
-  --accent-foreground: 240 5.9% 10%;
+  --accent: 214 65% 95%;
+  --accent-foreground: 218 62% 31%;
 
   --success: 142 48% 38%;
   --success-foreground: 0 0% 100%;
@@ -31,7 +31,7 @@
 
   --border: 240 5.9% 90%;
   --input: 240 5.9% 90%;
-  --ring: 240 5.9% 10%;
+  --ring: 218 58% 48%;
 
   --radius: 0.625rem;
   --shadow-app: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
@@ -56,14 +56,14 @@
   --popover: 240 10% 6%;
   --popover-foreground: 0 0% 98%;
 
-  --primary: 0 0% 98%;
-  --primary-foreground: 240 5.9% 10%;
+  --primary: 211 68% 62%;
+  --primary-foreground: 222 47% 11%;
   --secondary: 240 3.7% 15.9%;
   --secondary-foreground: 0 0% 98%;
   --muted: 240 3.7% 15.9%;
   --muted-foreground: 240 5% 64.9%;
-  --accent: 240 3.7% 15.9%;
-  --accent-foreground: 0 0% 98%;
+  --accent: 217 38% 20%;
+  --accent-foreground: 211 70% 80%;
 
   --success: 142 52% 45%;
   --success-foreground: 0 0% 100%;
@@ -78,7 +78,7 @@
 
   --border: 240 3.7% 15.9%;
   --input: 240 3.7% 15.9%;
-  --ring: 240 4.9% 83.9%;
+  --ring: 213 70% 60%;
 
   --radius: 0.625rem;
   --shadow-app: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
@@ -94,14 +94,17 @@
 
 /* Brand mark — white "light badge" on light surfaces, dark slate tile in dark
    mode and on always-dark surfaces (the landing page) via .brand-on-dark.
-   The amber route gradient is identical in both themes, so it lives inline in
-   the component rather than here. */
+   The dispatch route + destination glow steel blue to match --primary; the
+   route shades are tuned per surface (deeper on the white badge, brighter on
+   the dark tile) for contrast. */
 :root {
   --brand-tile: #ffffff;
   --brand-tile-border: #cbd5e1;
   --brand-origin: #475569;
-  --brand-dest: #f59e0b;
-  --brand-dest-halo: rgb(245 158 11 / 0.16);
+  --brand-route-from: #1e417f;
+  --brand-route-to: #2f5fb3;
+  --brand-dest: #2f5fb3;
+  --brand-dest-halo: rgb(47 95 179 / 0.16);
 }
 
 .dark,
@@ -109,6 +112,8 @@
   --brand-tile: #020617;
   --brand-tile-border: rgb(71 85 105 / 0.7);
   --brand-origin: #94a3b8;
-  --brand-dest: #fbbf24;
-  --brand-dest-halo: rgb(251 191 36 / 0.18);
+  --brand-route-from: #2f5fb3;
+  --brand-route-to: #6699e6;
+  --brand-dest: #6699e6;
+  --brand-dest-halo: rgb(102 153 230 / 0.20);
 }

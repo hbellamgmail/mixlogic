@@ -24,7 +24,7 @@ export function HowItWorks() {
     <section id="how-it-works" className="bg-slate-950 py-16 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-16">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-semibold uppercase tracking-eyebrow text-amber-400">
+          <p className="font-mono text-xs font-semibold uppercase tracking-eyebrow text-brand-400">
             How it works
           </p>
           <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl lg:text-4xl">
@@ -38,7 +38,7 @@ export function HowItWorks() {
               key={step.number}
               className="border-t-2 border-slate-700 pt-5"
             >
-              <span className="font-mono text-xs font-semibold text-amber-400">{step.number}</span>
+              <span className="font-mono text-xs font-semibold text-brand-400">{step.number}</span>
               <h3 className="mt-2 text-lg font-semibold text-white">{step.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">
                 {step.description}

@@ -18,7 +18,7 @@ export default defineConfig({
         short_name: "DispatchIQ",
         description:
           "AI-native dispatch intelligence for ready-mix concrete operations",
-        theme_color: "#1a1a2e",
+        theme_color: "#020617",
         background_color: "#ffffff",
         display: "standalone",
         orientation: "any",

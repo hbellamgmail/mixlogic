@@ -48,10 +48,10 @@ function BoardVignette() {
 function CopilotVignette() {
   return (
     <VignetteFrame>
-      <div className="rounded-md border border-amber-500/25 bg-slate-900 p-2.5">
+      <div className="rounded-md border border-brand-500/25 bg-slate-900 p-2.5">
         <div className="flex items-center gap-1.5">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-amber-500/15">
-            <Sparkles className="h-3 w-3 text-amber-400" />
+          <span className="flex h-5 w-5 items-center justify-center rounded bg-brand-500/15">
+            <Sparkles className="h-3 w-3 text-brand-400" />
           </span>
           <span className="text-xs font-semibold text-slate-100">Reassign RM-209 to T-4823</span>
           <span className="ml-auto rounded-full bg-slate-800 px-1.5 py-0.5 text-xs leading-none tabular-nums text-slate-300">
@@ -62,7 +62,7 @@ function CopilotVignette() {
           Covers the 1:00 pour window · saves a 14-min late arrival
         </p>
         <div className="mt-2 flex gap-1.5">
-          <span className="rounded bg-amber-500 px-2 py-1 text-xs font-semibold leading-none text-slate-950">Approve</span>
+          <span className="rounded bg-brand-600 px-2 py-1 text-xs font-semibold leading-none text-white">Approve</span>
           <span className="rounded border border-slate-700 px-2 py-1 text-xs font-medium leading-none text-slate-300">Edit</span>
           <span className="rounded border border-slate-700 px-2 py-1 text-xs font-medium leading-none text-slate-300">Dismiss</span>
         </div>
@@ -147,7 +147,7 @@ function AnalyticsVignette() {
               className={cn(
                 "flex-1 rounded-sm",
                 h,
-                i === bars.length - 2 ? "bg-amber-400" : "bg-slate-700",
+                i === bars.length - 2 ? "bg-brand-400" : "bg-slate-700",
               )}
             />
           ))}
@@ -213,7 +213,7 @@ export function BentoFeatures() {
     <section id="platform" className="border-t border-slate-800 bg-slate-950 py-16 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-16">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-semibold uppercase tracking-eyebrow text-amber-400">
+          <p className="font-mono text-xs font-semibold uppercase tracking-eyebrow text-brand-400">
             Platform
           </p>
           <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl lg:text-4xl">

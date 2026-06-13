@@ -165,7 +165,7 @@ function SidebarLink({ item, collapsed }: { item: NavDef; collapsed: boolean }) 
             "flex items-center rounded-md transition-colors",
             collapsed ? "justify-center p-2" : "gap-3 px-3 py-2",
             isActive
-              ? "bg-secondary text-foreground"
+              ? "bg-accent text-accent-foreground"
               : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
           )}
           title={collapsed ? item.label : undefined}
@@ -190,7 +190,7 @@ function MobileSidebarLink({ item, onClose }: { item: NavDef; onClose: () => voi
           className={cn(
             "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
             isActive
-              ? "bg-secondary text-foreground"
+              ? "bg-accent text-accent-foreground"
               : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
           )}
         >

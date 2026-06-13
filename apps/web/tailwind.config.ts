@@ -67,6 +67,16 @@ export default {
           DEFAULT: semanticColor("--destructive"),
           foreground: semanticColor("--destructive-foreground"),
         },
+        // Steel-blue brand scale. Used by the always-dark marketing landing,
+        // which renders on fixed Tailwind palette utilities rather than the
+        // theme-aware semantic tokens. brand-600 matches the app --primary.
+        brand: {
+          "300": "#8fb3e8",
+          "400": "#6699e6",
+          "500": "#4f86d8",
+          "600": "#2f5fb3",
+          "700": "#1e417f",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

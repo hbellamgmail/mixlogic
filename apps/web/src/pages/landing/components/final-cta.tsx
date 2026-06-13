@@ -7,13 +7,13 @@ export function FinalCta() {
       id="book-demo"
       className="relative overflow-hidden border-t border-slate-800 bg-slate-950 py-20 sm:py-28 lg:py-32"
     >
-      {/* Amber glow */}
+      {/* Steel glow */}
       <div
         className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
         style={{
           width: "720px",
           height: "440px",
-          background: "radial-gradient(ellipse, rgb(245 158 11 / 0.12) 0%, transparent 70%)",
+          background: "radial-gradient(ellipse, rgb(79 134 216 / 0.14) 0%, transparent 70%)",
         }}
       />
       {/* Hairline grid texture */}
@@ -40,7 +40,7 @@ export function FinalCta() {
           <div className="mt-9">
             <Button
               size="lg"
-              className="bg-amber-500 font-semibold text-slate-950 shadow-lg shadow-amber-500/25 hover:bg-amber-400"
+              className="bg-brand-600 font-semibold text-white shadow-lg shadow-brand-600/25 hover:bg-brand-500"
               asChild
             >
               <a href={DEMO_URL}>Book a demo</a>

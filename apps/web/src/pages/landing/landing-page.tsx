@@ -55,7 +55,7 @@ function StickyDemoPill() {
         >
           <Button
             size="sm"
-            className="rounded-full bg-amber-500 font-semibold text-slate-950 shadow-lg shadow-amber-500/30 hover:bg-amber-400 hover:shadow-xl"
+            className="rounded-full bg-brand-600 font-semibold text-white shadow-lg shadow-brand-600/30 hover:bg-brand-500 hover:shadow-xl"
             asChild
           >
             <a href={DEMO_URL} className="flex items-center gap-1.5 px-5">

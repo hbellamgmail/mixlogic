@@ -39,7 +39,7 @@ export function LandingHeader() {
           <BrandMark className="h-8 w-8" tone="dark" />
           <div>
             <span className="text-lg font-semibold tracking-tight text-white">
-              Dispatch<span className="text-amber-400">IQ</span>
+              Dispatch<span className="text-brand-400">IQ</span>
             </span>
             <span className="ml-2 hidden text-xs font-medium tracking-wide text-slate-500 lg:inline">
               Dispatch Intelligence
@@ -71,7 +71,7 @@ export function LandingHeader() {
           </a>
           <Button
             size="sm"
-            className="hidden bg-amber-500 font-semibold text-slate-950 shadow-md shadow-amber-500/20 hover:bg-amber-400 sm:inline-flex"
+            className="hidden bg-brand-600 font-semibold text-white shadow-md shadow-brand-600/20 hover:bg-brand-500 sm:inline-flex"
             asChild
           >
             <a href={DEMO_URL}>Request Demo</a>
@@ -94,7 +94,7 @@ export function LandingHeader() {
                 <SheetTitle className="flex items-center gap-2 text-white">
                   <BrandMark className="h-6 w-6" tone="dark" />
                   <span>
-                    Dispatch<span className="text-amber-400">IQ</span>
+                    Dispatch<span className="text-brand-400">IQ</span>
                   </span>
                 </SheetTitle>
               </SheetHeader>
@@ -121,7 +121,7 @@ export function LandingHeader() {
                 </a>
                 <Button
                   size="sm"
-                  className="mt-2 bg-amber-500 font-semibold text-slate-950 hover:bg-amber-400"
+                  className="mt-2 bg-brand-600 font-semibold text-white hover:bg-brand-500"
                   asChild
                 >
                   <a href={DEMO_URL}>Request Demo</a>

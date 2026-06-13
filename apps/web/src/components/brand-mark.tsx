@@ -3,13 +3,15 @@
  * glowing destination node. Inline SVG so it stays crisp at every size and
  * needs no asset round-trips.
  *
- * The mark is theme-aware: a white "light badge" (slate edge, deeper amber
- * destination) on light surfaces, and the original dark slate tile in dark
- * mode. Colors resolve from the `--brand-*` tokens in `theme/tokens.css`,
- * which flip with the `.dark` class. Surfaces that stay dark regardless of the
- * active theme — the marketing landing page — pass `tone="dark"` to pin the
- * dark tile via the `.brand-on-dark` class. The amber route is identical in
- * both themes, so it stays inline.
+ * The mark is theme-aware: a white "light badge" (slate edge) on light
+ * surfaces, and the dark slate tile in dark mode. The dispatch route and its
+ * destination glow steel blue to match the app's `--primary` accent. All
+ * colors resolve from the `--brand-*` tokens in `theme/tokens.css`, which flip
+ * with the `.dark` class — including the route gradient, whose shades are
+ * tuned per surface (deeper on the white badge, brighter on the dark tile) for
+ * contrast. Surfaces that stay dark regardless of the active theme — the
+ * marketing landing page — pass `tone="dark"` to pin the dark tile via the
+ * `.brand-on-dark` class.
  */
 export function BrandMark({
   className,
@@ -39,8 +41,8 @@ export function BrandMark({
           y2="11"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0" stopColor="rgb(245 158 11)" />
-          <stop offset="1" stopColor="rgb(251 191 36)" />
+          <stop offset="0" style={{ stopColor: "var(--brand-route-from)" }} />
+          <stop offset="1" style={{ stopColor: "var(--brand-route-to)" }} />
         </linearGradient>
       </defs>
 
