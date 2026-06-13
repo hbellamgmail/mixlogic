@@ -138,7 +138,7 @@ export const truckRouter = router({
       }
     }),
 
-  delete: permissionProcedure("fleet", "write")
+  delete: permissionProcedure("fleet", "delete")
     .input(z.object({ truckId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.truck.softDelete(input.truckId, ctx.tenantId);

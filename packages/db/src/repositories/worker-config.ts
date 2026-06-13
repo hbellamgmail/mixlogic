@@ -186,11 +186,13 @@ export function createWorkerConfigRepository(clients: DatabaseClients): WorkerCo
           // Assignment
           homePlantId: data.homePlantId,
           defaultStartTime: data.defaultStartTime ?? "05:00",
-          // HOS — default for drivers, null for others
-          hoursDailyLimit: isDriver ? (data.hoursDailyLimit ?? 14) : (data.hoursDailyLimit ?? null),
-          hoursWeeklyLimit: isDriver ? (data.hoursWeeklyLimit ?? 70) : (data.hoursWeeklyLimit ?? null),
-          hoursUsedToday: data.hoursUsedToday ?? null,
-          hoursUsedThisWeek: data.hoursUsedThisWeek ?? null,
+          // HOS — meaningful only for drivers; force null for other worker
+          // types regardless of what the client submitted (the form keeps
+          // default values for its hidden fields).
+          hoursDailyLimit: isDriver ? (data.hoursDailyLimit ?? 14) : null,
+          hoursWeeklyLimit: isDriver ? (data.hoursWeeklyLimit ?? 70) : null,
+          hoursUsedToday: isDriver ? (data.hoursUsedToday ?? null) : null,
+          hoursUsedThisWeek: isDriver ? (data.hoursUsedThisWeek ?? null) : null,
           // Pay & Payroll
           payRateType: data.payRateType ?? "hourly",
           payRate: data.payRate ?? 0,
@@ -207,17 +209,38 @@ export function createWorkerConfigRepository(clients: DatabaseClients): WorkerCo
     async update(workerId, tenantId, data) {
       const db = requireDatabase(clients);
       const updateData = { ...data, updatedAt: new Date() };
-      // Re-derive initials if either name changed — fetch existing to get the other name
-      if (data.firstName !== undefined || data.lastName !== undefined) {
+
+      // Fetch the existing row when we need the other half of the name (to
+      // re-derive initials) or the current worker type (to enforce the
+      // drivers-only HOS rule below).
+      const needsExisting =
+        data.firstName !== undefined ||
+        data.lastName !== undefined ||
+        data.workerType !== undefined ||
+        data.hoursDailyLimit !== undefined ||
+        data.hoursWeeklyLimit !== undefined;
+      if (needsExisting) {
         const [existing] = await db
-          .select({ firstName: workers.firstName, lastName: workers.lastName })
+          .select({ firstName: workers.firstName, lastName: workers.lastName, workerType: workers.workerType })
           .from(workers)
           .where(and(eq(workers.id, workerId), eq(workers.tenantId, tenantId), isNull(workers.deletedAt)))
           .limit(1);
         if (existing) {
-          const fn = data.firstName ?? existing.firstName;
-          const ln = data.lastName ?? existing.lastName;
-          (updateData as Record<string, unknown>).initials = deriveInitials(fn, ln);
+          if (data.firstName !== undefined || data.lastName !== undefined) {
+            const fn = data.firstName ?? existing.firstName;
+            const ln = data.lastName ?? existing.lastName;
+            (updateData as Record<string, unknown>).initials = deriveInitials(fn, ln);
+          }
+          // HOS limits are meaningful only for drivers. If the effective type
+          // is not a driver, force the HOS fields to null regardless of input.
+          const effectiveType = data.workerType ?? existing.workerType;
+          if (effectiveType !== "driver") {
+            const u = updateData as Record<string, unknown>;
+            u.hoursDailyLimit = null;
+            u.hoursWeeklyLimit = null;
+            u.hoursUsedToday = null;
+            u.hoursUsedThisWeek = null;
+          }
         }
       }
       const [row] = await db

@@ -2,7 +2,7 @@ import { workerCreateSchema, workerUpdateSchema, workerCatalogQuerySchema } from
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { router, permissionProcedure } from "../lib/trpc";
+import { router, permissionProcedure, assertPlantInScope } from "../lib/trpc";
 import { generateId } from "../lib/id";
 import { throwNotFound, handleUniqueConstraint } from "../lib/errors";
 import { paginationInput, paginate } from "../lib/pagination";
@@ -33,6 +33,7 @@ export const workerRouter = router({
   create: permissionProcedure("drivers", "write")
     .input(workerCreateSchema)
     .mutation(async ({ ctx, input }) => {
+      assertPlantInScope(ctx.session, input.homePlantId);
       const plant = await ctx.repositories.plant.getById(input.homePlantId, ctx.tenantId);
       if (!plant) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${input.homePlantId} not found.` });
@@ -50,6 +51,7 @@ export const workerRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { workerId, ...data } = input;
       if (data.homePlantId) {
+        assertPlantInScope(ctx.session, data.homePlantId);
         const plant = await ctx.repositories.plant.getById(data.homePlantId, ctx.tenantId);
         if (!plant) {
           throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${data.homePlantId} not found.` });
@@ -64,7 +66,7 @@ export const workerRouter = router({
       }
     }),
 
-  delete: permissionProcedure("drivers", "write")
+  delete: permissionProcedure("drivers", "delete")
     .input(z.object({ workerId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.worker.softDelete(input.workerId, ctx.tenantId);

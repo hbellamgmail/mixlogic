@@ -22,7 +22,7 @@ export const truckOwnershipTypeSchema = z.enum(["owned", "leased", "rented", "ow
 export const truckCreateSchema = z.object({
   // Identity (required)
   name: z.string().min(1).max(255),
-  externalId: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(100).optional(),
   truckNumber: z.string().min(1).max(20),
   status: truckStatusSchema,
 
@@ -89,3 +89,9 @@ export const truckCatalogQuerySchema = z.object({
 });
 
 export type TruckCatalogQueryInput = z.infer<typeof truckCatalogQuerySchema>;
+
+/**
+ * Preventive-maintenance "due soon" threshold in miles. Shared by the fleet
+ * summary (server) and the per-row PM status (client) so they never drift.
+ */
+export const FLEET_PM_DUE_SOON_MILES = 500;

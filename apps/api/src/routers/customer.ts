@@ -96,7 +96,7 @@ export const customerRouter = router({
       }
     }),
 
-  delete: permissionProcedure("customers", "write")
+  delete: permissionProcedure("customers", "delete")
     .input(z.object({ customerId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.customer.softDelete(input.customerId, ctx.tenantId);

@@ -53,7 +53,7 @@ export const extraRouter = router({
       }
     }),
 
-  delete: permissionProcedure("pricing", "write")
+  delete: permissionProcedure("pricing", "delete")
     .input(z.object({ extraId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.extra.softDelete(input.extraId, ctx.tenantId);

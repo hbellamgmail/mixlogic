@@ -1,4 +1,5 @@
 import { areaCreateSchema, areaUpdateSchema } from "@dcop/types";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 import { router, permissionProcedure } from "../lib/trpc";
@@ -45,9 +46,19 @@ export const areaRouter = router({
       return updated;
     }),
 
-  delete: permissionProcedure("plant_ops", "write")
+  delete: permissionProcedure("plant_ops", "delete")
     .input(z.object({ areaId: z.string() }))
     .mutation(async ({ ctx, input }) => {
+      // Referential integrity: an area cannot be deleted while it still has
+      // plants, or those plants would be orphaned (invisible in the UI, which
+      // renders by iterating live areas).
+      const childPlants = await ctx.repositories.plant.listByArea(input.areaId);
+      if (childPlants.length > 0) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `Cannot delete an area with ${childPlants.length} plant(s). Remove or reassign all plants first.`,
+        });
+      }
       const deleted = await ctx.repositories.area.softDelete(input.areaId, ctx.tenantId);
       if (!deleted) throwNotFound("Area", input.areaId);
       return { success: true };

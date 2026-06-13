@@ -12,7 +12,6 @@ export type Resource =
   | "materials"
   | "fleet"
   | "drivers"
-  | "driver_pii"
   | "customers"
   | "pricing"
   | "billing"
@@ -27,7 +26,7 @@ export type Action = "read" | "write" | "approve" | "delete";
 
 /** Iterable arrays for UI rendering (dropdowns, permission matrix, etc.) */
 export const RESOURCES: Resource[] = [
-  "dispatch", "plant_ops", "materials", "fleet", "drivers", "driver_pii",
+  "dispatch", "plant_ops", "materials", "fleet", "drivers",
   "customers", "pricing", "billing", "orders", "mix_designs", "qc",
   "copilot", "reports", "settings",
 ];
@@ -161,7 +160,7 @@ export interface AuthBootstrapResponse {
 /* ------------------------------------------------------------------ */
 
 export const resourceSchema = z.enum([
-  "dispatch", "plant_ops", "materials", "fleet", "drivers", "driver_pii",
+  "dispatch", "plant_ops", "materials", "fleet", "drivers",
   "customers", "pricing", "billing", "orders", "mix_designs", "qc",
   "copilot", "reports", "settings",
 ]);

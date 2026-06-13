@@ -1,5 +1,6 @@
 import type { AreaConfigViewModel, AreaCreateInput } from "@dcop/types";
 import { useForm, Controller } from "react-hook-form";
+import { emptyToNull } from "@/lib/form-utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,8 +36,12 @@ export function AreaForm({ area, onSubmit, onCancel, isSubmitting }: AreaFormPro
     },
   });
 
+  function handleFormSubmit(values: AreaCreateInput) {
+    onSubmit({ ...values, externalId: emptyToNull(values.externalId) ?? undefined });
+  }
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-1 flex-col overflow-hidden">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
       <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
       <div className="space-y-2">
         <Label htmlFor="area-name">Area Name</Label>
@@ -46,7 +51,7 @@ export function AreaForm({ area, onSubmit, onCancel, isSubmitting }: AreaFormPro
 
       <div className="space-y-2">
         <Label htmlFor="area-externalId">External ID</Label>
-        <Input id="area-externalId" placeholder="e.g. CHI-METRO" {...register("externalId", { required: "External ID is required" })} />
+        <Input id="area-externalId" placeholder="e.g. CHI-METRO" {...register("externalId")} />
         {errors.externalId && <p className="text-sm text-destructive">{errors.externalId.message}</p>}
       </div>
 

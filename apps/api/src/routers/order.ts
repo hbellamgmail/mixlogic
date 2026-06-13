@@ -504,7 +504,7 @@ export const orderRouter = router({
       return { released: true };
     }),
 
-  delete: permissionProcedure("orders", "write")
+  delete: permissionProcedure("orders", "delete")
     .input(z.object({ orderId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.order.softDelete(input.orderId, ctx.tenantId);

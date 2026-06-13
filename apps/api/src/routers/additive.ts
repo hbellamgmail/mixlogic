@@ -85,7 +85,7 @@ export const additiveRouter = router({
       }
     }),
 
-  delete: permissionProcedure("materials", "write")
+  delete: permissionProcedure("materials", "delete")
     .input(z.object({ additiveId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.additive.softDelete(input.additiveId, ctx.tenantId);

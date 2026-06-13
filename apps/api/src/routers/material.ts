@@ -70,7 +70,7 @@ export const materialRouter = router({
       }
     }),
 
-  delete: permissionProcedure("materials", "write")
+  delete: permissionProcedure("materials", "delete")
     .input(z.object({ materialId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.material.softDelete(input.materialId, ctx.tenantId);
@@ -162,7 +162,7 @@ export const materialRouter = router({
         return updated;
       }),
 
-    delete: permissionProcedure("materials", "write")
+    delete: permissionProcedure("materials", "delete")
       .input(z.object({ plantMaterialId: z.string() }))
       .mutation(async ({ ctx, input }) => {
         const deleted = await ctx.repositories.plantMaterial.delete(input.plantMaterialId, ctx.tenantId);

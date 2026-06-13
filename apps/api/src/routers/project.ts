@@ -161,7 +161,7 @@ export const projectRouter = router({
       }
     }),
 
-  delete: permissionProcedure("customers", "write")
+  delete: permissionProcedure("customers", "delete")
     .input(z.object({ projectId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.project.softDelete(input.projectId, ctx.tenantId);

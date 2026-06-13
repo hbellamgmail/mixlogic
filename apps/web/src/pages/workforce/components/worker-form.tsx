@@ -255,7 +255,7 @@ export function WorkerForm({ worker, plants, onSubmit, onCancel }: WorkerFormPro
           </div>
           <div className="space-y-2">
             <Label htmlFor="worker-start-time">Default Start Time *</Label>
-            <Input id="worker-start-time" placeholder="e.g. 05:00" {...register("defaultStartTime", { required: "Required" })} />
+            <Input id="worker-start-time" type="time" {...register("defaultStartTime", { required: "Required" })} />
             {errors.defaultStartTime && <p className="text-sm text-destructive">{errors.defaultStartTime.message}</p>}
           </div>
         </div>

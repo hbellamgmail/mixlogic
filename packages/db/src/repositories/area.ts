@@ -64,7 +64,7 @@ export function createAreaRepository(clients: DatabaseClients): AreaRepository {
           id,
           tenantId,
           name: data.name,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           status: data.status,
           description: data.description ?? null,
           sortOrder: data.sortOrder ?? 0,

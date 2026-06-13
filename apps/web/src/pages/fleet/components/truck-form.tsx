@@ -132,6 +132,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
     const { registrationExpiry, dotInspectionExpiry, insuranceExpiry, lastPreventiveMaintenanceDate, ...rest } = values;
     await onSubmit({
       ...rest,
+      externalId: emptyToNull(rest.externalId) ?? undefined,
       vin: emptyToNull(rest.vin),
       licensePlate: emptyToNull(rest.licensePlate),
       licensePlateState: emptyToNull(rest.licensePlateState),
@@ -176,8 +177,8 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="truck-externalId">External ID *</Label>
-            <Input id="truck-externalId" placeholder="e.g. T-214" {...register("externalId", { required: "Required" })} />
+            <Label htmlFor="truck-externalId">External ID</Label>
+            <Input id="truck-externalId" placeholder="e.g. T-214" {...register("externalId")} />
             {errors.externalId && <p className="text-sm text-destructive">{errors.externalId.message}</p>}
           </div>
           <div className="space-y-2">
@@ -227,7 +228,7 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
           </div>
           <div className="space-y-2">
             <Label htmlFor="truck-drum">Drum Capacity (yd) *</Label>
-            <Input id="truck-drum" type="number" min={0} step="any" {...register("drumCapacityYd", { required: "Required", valueAsNumber: true })} />
+            <Input id="truck-drum" type="number" min={0} max={20} step="any" {...register("drumCapacityYd", { required: "Required", valueAsNumber: true })} />
             {errors.drumCapacityYd && <p className="text-sm text-destructive">{errors.drumCapacityYd.message}</p>}
           </div>
         </div>
@@ -242,21 +243,21 @@ export function TruckForm({ truck, plants, drivers = [], onSubmit, onCancel }: T
           </div>
           <div className="space-y-2">
             <Label htmlFor="truck-year">Year</Label>
-            <Input id="truck-year" type="number" min={1990} max={2030} {...register("chassisYear", { valueAsNumber: true })} />
+            <Input id="truck-year" type="number" min={1980} max={2040} {...register("chassisYear", { valueAsNumber: true })} />
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="truck-axles">Axle Count</Label>
-            <Input id="truck-axles" type="number" min={2} max={8} {...register("axleCount", { valueAsNumber: true })} />
+            <Input id="truck-axles" type="number" min={2} max={10} {...register("axleCount", { valueAsNumber: true })} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="truck-gvwr">GVWR (lbs)</Label>
-            <Input id="truck-gvwr" type="number" min={0} {...register("gvwrLbs", { valueAsNumber: true })} />
+            <Input id="truck-gvwr" type="number" min={10000} max={100000} {...register("gvwrLbs", { valueAsNumber: true })} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="truck-tare">Tare (lbs)</Label>
-            <Input id="truck-tare" type="number" min={0} {...register("tareLbs", { valueAsNumber: true })} />
+            <Input id="truck-tare" type="number" min={5000} max={60000} {...register("tareLbs", { valueAsNumber: true })} />
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">

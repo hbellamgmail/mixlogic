@@ -1547,7 +1547,7 @@ export const ticketRouter = router({
       return updated;
     }),
 
-  delete: permissionProcedure("dispatch", "write")
+  delete: permissionProcedure("dispatch", "delete")
     .input(z.object({ ticketId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.ticket.softDelete(input.ticketId, ctx.tenantId);

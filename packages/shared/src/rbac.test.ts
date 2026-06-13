@@ -165,9 +165,9 @@ test("PRESET_ROLES: all have isSystem=true", () => {
   }
 });
 
-test("PRESET_ROLES: admin has all 15 resources", () => {
+test("PRESET_ROLES: admin has all 14 resources", () => {
   const resources = Object.keys(PRESET_ROLES.admin.permissions);
-  assert.equal(resources.length, 15);
+  assert.equal(resources.length, 14);
 });
 
 test("PRESET_ROLES: driver has exactly 3 resources with read-only", () => {
@@ -178,15 +178,6 @@ test("PRESET_ROLES: driver has exactly 3 resources with read-only", () => {
     const key = resource as keyof PermissionMap;
     assert.deepEqual(perms[key], ["read"], `Driver ${resource} should be read-only`);
   }
-});
-
-test("PRESET_ROLES: admin has driver_pii as read+approve only", () => {
-  const perms = PRESET_ROLES.admin.permissions.driver_pii;
-  assert.ok(perms);
-  assert.ok(perms.includes("read"));
-  assert.ok(perms.includes("approve"));
-  assert.ok(!perms.includes("write"), "Admin should not have write on driver_pii");
-  assert.ok(!perms.includes("delete"), "Admin should not have delete on driver_pii");
 });
 
 test("PRESET_ROLES: no role has empty permissions", () => {

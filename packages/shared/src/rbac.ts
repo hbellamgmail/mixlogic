@@ -14,7 +14,6 @@ import type {
 const ALL: Action[] = ["read", "write", "approve", "delete"];
 const RW: Action[] = ["read", "write"];
 const RWA: Action[] = ["read", "write", "approve"];
-const RA: Action[] = ["read", "approve"];
 const R: Action[] = ["read"];
 
 /* ------------------------------------------------------------------ */
@@ -29,7 +28,7 @@ export const PRESET_ROLES: Record<PresetRoleSlug, RoleDefinition> = {
     isSystem: true,
     permissions: {
       dispatch: ALL, plant_ops: ALL, materials: ALL, fleet: ALL,
-      drivers: ALL, driver_pii: RA, customers: ALL, pricing: ALL,
+      drivers: ALL, customers: ALL, pricing: ALL,
       billing: ALL, orders: ALL, mix_designs: ALL, qc: ALL,
       copilot: ALL, reports: ALL, settings: ALL,
     },
@@ -99,7 +98,7 @@ export const PRESET_ROLES: Record<PresetRoleSlug, RoleDefinition> = {
     description: "Fleet health: trucks, maintenance, DOT compliance, driver management.",
     isSystem: true,
     permissions: {
-      dispatch: R, fleet: RW, drivers: RW, driver_pii: R,
+      dispatch: R, fleet: RW, drivers: RW,
       copilot: R, reports: R,
     },
   },

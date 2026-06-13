@@ -106,9 +106,25 @@ export const plantRouter = router({
       return updated;
     }),
 
-  delete: permissionProcedure("plant_ops", "write")
+  delete: permissionProcedure("plant_ops", "delete")
     .input(z.object({ plantId: z.string() }))
     .mutation(async ({ ctx, input }) => {
+      // Referential integrity: a plant cannot be deleted while trucks or
+      // workers still call it home, or they would be orphaned (home plant
+      // renders as "Unknown").
+      const [homedTrucks, homedWorkers] = await Promise.all([
+        ctx.repositories.truck.listByPlant(input.plantId),
+        ctx.repositories.worker.listByPlant(input.plantId),
+      ]);
+      const blockers: string[] = [];
+      if (homedTrucks.length > 0) blockers.push(`${homedTrucks.length} truck(s)`);
+      if (homedWorkers.length > 0) blockers.push(`${homedWorkers.length} worker(s)`);
+      if (blockers.length > 0) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `Cannot delete a plant with ${blockers.join(" and ")} still assigned to it. Reassign them first.`,
+        });
+      }
       const deleted = await ctx.repositories.plant.softDelete(input.plantId, ctx.tenantId);
       if (!deleted) throwNotFound("Plant", input.plantId);
       return { success: true };

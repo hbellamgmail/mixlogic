@@ -4,7 +4,7 @@ export const areaStatusSchema = z.enum(["active", "inactive"]);
 
 export const areaCreateSchema = z.object({
   name: z.string().min(1).max(255),
-  externalId: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(100).optional(),
   status: areaStatusSchema,
   description: z.string().max(500).nullable().optional(),
   sortOrder: z.number().int().min(0).default(0),

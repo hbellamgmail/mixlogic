@@ -1,6 +1,7 @@
 import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type { Truck, TruckCatalogQueryInput, TruckCatalogPage, TruckCatalogSummary, TruckCreateInput, TruckUpdateInput } from "@dcop/types";
+import { FLEET_PM_DUE_SOON_MILES } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
 import { plants, trucks, workers } from "../schema";
@@ -73,7 +74,7 @@ export function createFleetConfigRepository(clients: DatabaseClients): FleetConf
           tenantId,
           // Identity
           name: data.name,
-          externalId: data.externalId,
+          externalId: data.externalId ?? null,
           truckNumber: data.truckNumber,
           status: data.status,
           // Vehicle specs
@@ -241,7 +242,7 @@ export function createFleetConfigRepository(clients: DatabaseClients): FleetConf
       const db = requireDatabase(clients);
       const now = new Date();
       const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-      const pmThreshold = 500;
+      const pmThreshold = FLEET_PM_DUE_SOON_MILES;
 
       const [row] = await db
         .select({

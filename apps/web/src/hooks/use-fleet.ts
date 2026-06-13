@@ -2,6 +2,7 @@ import type {
   DotComplianceStatus, FleetConfigViewModel, TruckCatalogQueryInput,
   TruckCatalogRow, TruckCatalogSummary, TruckCreateInput, TruckUpdateInput, UiTone,
 } from "@dcop/types";
+import { FLEET_PM_DUE_SOON_MILES } from "@dcop/types";
 import { useMemo } from "react";
 
 import { trpc } from "@/lib/trpc";
@@ -41,14 +42,11 @@ function computeComplianceStatus(expiry: Date | null): DotComplianceStatus {
   return "current";
 }
 
-/** PM threshold in miles — TODO: make configurable via tenant operationalDefaults */
-const PM_DUE_SOON_MILES = 500;
-
 function computePmStatus(odometer: number | null, nextPmMiles: number | null): { status: "ok" | "due_soon" | "overdue" | "unknown"; remaining: number | null } {
   if (odometer == null || nextPmMiles == null) return { status: "unknown", remaining: null };
   const remaining = nextPmMiles - odometer;
   if (remaining <= 0) return { status: "overdue", remaining };
-  if (remaining <= PM_DUE_SOON_MILES) return { status: "due_soon", remaining };
+  if (remaining <= FLEET_PM_DUE_SOON_MILES) return { status: "due_soon", remaining };
   return { status: "ok", remaining };
 }
 

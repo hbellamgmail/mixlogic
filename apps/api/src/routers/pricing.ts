@@ -312,7 +312,7 @@ export const pricingRouter = router({
       }
     }),
 
-  delete: permissionProcedure("pricing", "write")
+  delete: permissionProcedure("pricing", "delete")
     .input(z.object({ priceId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.price.softDelete(input.priceId, ctx.tenantId);
