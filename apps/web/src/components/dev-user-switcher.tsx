@@ -8,13 +8,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/use-auth";
+import { cn } from "@/lib/utils";
 
 const DEV_USERS = [
   { email: "admin@demo.dcop.dev", name: "Maria Santos", role: "Admin", initials: "MS" },
   { email: "dispatch@demo.dcop.dev", name: "Jake Morrison", role: "Dispatcher", initials: "JM" },
   { email: "plant@demo.dcop.dev", name: "Ray Chen", role: "Plant Mgr", initials: "RC" },
-  { email: "driver@demo.dcop.dev", name: "Carlos Rivera", role: "Driver", initials: "CR" },
-  { email: "viewer@demo.dcop.dev", name: "Sarah Kim", role: "Viewer", initials: "SK" },
 ] as const;
 
 /** Dev-mode user switcher — shown in sidebar footer during local development. */
@@ -46,14 +45,14 @@ export function DevUserSwitcher({ collapsed }: { collapsed: boolean }) {
             </Avatar>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{displayName}</p>
-              <p className="truncate text-[11px] text-muted-foreground">{current.role}</p>
+              <p className="truncate text-xs text-muted-foreground">{current.role}</p>
             </div>
             <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
           </button>
         )}
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align="start" className="w-72">
         <div className="px-2 py-1.5">
           <p className="text-xs font-medium text-muted-foreground">Switch dev user</p>
         </div>
@@ -61,17 +60,22 @@ export function DevUserSwitcher({ collapsed }: { collapsed: boolean }) {
           <DropdownMenuItem
             key={u.email}
             onClick={() => switchDevUser(u.email)}
-            className="flex items-center gap-3"
+            className="flex items-center gap-2.5"
           >
-            <Avatar className="h-6 w-6">
-              <AvatarFallback className="text-[10px]">{u.initials}</AvatarFallback>
+            <Avatar className="h-7 w-7 shrink-0">
+              <AvatarFallback className="text-xs">{u.initials}</AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1">
-              <p className="text-sm">{u.name}</p>
-              <p className="text-[11px] text-muted-foreground">{u.email}</p>
+              <p className="truncate text-sm font-medium">{u.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{u.email}</p>
             </div>
-            <Badge variant="secondary" className="text-[10px]">{u.role}</Badge>
-            {u.email === devEmail && <Check className="h-3.5 w-3.5 text-success" />}
+            <Badge variant="secondary" className="shrink-0 text-xs">{u.role}</Badge>
+            <Check
+              className={cn(
+                "h-4 w-4 shrink-0 text-success",
+                u.email === devEmail ? "opacity-100" : "opacity-0",
+              )}
+            />
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

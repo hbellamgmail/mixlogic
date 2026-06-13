@@ -1,12 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Copy, ExternalLink } from "lucide-react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm } from "react-hook-form";
 
 import type { CreatePlatformTenantInput, PlatformTenantDetail } from "@dcop/types";
+import { createPlatformTenantSchema, SUPPORTED_TIMEZONES } from "@dcop/types";
 
 import { PlatformTenantStatusBadge } from "@/components/platform-tenant-status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -14,6 +24,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { applyValidationIssues } from "@/lib/form-utils";
 
 interface CreateTenantSheetProps {
   open: boolean;
@@ -51,35 +62,49 @@ export function CreateTenantSheet({
   onOpenTenant,
   onCopyLoginUrl,
 }: CreateTenantSheetProps) {
-  const [values, setValues] = useState<CreatePlatformTenantInput>(defaultValues);
   const [slugEdited, setSlugEdited] = useState(false);
   const [createdTenant, setCreatedTenant] = useState<PlatformTenantDetail | null>(null);
 
+  const {
+    register,
+    handleSubmit,
+    control,
+    watch,
+    setValue,
+    setError,
+    reset,
+    formState: { errors },
+  } = useForm<CreatePlatformTenantInput>({
+    resolver: zodResolver(createPlatformTenantSchema) as never,
+    defaultValues,
+  });
+
+  const nameValue = watch("name");
+
+  // Reset the form and result view whenever the sheet closes.
   useEffect(() => {
     if (!open) {
-      setValues(defaultValues);
+      reset(defaultValues);
       setSlugEdited(false);
       setCreatedTenant(null);
     }
-  }, [open]);
+  }, [open, reset]);
 
+  // Auto-derive the slug from the company name until the user edits it directly.
   useEffect(() => {
     if (!slugEdited) {
-      setValues((current) => ({ ...current, slug: slugify(current.name) }));
+      setValue("slug", slugify(nameValue ?? ""));
     }
-  }, [slugEdited, values.name]);
+  }, [nameValue, slugEdited, setValue]);
 
-  const isValid = useMemo(() => {
-    return values.name.trim().length > 0
-      && values.slug.trim().length >= 3
-      && values.ownerName.trim().length > 0
-      && values.ownerEmail.trim().length > 0
-      && values.timezone.trim().length > 0;
-  }, [values]);
-
-  async function handleSubmit() {
-    const created = await onCreateTenant(values);
-    setCreatedTenant(created);
+  async function onSubmit(values: CreatePlatformTenantInput) {
+    try {
+      const created = await onCreateTenant(values);
+      setCreatedTenant(created);
+    } catch (err) {
+      // Parent surfaces the toast; map any field-level issues onto the inputs.
+      applyValidationIssues(err, setError);
+    }
   }
 
   return (
@@ -134,73 +159,77 @@ export function CreateTenantSheet({
             </div>
           </div>
         ) : (
-          <div className="mt-6 space-y-4">
+          <form onSubmit={handleSubmit(onSubmit as never)} className="mt-6 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="tenant-name">Company Name</Label>
-                <Input
-                  id="tenant-name"
-                  value={values.name}
-                  onChange={(event) => setValues((current) => ({ ...current, name: event.target.value }))}
-                  placeholder="Acme Ready Mix"
-                />
+                <Input id="tenant-name" {...register("name")} placeholder="Acme Ready Mix" />
+                {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="tenant-slug">Slug</Label>
-                <Input
-                  id="tenant-slug"
-                  value={values.slug}
-                  onChange={(event) => {
-                    setSlugEdited(true);
-                    setValues((current) => ({ ...current, slug: slugify(event.target.value) }));
-                  }}
-                  placeholder="acme-ready-mix"
+                <Controller
+                  name="slug"
+                  control={control}
+                  render={({ field }) => (
+                    <Input
+                      id="tenant-slug"
+                      value={field.value}
+                      onChange={(event) => {
+                        setSlugEdited(true);
+                        field.onChange(slugify(event.target.value));
+                      }}
+                      placeholder="acme-ready-mix"
+                    />
+                  )}
                 />
+                {errors.slug && <p className="text-xs text-destructive">{errors.slug.message}</p>}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="tenant-timezone">Timezone</Label>
-                <Input
-                  id="tenant-timezone"
-                  value={values.timezone}
-                  onChange={(event) => setValues((current) => ({ ...current, timezone: event.target.value }))}
-                  placeholder="America/Chicago"
+                <Controller
+                  name="timezone"
+                  control={control}
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger id="tenant-timezone">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SUPPORTED_TIMEZONES.map((tz) => (
+                          <SelectItem key={tz.value} value={tz.value}>{tz.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 />
+                {errors.timezone && <p className="text-xs text-destructive">{errors.timezone.message}</p>}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="owner-name">Owner Name</Label>
-                <Input
-                  id="owner-name"
-                  value={values.ownerName}
-                  onChange={(event) => setValues((current) => ({ ...current, ownerName: event.target.value }))}
-                  placeholder="Alex Walker"
-                />
+                <Input id="owner-name" {...register("ownerName")} placeholder="Alex Walker" />
+                {errors.ownerName && <p className="text-xs text-destructive">{errors.ownerName.message}</p>}
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="owner-email">Owner Email</Label>
-                <Input
-                  id="owner-email"
-                  type="email"
-                  value={values.ownerEmail}
-                  onChange={(event) => setValues((current) => ({ ...current, ownerEmail: event.target.value }))}
-                  placeholder="alex@acmereadymix.com"
-                />
+                <Input id="owner-email" type="email" {...register("ownerEmail")} placeholder="alex@acmereadymix.com" />
+                {errors.ownerEmail && <p className="text-xs text-destructive">{errors.ownerEmail.message}</p>}
               </div>
-
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="button" disabled={!isValid || isSubmitting} onClick={() => void handleSubmit()}>
+              <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? "Creating..." : "Create Tenant"}
               </Button>
             </div>
-          </div>
+          </form>
         )}
       </SheetContent>
     </Sheet>
