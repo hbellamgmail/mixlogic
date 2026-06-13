@@ -298,10 +298,23 @@ export function PlantsPage() {
             </p>
           </div>
           {canWrite && (
-            <Button onClick={() => setAddAreaOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Add Area
-            </Button>
+            areas.length > 0 ? (
+              <div className="flex items-center gap-2">
+                <Button onClick={() => setAddPlantAreaId(areas[0]?.id ?? null)}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Plant
+                </Button>
+                <Button variant="outline" onClick={() => setAddAreaOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Area
+                </Button>
+              </div>
+            ) : (
+              <Button onClick={() => setAddAreaOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add Area
+              </Button>
+            )
           )}
         </div>
 
@@ -566,12 +579,13 @@ export function PlantsPage() {
         <SheetContent side="right" className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>Add Plant</SheetTitle>
-            <SheetDescription>Register a new batch plant in {areas.find((a) => a.id === addPlantAreaId)?.name ?? "this area"}.</SheetDescription>
+            <SheetDescription>Register a new batch plant and assign it to an area.</SheetDescription>
           </SheetHeader>
           {addPlantAreaId && (
             <PlantForm
               key={addPlantAreaId}
               areaId={addPlantAreaId}
+              areas={areas}
               onSubmit={handleAddPlant}
               onCancel={() => setAddPlantAreaId(null)}
               isSubmitting={isSaving}
@@ -592,6 +606,7 @@ export function PlantsPage() {
               key={editingPlant.id}
               plant={editingPlant}
               areaId={editingPlant.areaId}
+              areas={areas}
               onSubmit={handleUpdatePlant}
               onCancel={() => setEditingPlant(null)}
               isSubmitting={isSaving}

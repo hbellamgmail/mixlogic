@@ -1,4 +1,4 @@
-import type { PlantConfigViewModel, PlantCreateInput } from "@dcop/types";
+import type { AreaConfigViewModel, PlantConfigViewModel, PlantCreateInput } from "@dcop/types";
 import { useForm, Controller } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,14 +47,16 @@ const timezoneOptions = [
 interface PlantFormProps {
   /** Pass an existing plant to pre-fill the form (edit mode). Omit for add mode. */
   plant?: PlantConfigViewModel;
-  /** The areaId is pre-set when adding within an area group. */
+  /** The areaId is the default selection — pre-set when adding within an area group. */
   areaId: string;
+  /** Areas available for assignment. Drives the area selector. */
+  areas: AreaConfigViewModel[];
   onSubmit: (values: PlantCreateInput) => void;
   onCancel: () => void;
   isSubmitting?: boolean;
 }
 
-export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: PlantFormProps) {
+export function PlantForm({ plant, areaId, areas, onSubmit, onCancel, isSubmitting }: PlantFormProps) {
   const {
     register,
     handleSubmit,
@@ -110,6 +112,27 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
       {/* Identity */}
       <div className="space-y-3">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Identity</h3>
+        <div className="space-y-2">
+          <Label htmlFor="plant-area">Area</Label>
+          <Controller
+            name="areaId"
+            control={control}
+            rules={{ required: "Area is required" }}
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id="plant-area">
+                  <SelectValue placeholder="Select area" />
+                </SelectTrigger>
+                <SelectContent>
+                  {areas.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+          {errors.areaId && <p className="text-sm text-destructive">{errors.areaId.message}</p>}
+        </div>
         <div className="space-y-2">
           <Label htmlFor="plant-name">Plant Name</Label>
           <Input id="plant-name" placeholder="e.g. North Yard" {...register("name", { required: "Name is required" })} />
@@ -319,8 +342,6 @@ export function PlantForm({ plant, areaId, onSubmit, onCancel, isSubmitting }: P
         )}
       </div>
 
-      {/* Hidden areaId */}
-      <input type="hidden" {...register("areaId")} />
       </div>
 
       <SheetFooter>

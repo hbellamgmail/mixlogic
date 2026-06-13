@@ -96,6 +96,13 @@ app.get("/health", async (c) => {
 /* ------------------------------------------------------------------ */
 
 app.get("/auth/login", (c) => {
+  // Local dev without WorkOS configured: the app authenticates via the
+  // x-dev-user-email header (see createContext), so skip AuthKit and drop the
+  // user straight into the app as the seeded dev user. Setting WORKOS_CLIENT_ID
+  // locally still exercises the real AuthKit flow for testing.
+  if (env.NODE_ENV !== "production" && !env.WORKOS_CLIENT_ID) {
+    return c.redirect("/");
+  }
   if (!env.WORKOS_CLIENT_ID) {
     return c.json({ error: "WorkOS not configured" }, 500);
   }
