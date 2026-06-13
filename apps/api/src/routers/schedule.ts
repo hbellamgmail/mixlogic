@@ -9,6 +9,7 @@ import {
   offReasonSchema,
 } from "@dcop/types";
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 
 import type { Context } from "../context";
 import { router, permissionProcedure } from "../lib/trpc";
@@ -20,6 +21,53 @@ const dateRangeInput = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
+
+type AssignmentRefs = {
+  workerId?: string;
+  assignedPlantId?: string | null;
+  reportPlantId?: string | null;
+  deadheadPlantId?: string | null;
+  truckId?: string | null;
+};
+
+/**
+ * Validate that every FK on a schedule assignment resolves within the tenant,
+ * so the upsert / bulk / update paths can never insert orphaned assignments.
+ * Fetches each tenant id-set at most once, so bulk upserts stay O(1) queries.
+ */
+async function assertAssignmentRefs(
+  repositories: Context["repositories"],
+  tenantId: string,
+  items: AssignmentRefs[],
+): Promise<void> {
+  const workers = items.some((i) => i.workerId !== undefined)
+    ? await repositories.worker.listByTenant(tenantId)
+    : [];
+  const plants = items.some((i) => i.assignedPlantId != null || i.reportPlantId != null || i.deadheadPlantId != null)
+    ? await repositories.plant.listByTenant(tenantId)
+    : [];
+  const trucks = items.some((i) => i.truckId != null)
+    ? await repositories.truck.listByTenant(tenantId)
+    : [];
+  const workerIds = new Set(workers.map((w) => w.id));
+  const plantIds = new Set(plants.map((p) => p.id));
+  const truckIds = new Set(trucks.map((t) => t.id));
+
+  for (const item of items) {
+    if (item.workerId !== undefined && !workerIds.has(item.workerId)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Worker ${item.workerId} not found.` });
+    }
+    for (const field of ["assignedPlantId", "reportPlantId", "deadheadPlantId"] as const) {
+      const id = item[field];
+      if (id != null && !plantIds.has(id)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Plant ${id} (${field}) not found.` });
+      }
+    }
+    if (item.truckId != null && !truckIds.has(item.truckId)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Truck ${item.truckId} not found.` });
+    }
+  }
+}
 
 function parseDateOnly(value: string) {
   const [year, month, day] = value.split("-").map(Number);
@@ -191,8 +239,7 @@ export const scheduleRouter = router({
   upsertAssignment: permissionProcedure("dispatch", "write")
     .input(scheduleAssignmentCreateSchema)
     .mutation(async ({ ctx, input }) => {
-      const worker = await ctx.repositories.worker.getById(input.workerId, ctx.tenantId);
-      if (!worker) throwNotFound("Worker", input.workerId);
+      await assertAssignmentRefs(ctx.repositories, ctx.tenantId, [input]);
       const id = generateId("asgn");
       try {
         return await ctx.repositories.scheduleAssignment.create(id, ctx.tenantId, input, ctx.user?.id);
@@ -204,6 +251,7 @@ export const scheduleRouter = router({
   bulkUpsert: permissionProcedure("dispatch", "write")
     .input(z.object({ assignments: z.array(scheduleAssignmentCreateSchema).min(1).max(200) }))
     .mutation(async ({ ctx, input }) => {
+      await assertAssignmentRefs(ctx.repositories, ctx.tenantId, input.assignments);
       const items = input.assignments.map((data) => ({
         id: generateId("asgn"),
         tenantId: ctx.tenantId,
@@ -217,6 +265,7 @@ export const scheduleRouter = router({
     .input(z.object({ assignmentId: z.string() }).merge(scheduleAssignmentUpdateSchema))
     .mutation(async ({ ctx, input }) => {
       const { assignmentId, ...data } = input;
+      await assertAssignmentRefs(ctx.repositories, ctx.tenantId, [data]);
       const updated = await ctx.repositories.scheduleAssignment.update(assignmentId, ctx.tenantId, data);
       if (!updated) throwNotFound("ScheduleAssignment", assignmentId);
       return updated;

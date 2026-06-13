@@ -165,6 +165,8 @@ function makeContext(overrides?: {
   assignmentsByRange?: ScheduleAssignment[];
   assignmentsByDate?: ScheduleAssignment[];
   allWorkers?: Worker[];
+  allPlants?: { id: string }[];
+  allTrucks?: { id: string }[];
   demandsByDate?: Array<{ plantId: string; workerType: PlantStaffingDemand["workerType"]; workersNeeded: number }>;
   demandsByRange?: PlantStaffingDemand[];
   onBulkCreate?: (items: Array<{ id: string; tenantId: string; data: Record<string, unknown>; userId?: string }>) => void;
@@ -181,6 +183,12 @@ function makeContext(overrides?: {
     },
     worker: {
       listByTenant: async () => overrides?.allWorkers ?? [],
+    },
+    plant: {
+      listByTenant: async () => overrides?.allPlants ?? [],
+    },
+    truck: {
+      listByTenant: async () => overrides?.allTrucks ?? [],
     },
     scheduleAssignment: {
       listByDateRange: async () => overrides?.assignmentsByRange ?? [],
@@ -383,4 +391,40 @@ test("schedule.coverage counts assignments by matching worker type", async () =>
   assert.equal(coverage.length, 1);
   assert.equal(coverage[0].workersAssigned, 0);
   assert.equal(coverage[0].gap, -1);
+});
+
+test("schedule.upsertAssignment rejects an assignment referencing a missing plant", async () => {
+  const caller = scheduleRouter.createCaller(
+    makeContext({ allWorkers: [makeWorker()], allPlants: [] }),
+  );
+  await assert.rejects(
+    () => caller.upsertAssignment({
+      workerId: "wkr_1",
+      date: "2026-03-29",
+      assignedPlantId: "plant_ghost",
+    }),
+    /Plant plant_ghost/,
+  );
+});
+
+test("schedule.bulkUpsert rejects the whole batch when any row references a missing truck", async () => {
+  let bulkCalled = false;
+  const caller = scheduleRouter.createCaller(
+    makeContext({
+      allWorkers: [makeWorker()],
+      allPlants: [{ id: "plant_north" }],
+      allTrucks: [],
+      onBulkCreate: () => { bulkCalled = true; },
+    }),
+  );
+  await assert.rejects(
+    () => caller.bulkUpsert({
+      assignments: [
+        { workerId: "wkr_1", date: "2026-03-29", assignedPlantId: "plant_north" },
+        { workerId: "wkr_1", date: "2026-03-30", truckId: "trk_ghost" },
+      ],
+    }),
+    /Truck trk_ghost/,
+  );
+  assert.equal(bulkCalled, false);
 });
