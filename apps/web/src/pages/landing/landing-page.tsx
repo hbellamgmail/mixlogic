@@ -9,6 +9,7 @@ import { LandingHero } from "./components/landing-hero";
 import { BentoFeatures } from "./components/bento-features";
 import { HowItWorks } from "./components/how-it-works";
 import { MetricsCallout } from "./components/metrics-callout";
+import { TrustSection } from "./components/trust-section";
 import { FinalCta } from "./components/final-cta";
 import { LandingFooter } from "./components/landing-footer";
 import { DEMO_URL } from "./components/landing-header";
@@ -54,7 +55,7 @@ function StickyDemoPill() {
         >
           <Button
             size="sm"
-            className="rounded-full bg-slate-800 text-white shadow-lg shadow-slate-800/30 hover:bg-slate-700 hover:shadow-xl hover:shadow-slate-800/40 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-slate-300"
+            className="rounded-full bg-amber-500 font-semibold text-slate-950 shadow-lg shadow-amber-500/30 hover:bg-amber-400 hover:shadow-xl"
             asChild
           >
             <a href={DEMO_URL} className="flex items-center gap-1.5 px-5">
@@ -74,11 +75,11 @@ export function LandingPage() {
   const errorMessage = error ? errorMessages[error] : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
       <LandingHeader />
 
       {errorMessage && (
-        <div className="border-b border-destructive/20 bg-destructive/10 px-6 py-3 text-center text-sm text-destructive">
+        <div className="border-b border-red-500/20 bg-red-500/10 px-6 py-3 text-center text-sm text-red-400">
           {errorMessage}
         </div>
       )}
@@ -86,8 +87,9 @@ export function LandingPage() {
       <main className="flex-1">
         <LandingHero />
         <BentoFeatures />
-        <HowItWorks />
         <MetricsCallout />
+        <HowItWorks />
+        <TrustSection />
         <FinalCta />
       </main>
 

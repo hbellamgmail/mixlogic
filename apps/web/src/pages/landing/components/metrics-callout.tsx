@@ -1,41 +1,41 @@
-import { Monitor, Zap, Plug } from "lucide-react";
-
-import { ScrollReveal } from "./scroll-reveal";
-
-const capabilities = [
+const outcomes = [
   {
-    icon: Monitor,
-    headline: "One Screen",
-    label: "Every system, unified",
+    value: "6 → 1",
+    label: "Dispatch, batch, GPS, CRM, QC, and accounting — unified into one operating picture.",
   },
   {
-    icon: Zap,
-    headline: "First Shift",
-    label: "See value on day one",
+    value: "100%",
+    label: "Of copilot suggestions carry their reasoning and a confidence score. No black boxes.",
   },
   {
-    icon: Plug,
-    headline: "Zero Rip-and-Replace",
-    label: "Plugs into what you have",
+    value: "0",
+    label: "Interruptions when loads run on time. Exception-first means quiet by default.",
   },
 ];
 
 export function MetricsCallout() {
   return (
-    <section className="border-y bg-slate-50/50 py-14 dark:bg-slate-900/30 sm:py-20">
-      <div className="mx-auto grid max-w-5xl gap-8 px-6 text-center sm:grid-cols-3 sm:divide-x sm:divide-slate-200 sm:gap-0 sm:px-8 lg:px-16 dark:sm:divide-slate-700">
-        {capabilities.map((c, i) => (
-          <ScrollReveal key={c.headline} delay={i * 0.1}>
-            <div className="flex flex-col items-center sm:px-8">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800">
-                <c.icon className="h-6 w-6 text-slate-600 dark:text-slate-400" />
-              </div>
-              <span className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                {c.headline}
-              </span>
-              <p className="mt-2 text-sm text-muted-foreground">{c.label}</p>
-            </div>
-          </ScrollReveal>
+    <section className="relative overflow-hidden border-y border-slate-800 bg-slate-900/40 py-14 sm:py-20">
+      {/* Faint center glow */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        style={{
+          width: "720px",
+          height: "320px",
+          background: "radial-gradient(ellipse, rgb(245 158 11 / 0.08) 0%, transparent 70%)",
+        }}
+      />
+      <div className="relative mx-auto grid max-w-6xl gap-10 px-6 text-center sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-slate-800 sm:px-8 lg:px-16">
+        {outcomes.map((o) => (
+          <div key={o.value} className="flex flex-col items-center sm:px-8">
+            <span className="bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-4xl font-semibold tracking-tight tabular-nums text-transparent">
+              {o.value}
+            </span>
+            <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed text-slate-400">
+              {o.label}
+            </p>
+          </div>
         ))}
       </div>
     </section>

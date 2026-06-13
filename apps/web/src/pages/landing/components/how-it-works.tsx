@@ -1,87 +1,49 @@
-import type { ReactNode } from "react";
-import { useRef } from "react";
-import { motion, useInView } from "framer-motion";
-
-import { Badge } from "@/components/ui/badge";
-import { ScrollReveal } from "./scroll-reveal";
-import {
-  ConnectIllustration,
-  ConfigureIllustration,
-  CommandIllustration,
-} from "./illustrations";
-
-const steps: {
-  illustration: ReactNode;
-  title: string;
-  description: string;
-  step: number;
-}[] = [
+const steps = [
   {
-    illustration: <ConnectIllustration className="h-16 w-16" />,
+    number: "01",
     title: "Connect",
     description:
-      "We plug into your existing dispatch, batch, GPS, and accounting systems. No rip-and-replace required.",
-    step: 1,
+      "Read-first adapters plug into your existing dispatch, batch, GPS, and accounting systems. No rip-and-replace, no cutover risk.",
   },
   {
-    illustration: <ConfigureIllustration className="h-16 w-16" />,
-    title: "Configure",
+    number: "02",
+    title: "Unify",
     description:
-      "Set your plants, fleet, routes, and business rules. Our team handles onboarding and training.",
-    step: 2,
+      "Trucks, tickets, plants, orders, and mixes normalize into one live operating model — updated in seconds, not at end of day.",
   },
   {
-    illustration: <CommandIllustration className="h-16 w-16" />,
-    title: "Command",
+    number: "03",
+    title: "Operate",
     description:
-      "Get a unified operations view with AI copilot suggestions from day one. See value in your first shift.",
-    step: 3,
+      "Dispatchers get an exception-first board with copilot suggestions they can approve, edit, or dismiss — from the first shift.",
   },
 ];
 
 export function HowItWorks() {
-  const sectionRef = useRef<HTMLDivElement>(null);
-  const isInView = useInView(sectionRef, { once: true, margin: "-100px" });
-
   return (
-    <section id="how-it-works" className="py-14 sm:py-20 lg:py-28" ref={sectionRef}>
+    <section id="how-it-works" className="bg-slate-950 py-16 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-16">
-        <ScrollReveal className="mx-auto max-w-2xl text-center">
-          <Badge variant="secondary" className="border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-            How It Works
-          </Badge>
-          <h2 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
-            Live in weeks, not months
+        <div className="max-w-2xl">
+          <p className="font-mono text-xs font-semibold uppercase tracking-eyebrow text-amber-400">
+            How it works
+          </p>
+          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl lg:text-4xl">
+            Live in weeks, not months.
           </h2>
-        </ScrollReveal>
+        </div>
 
-        <div className="relative mt-14 grid gap-8 md:grid-cols-3 md:gap-12">
-          {/* Connecting line (desktop only) — animated draw */}
-          <div className="absolute left-0 right-0 top-[2.5rem] hidden md:block">
-            <motion.div
-              className="mx-auto h-px w-[70%] bg-slate-300 dark:bg-slate-600"
-              initial={{ scaleX: 0 }}
-              animate={isInView ? { scaleX: 1 } : { scaleX: 0 }}
-              transition={{ duration: 1, delay: 0.3, ease: "easeOut" }}
-            />
-          </div>
-
-          {steps.map((s, i) => (
-            <ScrollReveal key={s.title} delay={i * 0.15}>
-              <div className="relative text-center">
-                <div className="relative mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-2xl border border-slate-200 bg-card shadow-landing-card dark:border-slate-700">
-                  {s.illustration}
-                  {/* Step number badge */}
-                  <div className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white shadow-md dark:bg-slate-200 dark:text-slate-900">
-                    {s.step}
-                  </div>
-                </div>
-                <h3 className="text-lg font-semibold">{s.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                  {s.description}
-                </p>
-              </div>
-            </ScrollReveal>
+        <div className="mt-10 grid gap-8 sm:mt-12 md:grid-cols-3 md:gap-10">
+          {steps.map((step) => (
+            <div
+              key={step.number}
+              className="border-t-2 border-slate-700 pt-5"
+            >
+              <span className="font-mono text-xs font-semibold text-amber-400">{step.number}</span>
+              <h3 className="mt-2 text-lg font-semibold text-white">{step.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                {step.description}
+              </p>
+            </div>
           ))}
         </div>
       </div>

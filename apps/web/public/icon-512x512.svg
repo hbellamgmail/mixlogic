@@ -1,11 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="100" fill="#20242c"/>
-  <!-- Ring - slate segment (42° to 318°) -->
-  <path d="M 369.1 146.9 A 158 158 0 1 1 369.1 365.1" fill="none" stroke="#3e4655" stroke-width="36" stroke-linecap="round"/>
-  <!-- Ring - accent segment (318° to 358°) -->
-  <path d="M 369.1 365.1 A 158 158 0 0 1 413.6 253.5" fill="none" stroke="#00baad" stroke-width="36" stroke-linecap="round"/>
-  <!-- Chevron arrow -->
-  <polyline points="196,184 318,256 196,328" fill="none" stroke="#fafafa" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"/>
-  <!-- Accent marker -->
-  <rect x="363" y="177" width="13" height="13" fill="#00baad"/>
+  <defs>
+    <linearGradient id="dq-route" x1="144" y1="368" x2="376" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f59e0b"/>
+      <stop offset="1" stop-color="#fbbf24"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#020617"/>
+  <rect x="8" y="8" width="496" height="496" rx="104" fill="none" stroke="#475569" stroke-opacity="0.7" stroke-width="16"/>
+  <path d="M 144 368 L 232 368 Q 264 368 264 336 L 264 208 Q 264 176 296 176 L 344 176" fill="none" stroke="url(#dq-route)" stroke-width="48" stroke-linecap="round"/>
+  <circle cx="144" cy="368" r="35" fill="#94a3b8"/>
+  <circle cx="376" cy="176" r="77" fill="#fbbf24" fill-opacity="0.18"/>
+  <circle cx="376" cy="176" r="40" fill="#fbbf24"/>
 </svg>
