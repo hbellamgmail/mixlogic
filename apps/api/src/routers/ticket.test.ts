@@ -546,8 +546,6 @@ test("ticket.create creates a primary ticket line from the order line", async ()
     dischargedQty: null,
     returnedQty: null,
     billableQty: null,
-    dosage: null,
-    dosageUom: null,
     unit: "yd",
     unitPrice: 125,
     amount: null,
