@@ -25,6 +25,14 @@ import {
   userRoles,
   users,
   workers,
+  materials,
+  plantMaterials,
+  mixes,
+  plantMixes,
+  plantMixMaterials,
+  additives,
+  extras,
+  prices,
 } from "../schema";
 
 const DEMO_TENANT_TIMEZONE = "America/Chicago";
@@ -266,6 +274,14 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
   await db.delete(tickets);
   await db.delete(trucks);
   await db.delete(workers);
+  await db.delete(prices);
+  await db.delete(plantMixMaterials);
+  await db.delete(plantMixes);
+  await db.delete(plantMaterials);
+  await db.delete(additives);
+  await db.delete(extras);
+  await db.delete(mixes);
+  await db.delete(materials);
   await db.delete(plants);
   await db.delete(areas);
   await db.delete(userRoles);
@@ -431,6 +447,61 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
       batchPanelEnabled: plant.batchPanelEnabled,
     })),
   );
+
+  /* ------------------------------------------------------------------ */
+  /*  Catalog: materials → recipes → mixes / additives / extras          */
+  /*  Prices live in the unified `prices` table (base scope).            */
+  /* ------------------------------------------------------------------ */
+
+  await db.insert(materials).values([
+    { id: "mat-cement", tenantId: scenario.tenantId, code: "CEM-I", name: "Type I/II Portland Cement", materialType: "cement", batchUom: "lb", inventoryUom: "ton", dosageUom: "lb", purchaseUom: "ton", sortOrder: 0 },
+    { id: "mat-sand", tenantId: scenario.tenantId, code: "AGG-FINE", name: "Concrete Sand", materialType: "aggregate", subType: "fine", batchUom: "lb", inventoryUom: "ton", dosageUom: "lb", purchaseUom: "ton", sortOrder: 1 },
+    { id: "mat-stone", tenantId: scenario.tenantId, code: "AGG-57", name: "#57 Coarse Aggregate", materialType: "aggregate", subType: "coarse", batchUom: "lb", inventoryUom: "ton", dosageUom: "lb", purchaseUom: "ton", sortOrder: 2 },
+  ]);
+
+  await db.insert(plantMaterials).values([
+    { id: "pm-cement", tenantId: scenario.tenantId, plantId: "plant-north", materialId: "mat-cement", supplier: "Lehigh Hanson", costPerUnit: "0.0620", specificGravity: "3.1500" },
+    { id: "pm-sand", tenantId: scenario.tenantId, plantId: "plant-north", materialId: "mat-sand", supplier: "Vulcan Materials", costPerUnit: "0.0085", specificGravity: "2.6500", absorptionPct: "1.200", currentMoisturePct: "4.500" },
+    { id: "pm-stone", tenantId: scenario.tenantId, plantId: "plant-north", materialId: "mat-stone", supplier: "Vulcan Materials", costPerUnit: "0.0078", specificGravity: "2.7000", absorptionPct: "0.800", currentMoisturePct: "1.500" },
+  ]);
+
+  await db.insert(mixes).values([
+    { id: "mix-3000", tenantId: scenario.tenantId, code: "RM-3000", name: "3000 PSI Ready-Mix", businessLine: "ready_mix", specType: "performance", unitOfMeasure: "yd", listPricePerUnit: "125.00", sortOrder: 0, specs: { psiRating: 3000, slumpIn: 4, maxAggSizeIn: 1, airEntrained: false, cementType: "Type I/II", maxDrumTimeMin: 90 } },
+    { id: "mix-4000", tenantId: scenario.tenantId, code: "RM-4000", name: "4000 PSI Ready-Mix", businessLine: "ready_mix", specType: "performance", unitOfMeasure: "yd", listPricePerUnit: "138.00", sortOrder: 1, specs: { psiRating: 4000, slumpIn: 4, maxAggSizeIn: 0.75, airEntrained: true, cementType: "Type I/II", maxDrumTimeMin: 90 } },
+  ]);
+
+  await db.insert(plantMixes).values([
+    { id: "plmix-3000", tenantId: scenario.tenantId, plantId: "plant-north", mixId: "mix-3000", plantMixCode: "N-3000", materialCostPerUnit: "62.50", plantPricePerUnit: "125.00", available: true },
+    { id: "plmix-4000", tenantId: scenario.tenantId, plantId: "plant-north", mixId: "mix-4000", plantMixCode: "N-4000", materialCostPerUnit: "71.00", plantPricePerUnit: "138.00", available: true },
+  ]);
+
+  await db.insert(plantMixMaterials).values([
+    { id: "pmm-3000-cem", plantMixId: "plmix-3000", plantMaterialId: "pm-cement", quantityPerUnit: "517.0000", quantityUom: "lb", sortOrder: 0 },
+    { id: "pmm-3000-sand", plantMixId: "plmix-3000", plantMaterialId: "pm-sand", quantityPerUnit: "1350.0000", quantityUom: "lb", sortOrder: 1 },
+    { id: "pmm-3000-stone", plantMixId: "plmix-3000", plantMaterialId: "pm-stone", quantityPerUnit: "1800.0000", quantityUom: "lb", sortOrder: 2 },
+    { id: "pmm-4000-cem", plantMixId: "plmix-4000", plantMaterialId: "pm-cement", quantityPerUnit: "611.0000", quantityUom: "lb", sortOrder: 0 },
+    { id: "pmm-4000-sand", plantMixId: "plmix-4000", plantMaterialId: "pm-sand", quantityPerUnit: "1300.0000", quantityUom: "lb", sortOrder: 1 },
+    { id: "pmm-4000-stone", plantMixId: "plmix-4000", plantMaterialId: "pm-stone", quantityPerUnit: "1750.0000", quantityUom: "lb", sortOrder: 2 },
+  ]);
+
+  await db.insert(additives).values([
+    { id: "add-accel", tenantId: scenario.tenantId, code: "ACCEL", name: "Non-Chloride Accelerator", unitOfMeasure: "oz", pricePerUnit: "8.50", affectsDrumTime: true, drumTimeAdjustMin: -10 },
+    { id: "add-wr", tenantId: scenario.tenantId, code: "WR", name: "Mid-Range Water Reducer", unitOfMeasure: "oz", pricePerUnit: "4.25", affectsDrumTime: false },
+  ]);
+
+  await db.insert(extras).values([
+    { id: "extra-sat", tenantId: scenario.tenantId, code: "SAT-DEL", name: "Saturday Delivery", extraType: "surcharge", scope: "order", calcMethod: "flat", calcRate: "150.0000", trigger: "weekend" },
+    { id: "extra-short", tenantId: scenario.tenantId, code: "SHORT-LOAD", name: "Short Load Fee", extraType: "fee", scope: "load", calcMethod: "per_yd_under", calcRate: "35.0000", calcThreshold: "8.00", trigger: "small_load" },
+  ]);
+
+  await db.insert(prices).values([
+    { id: "prc-mix-3000", tenantId: scenario.tenantId, productType: "mix", productId: "mix-3000", scope: "base", scopeId: null, pricePerUnit: "125.00", effectiveFrom: new Date("2020-01-01"), status: "active" },
+    { id: "prc-mix-4000", tenantId: scenario.tenantId, productType: "mix", productId: "mix-4000", scope: "base", scopeId: null, pricePerUnit: "138.00", effectiveFrom: new Date("2020-01-01"), status: "active" },
+    { id: "prc-add-accel", tenantId: scenario.tenantId, productType: "additive", productId: "add-accel", scope: "base", scopeId: null, pricePerUnit: "8.50", effectiveFrom: new Date("2020-01-01"), status: "active" },
+    { id: "prc-add-wr", tenantId: scenario.tenantId, productType: "additive", productId: "add-wr", scope: "base", scopeId: null, pricePerUnit: "4.25", effectiveFrom: new Date("2020-01-01"), status: "active" },
+    { id: "prc-extra-sat", tenantId: scenario.tenantId, productType: "extra", productId: "extra-sat", scope: "base", scopeId: null, calcRate: "150.0000", calcMethod: "flat", effectiveFrom: new Date("2020-01-01"), status: "active" },
+    { id: "prc-extra-short", tenantId: scenario.tenantId, productType: "extra", productId: "extra-short", scope: "base", scopeId: null, calcRate: "35.0000", calcMethod: "per_yd_under", calcThreshold: "8.00", effectiveFrom: new Date("2020-01-01"), status: "active" },
+  ]);
 
   await db.insert(trucks).values(
     scenario.trucks.map((truck) => ({
