@@ -1,14 +1,31 @@
 /**
  * DispatchIQ brand mark — a dispatch route climbing from an origin node to a
  * glowing destination node. Inline SVG so it stays crisp at every size and
- * needs no asset round-trips. Colors are fixed (slate tile, amber route) so
- * the mark renders identically on light and dark surfaces.
+ * needs no asset round-trips.
+ *
+ * The mark is theme-aware: a white "light badge" (slate edge, deeper amber
+ * destination) on light surfaces, and the original dark slate tile in dark
+ * mode. Colors resolve from the `--brand-*` tokens in `theme/tokens.css`,
+ * which flip with the `.dark` class. Surfaces that stay dark regardless of the
+ * active theme — the marketing landing page — pass `tone="dark"` to pin the
+ * dark tile via the `.brand-on-dark` class. The amber route is identical in
+ * both themes, so it stays inline.
  */
-export function BrandMark({ className }: { className?: string }) {
+export function BrandMark({
+  className,
+  tone = "auto",
+}: {
+  className?: string;
+  tone?: "auto" | "dark";
+}) {
+  const classes = [className, tone === "dark" ? "brand-on-dark" : null]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <svg
       viewBox="0 0 32 32"
-      className={className}
+      className={classes || undefined}
       role="img"
       aria-label="DispatchIQ"
       xmlns="http://www.w3.org/2000/svg"
@@ -28,7 +45,7 @@ export function BrandMark({ className }: { className?: string }) {
       </defs>
 
       {/* Tile */}
-      <rect width="32" height="32" rx="7" fill="rgb(2 6 23)" />
+      <rect width="32" height="32" rx="7" fill="var(--brand-tile)" />
       <rect
         x="0.5"
         y="0.5"
@@ -36,7 +53,7 @@ export function BrandMark({ className }: { className?: string }) {
         height="31"
         rx="6.5"
         fill="none"
-        stroke="rgb(71 85 105 / 0.7)"
+        stroke="var(--brand-tile-border)"
       />
 
       {/* Route */}
@@ -49,11 +66,11 @@ export function BrandMark({ className }: { className?: string }) {
       />
 
       {/* Origin node */}
-      <circle cx="9" cy="23" r="2.2" fill="rgb(148 163 184)" />
+      <circle cx="9" cy="23" r="2.2" fill="var(--brand-origin)" />
 
       {/* Destination node with halo */}
-      <circle cx="23.5" cy="11" r="4.8" fill="rgb(251 191 36 / 0.18)" />
-      <circle cx="23.5" cy="11" r="2.5" fill="rgb(251 191 36)" />
+      <circle cx="23.5" cy="11" r="4.8" fill="var(--brand-dest-halo)" />
+      <circle cx="23.5" cy="11" r="2.5" fill="var(--brand-dest)" />
     </svg>
   );
 }

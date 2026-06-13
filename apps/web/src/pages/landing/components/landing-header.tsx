@@ -36,7 +36,7 @@ export function LandingHeader() {
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3 sm:px-8 lg:px-16">
         {/* Logo */}
         <div className="flex items-center gap-2.5">
-          <BrandMark className="h-8 w-8" />
+          <BrandMark className="h-8 w-8" tone="dark" />
           <div>
             <span className="text-lg font-semibold tracking-tight text-white">
               Dispatch<span className="text-amber-400">IQ</span>
@@ -92,7 +92,7 @@ export function LandingHeader() {
             <SheetContent side="right" className="w-72 border-slate-800 bg-slate-950 text-slate-200">
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2 text-white">
-                  <BrandMark className="h-6 w-6" />
+                  <BrandMark className="h-6 w-6" tone="dark" />
                   <span>
                     Dispatch<span className="text-amber-400">IQ</span>
                   </span>

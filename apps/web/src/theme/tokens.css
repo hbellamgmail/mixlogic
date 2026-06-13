@@ -91,3 +91,24 @@
   --card-gap: 1rem;
   --table-row-height: 3rem;
 }
+
+/* Brand mark — white "light badge" on light surfaces, dark slate tile in dark
+   mode and on always-dark surfaces (the landing page) via .brand-on-dark.
+   The amber route gradient is identical in both themes, so it lives inline in
+   the component rather than here. */
+:root {
+  --brand-tile: #ffffff;
+  --brand-tile-border: #cbd5e1;
+  --brand-origin: #475569;
+  --brand-dest: #f59e0b;
+  --brand-dest-halo: rgb(245 158 11 / 0.16);
+}
+
+.dark,
+.brand-on-dark {
+  --brand-tile: #020617;
+  --brand-tile-border: rgb(71 85 105 / 0.7);
+  --brand-origin: #94a3b8;
+  --brand-dest: #fbbf24;
+  --brand-dest-halo: rgb(251 191 36 / 0.18);
+}

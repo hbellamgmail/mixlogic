@@ -26,7 +26,7 @@ export function LandingFooter() {
           {/* Brand */}
           <div>
             <div className="flex items-center gap-2">
-              <BrandMark className="h-7 w-7" />
+              <BrandMark className="h-7 w-7" tone="dark" />
               <span className="text-sm font-semibold text-white">
                 Dispatch<span className="text-amber-400">IQ</span>
               </span>
