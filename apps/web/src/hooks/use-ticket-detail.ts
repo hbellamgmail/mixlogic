@@ -281,8 +281,6 @@ export function useTicketDetail(ticketId: string) {
   const workersQuery = trpc.worker.list.useQuery();
   const mixesQuery = trpc.mix.list.useQuery();
   const ticketLinesQuery = trpc.ticket.listLines.useQuery({ ticketId }, { enabled: !!ticketId });
-  const extrasQuery = trpc.ticket.listExtras.useQuery({ ticketId }, { enabled: !!ticketId });
-  const additivesQuery = trpc.ticket.listAdditives.useQuery({ ticketId }, { enabled: !!ticketId });
 
   const updateMut = trpc.ticket.update.useMutation({
     onSuccess: () => {
@@ -298,18 +296,6 @@ export function useTicketDetail(ticketId: string) {
       utils.ticket.invalidate();
       utils.order.invalidate();
     },
-  });
-  const addExtraMut = trpc.ticket.addExtra.useMutation({
-    onSuccess: () => utils.ticket.listExtras.invalidate({ ticketId }),
-  });
-  const removeExtraMut = trpc.ticket.removeExtra.useMutation({
-    onSuccess: () => utils.ticket.listExtras.invalidate({ ticketId }),
-  });
-  const addAdditiveMut = trpc.ticket.addAdditive.useMutation({
-    onSuccess: () => utils.ticket.listAdditives.invalidate({ ticketId }),
-  });
-  const removeAdditiveMut = trpc.ticket.removeAdditive.useMutation({
-    onSuccess: () => utils.ticket.listAdditives.invalidate({ ticketId }),
   });
   const transitionMut = trpc.ticket.transition.useMutation({
     onSuccess: () => {
@@ -379,8 +365,6 @@ export function useTicketDetail(ticketId: string) {
   return {
     ticket,
     timeline,
-    extras: extrasQuery.data ?? [],
-    ticketAdditives: additivesQuery.data ?? [],
     isLoading:
       ticketQuery.isLoading || ordersQuery.isLoading || customersQuery.isLoading ||
       projectsQuery.isLoading || plantsQuery.isLoading || trucksQuery.isLoading ||
@@ -390,12 +374,6 @@ export function useTicketDetail(ticketId: string) {
     cancelTicket: (reason: CancelReason, notes?: string) =>
       cancelMut.mutateAsync({ ticketId, reason, notes }),
     voidTicket: (reason: string) => voidMut.mutateAsync({ ticketId, reason }),
-    addExtra: (extraId: string, quantity: number, unitPrice: number, waived?: boolean) =>
-      addExtraMut.mutateAsync({ ticketId, extraId, quantity, unitPrice, amount: quantity * unitPrice, waived }),
-    removeExtra: (ticketExtraId: string) => removeExtraMut.mutateAsync({ ticketExtraId }),
-    addAdditive: (additiveId: string, dosage: number, dosageUom: string) =>
-      addAdditiveMut.mutateAsync({ ticketId, additiveId, dosage, dosageUom }),
-    removeAdditive: (ticketAdditiveId: string) => removeAdditiveMut.mutateAsync({ ticketAdditiveId }),
     transitionTicket: (toStatus: TicketStatus) => transitionMut.mutateAsync({ ticketId, toStatus }),
     markReturnedTicket: (
       reason: ReturnReason,

@@ -38,6 +38,8 @@ export async function insertTicketLineInTx(
       dischargedQty: args.input.dischargedQty != null ? String(args.input.dischargedQty) : null,
       returnedQty: args.input.returnedQty != null ? String(args.input.returnedQty) : null,
       billableQty: args.input.billableQty != null ? String(args.input.billableQty) : null,
+      dosage: args.input.dosage ?? null,
+      dosageUom: args.input.dosageUom ?? null,
       unit: args.input.unit,
       unitPrice: args.input.unitPrice != null ? String(args.input.unitPrice) : null,
       amount: args.input.amount != null ? String(args.input.amount) : null,
@@ -123,6 +125,8 @@ export function createTicketLineConfigRepository(clients: DatabaseClients): Tick
       if (data.dischargedQty !== undefined) setData.dischargedQty = data.dischargedQty != null ? String(data.dischargedQty) : null;
       if (data.returnedQty !== undefined) setData.returnedQty = data.returnedQty != null ? String(data.returnedQty) : null;
       if (data.billableQty !== undefined) setData.billableQty = data.billableQty != null ? String(data.billableQty) : null;
+      if (data.dosage !== undefined) setData.dosage = data.dosage ?? null;
+      if (data.dosageUom !== undefined) setData.dosageUom = data.dosageUom ?? null;
       if (data.unitPrice !== undefined) setData.unitPrice = data.unitPrice != null ? String(data.unitPrice) : null;
       if (data.amount !== undefined) setData.amount = data.amount != null ? String(data.amount) : null;
       if (data.waived !== undefined) setData.waived = data.waived;

@@ -73,25 +73,16 @@ function chargeAmountLabel(line: TicketLine): string {
 
 interface TicketCommercialTabProps {
   ticket: TicketDetailViewModel;
-  extras: { id: string; extraId: string; quantity: number; unitPrice: number; amount: number; waived: boolean }[];
-  ticketAdditives: { id: string; additiveId: string; dosage: number; dosageUom: string; notes: string | null }[];
-  onRemoveExtra: (ticketExtraId: string) => void;
-  onRemoveAdditive: (ticketAdditiveId: string) => void;
 }
 
 export function TicketCommercialTab({
   ticket,
-  extras,
-  ticketAdditives,
-  onRemoveExtra,
-  onRemoveAdditive,
 }: TicketCommercialTabProps) {
   const primaryLine = ticket.lines.find((line) => line.lineType === "primary") ?? ticket.lines[0] ?? null;
   const primaryUnit = primaryLine?.unit ?? ticket.quantityUnit;
   const pricedLines = ticket.lines.filter((line) =>
     line.amount != null || line.unitPrice != null || line.lineType === "extra");
   const chargeTotal = pricedLines.reduce((sum, line) => sum + (chargeAmount(line) ?? 0), 0);
-  const hasLegacyRows = extras.length > 0 || ticketAdditives.length > 0;
 
   return (
     <div className="space-y-4">
@@ -311,73 +302,6 @@ export function TicketCommercialTab({
           <Row label="Signature" value={ticket.customerSignature ? "On file" : "Not signed"} />
         </CardContent>
       </Card>
-
-      {hasLegacyRows && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Legacy Extra/Additive Tables</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {extras.length > 0 && (
-              <div>
-                <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Legacy Extras ({extras.length})
-                </p>
-                <div className="space-y-2">
-                  {extras.map((ext) => (
-                    <div key={ext.id} className="flex items-center justify-between rounded border px-3 py-2">
-                      <div className="text-sm">
-                        <span className="font-medium">{ext.extraId}</span>
-                        <span className="ml-2 text-muted-foreground">
-                          {ext.quantity} x {formatCurrency(ext.unitPrice)} = {formatCurrency(ext.amount)}
-                        </span>
-                        {ext.waived && <Badge variant="secondary" className="ml-2">Waived</Badge>}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveExtra(ext.id)}
-                        className="text-xs text-destructive hover:underline"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {ticketAdditives.length > 0 && (
-              <div>
-                <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Legacy Additives ({ticketAdditives.length})
-                </p>
-                <div className="space-y-2">
-                  {ticketAdditives.map((add) => (
-                    <div key={add.id} className="flex items-center justify-between rounded border px-3 py-2">
-                      <div className="text-sm">
-                        <span className="font-medium">{add.additiveId}</span>
-                        <span className="ml-2 text-muted-foreground">
-                          {add.dosage} {add.dosageUom}
-                        </span>
-                        {add.notes && (
-                          <span className="ml-2 text-muted-foreground">- {add.notes}</span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveAdditive(add.id)}
-                        className="text-xs text-destructive hover:underline"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

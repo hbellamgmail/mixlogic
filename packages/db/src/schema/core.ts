@@ -556,8 +556,8 @@ export const orders = pgTable(
     plantId: text("plant_id").notNull(),
 
     // C. Quantity
-    quantityOrdered: doublePrecision("quantity_ordered").notNull(),
-    quantityDelivered: doublePrecision("quantity_delivered").notNull().default(0),
+    quantityOrdered: numeric("quantity_ordered", { precision: 12, scale: 2 }).notNull(),
+    quantityDelivered: numeric("quantity_delivered", { precision: 12, scale: 2 }).notNull().default("0"),
     quantityUnit: text("quantity_unit").notNull().default("yd"),
     loadSize: doublePrecision("load_size"),
     loadSpacingMin: integer("load_spacing_min"),
@@ -682,13 +682,13 @@ export const tickets = pgTable(
     // C. Load info
     loadNumber: integer("load_number"),
     totalLoads: integer("total_loads"),
-    quantityYd: doublePrecision("quantity_yd").notNull(),
-    quantityOrdered: doublePrecision("quantity_ordered"),
-    quantityBatched: doublePrecision("quantity_batched"),
-    quantityDischarged: doublePrecision("quantity_discharged"),
-    quantityReturned: doublePrecision("quantity_returned"),
-    fulfilledQuantityYd: doublePrecision("fulfilled_quantity_yd"),
-    cumulativeDelivered: doublePrecision("cumulative_delivered"),
+    quantityYd: numeric("quantity_yd", { precision: 12, scale: 2 }).notNull(),
+    quantityOrdered: numeric("quantity_ordered", { precision: 12, scale: 2 }),
+    quantityBatched: numeric("quantity_batched", { precision: 12, scale: 2 }),
+    quantityDischarged: numeric("quantity_discharged", { precision: 12, scale: 2 }),
+    quantityReturned: numeric("quantity_returned", { precision: 12, scale: 2 }),
+    fulfilledQuantityYd: numeric("fulfilled_quantity_yd", { precision: 12, scale: 2 }),
+    cumulativeDelivered: numeric("cumulative_delivered", { precision: 12, scale: 2 }),
     quantityUnit: text("quantity_unit").notNull().default("yd"),
 
     // D. Status
@@ -821,6 +821,9 @@ export const ticketLines = pgTable(
     dischargedQty: numeric("discharged_qty", { precision: 12, scale: 2 }),
     returnedQty: numeric("returned_qty", { precision: 12, scale: 2 }),
     billableQty: numeric("billable_qty", { precision: 12, scale: 2 }),
+    // Batching dosage for additive lines (replaces the retired ticket_additives table).
+    dosage: doublePrecision("dosage"),
+    dosageUom: text("dosage_uom"),
     unit: text("unit").notNull(),
     unitPrice: numeric("unit_price", { precision: 10, scale: 2 }),
     amount: numeric("amount", { precision: 12, scale: 2 }),
@@ -843,49 +846,6 @@ export const ticketLines = pgTable(
       .on(table.projectLineId)
       .where(sql`${table.projectLineId} IS NOT NULL`),
     lineTypeIdx: index("ticket_lines_line_type_idx").on(table.tenantId, table.lineType),
-  }),
-);
-
-/* ------------------------------------------------------------------ */
-/*  Ticket Extras (surcharges/fees applied to a ticket)                */
-/* ------------------------------------------------------------------ */
-
-export const ticketExtras = pgTable(
-  "ticket_extras",
-  {
-    id: text("id").primaryKey(),
-    ticketId: text("ticket_id").notNull(),
-    extraId: text("extra_id").notNull(),
-    quantity: doublePrecision("quantity").notNull().default(1),
-    unitPrice: numeric("unit_price", { precision: 10, scale: 2 }).notNull(),
-    amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
-    waived: boolean("waived").notNull().default(false),
-    waivedBy: text("waived_by"),
-    notes: text("notes"),
-  },
-  (table) => ({
-    ticketIdx: index("ticket_extras_ticket_idx").on(table.ticketId),
-    extraIdx: index("ticket_extras_extra_idx").on(table.extraId),
-  }),
-);
-
-/* ------------------------------------------------------------------ */
-/*  Ticket Additives (additives applied to a ticket)                   */
-/* ------------------------------------------------------------------ */
-
-export const ticketAdditives = pgTable(
-  "ticket_additives",
-  {
-    id: text("id").primaryKey(),
-    ticketId: text("ticket_id").notNull(),
-    additiveId: text("additive_id").notNull(),
-    dosage: doublePrecision("dosage").notNull(),
-    dosageUom: text("dosage_uom").notNull(),
-    notes: text("notes"),
-  },
-  (table) => ({
-    ticketIdx: index("ticket_additives_ticket_idx").on(table.ticketId),
-    additiveIdx: index("ticket_additives_additive_idx").on(table.additiveId),
   }),
 );
 

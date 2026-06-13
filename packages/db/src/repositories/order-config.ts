@@ -137,8 +137,8 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
             customerId: data.customerId,
             projectId,
             plantId: data.plantId,
-            quantityOrdered: data.quantityOrdered,
-            quantityDelivered: data.quantityDelivered ?? 0,
+            quantityOrdered: String(data.quantityOrdered),
+            quantityDelivered: String(data.quantityDelivered ?? 0),
             quantityUnit: data.quantityUnit ?? "yd",
             loadSize: data.loadSize ?? null,
             loadSpacingMin: data.loadSpacingMin ?? null,
@@ -193,8 +193,8 @@ export function createOrderConfigRepository(clients: DatabaseClients): OrderConf
       if (data.customerId !== undefined) setData.customerId = data.customerId;
       if (data.projectId !== undefined) setData.projectId = data.projectId;
       if (data.plantId !== undefined) setData.plantId = data.plantId;
-      if (data.quantityOrdered !== undefined) setData.quantityOrdered = data.quantityOrdered;
-      if (data.quantityDelivered !== undefined) setData.quantityDelivered = data.quantityDelivered;
+      if (data.quantityOrdered !== undefined) setData.quantityOrdered = String(data.quantityOrdered);
+      if (data.quantityDelivered !== undefined) setData.quantityDelivered = String(data.quantityDelivered);
       if (data.quantityUnit !== undefined) setData.quantityUnit = data.quantityUnit;
       if (data.loadSize !== undefined) setData.loadSize = data.loadSize ?? null;
       if (data.loadSpacingMin !== undefined) setData.loadSpacingMin = data.loadSpacingMin ?? null;

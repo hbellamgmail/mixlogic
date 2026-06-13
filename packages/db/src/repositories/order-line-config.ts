@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
 
 import type {
   OrderLine,
@@ -122,8 +122,6 @@ export interface OrderLineConfigRepository {
   update(lineId: string, tenantId: string, changes: OrderLineUpdateInput): Promise<OrderLine | null>;
   /** Soft-cancel via status='cancelled'. */
   cancel(lineId: string, tenantId: string): Promise<OrderLine | null>;
-  /** For the future ticket-line auto-slicer: bump delivered_qty as tickets complete. */
-  bumpDeliveredQty(lineId: string, tenantId: string, delta: number): Promise<void>;
   /** Replace delivered_qty for every order line on an order from ticket-line rollups. */
   setDeliveredQtysForOrder(orderId: string, tenantId: string, deliveredByLineId: Record<string, number>): Promise<void>;
 }
@@ -250,21 +248,6 @@ export function createOrderLineConfigRepository(clients: DatabaseClients): Order
         ))
         .returning();
       return row ? mapOrderLine(row) : null;
-    },
-
-    async bumpDeliveredQty(lineId, tenantId, delta) {
-      const db = requireDatabase(clients);
-      await db
-        .update(orderLines)
-        .set({
-          deliveredQty: sql`${orderLines.deliveredQty} + ${String(delta)}`,
-          updatedAt: new Date(),
-        })
-        .where(and(
-          eq(orderLines.id, lineId),
-          eq(orderLines.tenantId, tenantId),
-          isNull(orderLines.deletedAt),
-        ));
     },
 
     async setDeliveredQtysForOrder(orderId, tenantId, deliveredByLineId) {
