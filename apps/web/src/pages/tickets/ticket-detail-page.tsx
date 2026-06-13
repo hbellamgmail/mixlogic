@@ -72,14 +72,10 @@ export function TicketDetailPage() {
   const {
     ticket,
     timeline,
-    extras,
-    ticketAdditives,
     isLoading,
     error,
     cancelTicket,
     voidTicket,
-    removeExtra,
-    removeAdditive,
     transitionTicket,
     markReturnedTicket,
     markRejectedTicket,
@@ -198,24 +194,6 @@ export function TicketDetailPage() {
       toast.success(`Ticket advanced to ${capitalize(toStatus)}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Transition failed.");
-    }
-  }
-
-  async function handleRemoveExtra(ticketExtraId: string) {
-    try {
-      await removeExtra(ticketExtraId);
-      toast.success("Extra removed.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to remove extra.");
-    }
-  }
-
-  async function handleRemoveAdditive(ticketAdditiveId: string) {
-    try {
-      await removeAdditive(ticketAdditiveId);
-      toast.success("Additive removed.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to remove additive.");
     }
   }
 
@@ -410,10 +388,6 @@ export function TicketDetailPage() {
           <TabsContent value="commercial">
             <TicketCommercialTab
               ticket={ticket}
-              extras={extras as { id: string; extraId: string; quantity: number; unitPrice: number; amount: number; waived: boolean }[]}
-              ticketAdditives={ticketAdditives as { id: string; additiveId: string; dosage: number; dosageUom: string; notes: string | null }[]}
-              onRemoveExtra={handleRemoveExtra}
-              onRemoveAdditive={handleRemoveAdditive}
             />
           </TabsContent>
 

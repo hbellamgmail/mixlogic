@@ -1,4 +1,4 @@
-import type { Order, Plant, Ticket, TicketAdditive, TicketExtra, TicketLine, Truck } from "@dcop/types";
+import type { Order, Plant, Ticket, TicketLine, Truck } from "@dcop/types";
 import { getEffectiveTicketOutcomeType, getEffectiveTicketResponsibility } from "@dcop/types";
 
 export interface ListOptions {
@@ -6,7 +6,7 @@ export interface ListOptions {
   limit?: number;
 }
 
-import { orders, plants, ticketAdditives, ticketExtras, ticketLines, tickets, trucks } from "../schema";
+import { orders, plants, ticketLines, tickets, trucks } from "../schema";
 
 export function mapTruck(row: typeof trucks.$inferSelect): Truck {
   return {
@@ -110,8 +110,8 @@ export function mapOrder(row: typeof orders.$inferSelect): Order {
     customerId: row.customerId,
     projectId: row.projectId,
     plantId: row.plantId,
-    quantityOrdered: row.quantityOrdered,
-    quantityDelivered: row.quantityDelivered,
+    quantityOrdered: Number(row.quantityOrdered),
+    quantityDelivered: Number(row.quantityDelivered),
     quantityUnit: row.quantityUnit as Order["quantityUnit"],
     loadSize: row.loadSize,
     loadSpacingMin: row.loadSpacingMin,
@@ -166,13 +166,13 @@ export function mapTicket(row: typeof tickets.$inferSelect): Ticket {
     plantMixId: row.plantMixId ?? null,
     loadNumber: row.loadNumber,
     totalLoads: row.totalLoads,
-    quantityYd: row.quantityYd,
-    quantityOrdered: row.quantityOrdered,
-    quantityBatched: row.quantityBatched,
-    quantityDischarged: row.quantityDischarged,
-    quantityReturned: row.quantityReturned,
-    fulfilledQuantityYd: row.fulfilledQuantityYd,
-    cumulativeDelivered: row.cumulativeDelivered,
+    quantityYd: Number(row.quantityYd),
+    quantityOrdered: row.quantityOrdered != null ? Number(row.quantityOrdered) : null,
+    quantityBatched: row.quantityBatched != null ? Number(row.quantityBatched) : null,
+    quantityDischarged: row.quantityDischarged != null ? Number(row.quantityDischarged) : null,
+    quantityReturned: row.quantityReturned != null ? Number(row.quantityReturned) : null,
+    fulfilledQuantityYd: row.fulfilledQuantityYd != null ? Number(row.fulfilledQuantityYd) : null,
+    cumulativeDelivered: row.cumulativeDelivered != null ? Number(row.cumulativeDelivered) : null,
     quantityUnit: (row.quantityUnit ?? "yd") as Ticket["quantityUnit"],
     status: row.status as Ticket["status"],
     billingStatus: (row.billingStatus ?? "unbilled") as Ticket["billingStatus"],
@@ -259,6 +259,8 @@ export function mapTicketLine(row: typeof ticketLines.$inferSelect): TicketLine 
     dischargedQty: row.dischargedQty != null ? Number(row.dischargedQty) : null,
     returnedQty: row.returnedQty != null ? Number(row.returnedQty) : null,
     billableQty: row.billableQty != null ? Number(row.billableQty) : null,
+    dosage: row.dosage ?? null,
+    dosageUom: row.dosageUom ?? null,
     unit: row.unit,
     unitPrice: row.unitPrice != null ? Number(row.unitPrice) : null,
     amount: row.amount != null ? Number(row.amount) : null,
@@ -268,30 +270,5 @@ export function mapTicketLine(row: typeof ticketLines.$inferSelect): TicketLine 
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,
-  };
-}
-
-export function mapTicketExtra(row: typeof ticketExtras.$inferSelect): TicketExtra {
-  return {
-    id: row.id,
-    ticketId: row.ticketId,
-    extraId: row.extraId,
-    quantity: row.quantity,
-    unitPrice: Number(row.unitPrice),
-    amount: Number(row.amount),
-    waived: row.waived,
-    waivedBy: row.waivedBy,
-    notes: row.notes,
-  };
-}
-
-export function mapTicketAdditive(row: typeof ticketAdditives.$inferSelect): TicketAdditive {
-  return {
-    id: row.id,
-    ticketId: row.ticketId,
-    additiveId: row.additiveId,
-    dosage: row.dosage,
-    dosageUom: row.dosageUom,
-    notes: row.notes,
   };
 }

@@ -2,19 +2,15 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, sql } from "dr
 
 import type {
   Ticket,
-  TicketAdditive,
-  TicketAdditiveCreateInput,
   TicketCreateInput,
-  TicketExtra,
-  TicketExtraCreateInput,
   TicketLine,
   TicketLineCreateInput,
   TicketUpdateInput,
 } from "@dcop/types";
 
 import { requireDatabase, type DatabaseClients } from "../client";
-import { ticketAdditives, ticketExtras, ticketLines, tickets } from "../schema";
-import { mapTicket, mapTicketAdditive, mapTicketExtra, type ListOptions } from "./mappers";
+import { ticketLines, tickets } from "../schema";
+import { mapTicket, type ListOptions } from "./mappers";
 import { insertTicketLineInTx } from "./ticket-line-config";
 
 export interface TicketLineEntry {
@@ -42,14 +38,6 @@ export interface TicketConfigRepository {
   listScheduledByTruck(truckId: string, tenantId: string): Promise<Ticket[]>;
   listByDriverAndDate(tenantId: string, driverId: string, startOfDay: Date, endOfDay: Date): Promise<Ticket[]>;
   ticketCountsByOrderIds(tenantId: string, orderIds: string[]): Promise<Record<string, number>>;
-
-  // Join table operations
-  listExtras(ticketId: string): Promise<TicketExtra[]>;
-  addExtra(id: string, data: TicketExtraCreateInput): Promise<TicketExtra>;
-  removeExtra(ticketExtraId: string): Promise<boolean>;
-  listAdditives(ticketId: string): Promise<TicketAdditive[]>;
-  addAdditive(id: string, data: TicketAdditiveCreateInput): Promise<TicketAdditive>;
-  removeAdditive(ticketAdditiveId: string): Promise<boolean>;
 }
 
 export function createTicketConfigRepository(clients: DatabaseClients): TicketConfigRepository {
@@ -130,8 +118,8 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
           plantMixId: data.plantMixId ?? null,
           loadNumber: data.loadNumber ?? null,
           totalLoads: data.totalLoads ?? null,
-          quantityYd: data.quantityYd,
-          quantityOrdered: data.quantityOrdered ?? null,
+          quantityYd: String(data.quantityYd),
+          quantityOrdered: data.quantityOrdered != null ? String(data.quantityOrdered) : null,
           quantityUnit: data.quantityUnit ?? "yd",
           status: data.status ?? "scheduled",
           billingStatus: data.billingStatus ?? "unbilled",
@@ -182,8 +170,8 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
             plantMixId: data.plantMixId ?? null,
             loadNumber: data.loadNumber ?? null,
             totalLoads: data.totalLoads ?? null,
-            quantityYd: data.quantityYd,
-            quantityOrdered: data.quantityOrdered ?? null,
+            quantityYd: String(data.quantityYd),
+            quantityOrdered: data.quantityOrdered != null ? String(data.quantityOrdered) : null,
             quantityUnit: data.quantityUnit ?? "yd",
             status: data.status ?? "scheduled",
             billingStatus: data.billingStatus ?? "unbilled",
@@ -228,10 +216,7 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
       const directFields = [
         "externalId", "ticketNumber", "orderId", "customerId", "projectId",
         "plantId", "truckId", "driverId", "mixId", "plantMixId",
-        "loadNumber", "totalLoads", "quantityYd", "quantityOrdered",
-        "quantityBatched", "quantityDischarged", "quantityReturned",
-        "fulfilledQuantityYd",
-        "cumulativeDelivered", "quantityUnit", "status", "billingStatus",
+        "loadNumber", "totalLoads", "quantityUnit", "status", "billingStatus",
         "outcomeType", "responsibility",
         "scheduledTime", "assignedTime", "batchStartTime", "batchEndTime",
         "waterAddedTime", "departPlantTime", "arriveAtSiteTime",
@@ -257,6 +242,16 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
         if ((data as Record<string, unknown>)[field] !== undefined) {
           setData[field] = (data as Record<string, unknown>)[field] ?? null;
         }
+      }
+
+      // Numeric quantity columns — drizzle `numeric` expects string input.
+      const ticketQtyFields = [
+        "quantityYd", "quantityOrdered", "quantityBatched", "quantityDischarged",
+        "quantityReturned", "fulfilledQuantityYd", "cumulativeDelivered",
+      ] as const;
+      for (const field of ticketQtyFields) {
+        const value = (data as Record<string, unknown>)[field];
+        if (value !== undefined) setData[field] = value != null ? String(value) : null;
       }
 
       // JSONB fields
@@ -363,79 +358,6 @@ export function createTicketConfigRepository(clients: DatabaseClients): TicketCo
       const result: Record<string, number> = {};
       for (const row of rows) result[row.orderId] = row.count;
       return result;
-    },
-
-    // -- Join table: Extras --
-    async listExtras(ticketId) {
-      const db = requireDatabase(clients);
-      const rows = await db
-        .select()
-        .from(ticketExtras)
-        .where(eq(ticketExtras.ticketId, ticketId));
-      return rows.map(mapTicketExtra);
-    },
-
-    async addExtra(id, data) {
-      const db = requireDatabase(clients);
-      const [row] = await db
-        .insert(ticketExtras)
-        .values({
-          id,
-          ticketId: data.ticketId,
-          extraId: data.extraId,
-          quantity: data.quantity ?? 1,
-          unitPrice: String(data.unitPrice),
-          amount: String(data.amount),
-          waived: data.waived ?? false,
-          waivedBy: data.waivedBy ?? null,
-          notes: data.notes ?? null,
-        })
-        .returning();
-      return mapTicketExtra(row);
-    },
-
-    async removeExtra(ticketExtraId) {
-      const db = requireDatabase(clients);
-      const [row] = await db
-        .delete(ticketExtras)
-        .where(eq(ticketExtras.id, ticketExtraId))
-        .returning();
-      return !!row;
-    },
-
-    // -- Join table: Additives --
-    async listAdditives(ticketId) {
-      const db = requireDatabase(clients);
-      const rows = await db
-        .select()
-        .from(ticketAdditives)
-        .where(eq(ticketAdditives.ticketId, ticketId));
-      return rows.map(mapTicketAdditive);
-    },
-
-    async addAdditive(id, data) {
-      const db = requireDatabase(clients);
-      const [row] = await db
-        .insert(ticketAdditives)
-        .values({
-          id,
-          ticketId: data.ticketId,
-          additiveId: data.additiveId,
-          dosage: data.dosage,
-          dosageUom: data.dosageUom,
-          notes: data.notes ?? null,
-        })
-        .returning();
-      return mapTicketAdditive(row);
-    },
-
-    async removeAdditive(ticketAdditiveId) {
-      const db = requireDatabase(clients);
-      const [row] = await db
-        .delete(ticketAdditives)
-        .where(eq(ticketAdditives.id, ticketAdditiveId))
-        .returning();
-      return !!row;
     },
   };
 }

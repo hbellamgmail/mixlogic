@@ -339,6 +339,8 @@ export interface TicketLine {
   dischargedQty: number | null;
   returnedQty: number | null;
   billableQty: number | null;
+  dosage: number | null;
+  dosageUom: string | null;
   unit: string;
   unitPrice: number | null;
   amount: number | null;
@@ -1020,31 +1022,6 @@ export interface Order {
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
-}
-
-/* ------------------------------------------------------------------ */
-/*  Ticket join tables                                                 */
-/* ------------------------------------------------------------------ */
-
-export interface TicketExtra {
-  id: string;
-  ticketId: string;
-  extraId: string;
-  quantity: number;
-  unitPrice: number;
-  amount: number;
-  waived: boolean;
-  waivedBy: string | null;
-  notes: string | null;
-}
-
-export interface TicketAdditive {
-  id: string;
-  ticketId: string;
-  additiveId: string;
-  dosage: number;
-  dosageUom: string;
-  notes: string | null;
 }
 
 /* ------------------------------------------------------------------ */

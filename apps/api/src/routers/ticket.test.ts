@@ -141,6 +141,8 @@ function makeTicketLine(overrides: Partial<TicketLine> = {}): TicketLine {
     dischargedQty: null,
     returnedQty: null,
     billableQty: null,
+    dosage: null,
+    dosageUom: null,
     unit: "yd",
     unitPrice: 125,
     amount: null,

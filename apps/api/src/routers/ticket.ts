@@ -4,8 +4,6 @@ import {
   ticketUpdateSchema,
   ticketLineCreateSchema,
   ticketLineUpdateSchema,
-  ticketExtraCreateSchema,
-  ticketAdditiveCreateSchema,
   ticketStatusSchema,
   billingStatusSchema,
   returnReasonSchema,
@@ -1554,78 +1552,6 @@ export const ticketRouter = router({
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.repositories.ticket.softDelete(input.ticketId, ctx.tenantId);
       if (!deleted) throwNotFound("Ticket", input.ticketId);
-      return { success: true };
-    }),
-
-  // -- Ticket Extras --
-
-  listExtras: permissionProcedure("dispatch", "read")
-    .input(z.object({ ticketId: z.string() }))
-    .query(async ({ ctx, input }) => {
-      // Verify ticket belongs to tenant
-      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
-      if (!ticket) throwNotFound("Ticket", input.ticketId);
-      return ctx.repositories.ticket.listExtras(input.ticketId);
-    }),
-
-  addExtra: permissionProcedure("dispatch", "write")
-    .input(ticketExtraCreateSchema)
-    .mutation(async ({ ctx, input }) => {
-      // Validate ticketId belongs to tenant
-      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
-      if (!ticket) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Ticket ${input.ticketId} not found.` });
-      }
-      // Validate extraId FK
-      const extra = await ctx.repositories.extra.getById(input.extraId, ctx.tenantId);
-      if (!extra) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Extra ${input.extraId} not found.` });
-      }
-      const id = generateId("txe");
-      return ctx.repositories.ticket.addExtra(id, input);
-    }),
-
-  removeExtra: permissionProcedure("dispatch", "write")
-    .input(z.object({ ticketExtraId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      const removed = await ctx.repositories.ticket.removeExtra(input.ticketExtraId);
-      if (!removed) throwNotFound("TicketExtra", input.ticketExtraId);
-      return { success: true };
-    }),
-
-  // -- Ticket Additives --
-
-  listAdditives: permissionProcedure("dispatch", "read")
-    .input(z.object({ ticketId: z.string() }))
-    .query(async ({ ctx, input }) => {
-      // Verify ticket belongs to tenant
-      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
-      if (!ticket) throwNotFound("Ticket", input.ticketId);
-      return ctx.repositories.ticket.listAdditives(input.ticketId);
-    }),
-
-  addAdditive: permissionProcedure("dispatch", "write")
-    .input(ticketAdditiveCreateSchema)
-    .mutation(async ({ ctx, input }) => {
-      // Validate ticketId belongs to tenant
-      const ticket = await ctx.repositories.ticket.getById(input.ticketId, ctx.tenantId);
-      if (!ticket) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Ticket ${input.ticketId} not found.` });
-      }
-      // Validate additiveId FK
-      const additive = await ctx.repositories.additive.getById(input.additiveId, ctx.tenantId);
-      if (!additive) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Additive ${input.additiveId} not found.` });
-      }
-      const id = generateId("txa");
-      return ctx.repositories.ticket.addAdditive(id, input);
-    }),
-
-  removeAdditive: permissionProcedure("dispatch", "write")
-    .input(z.object({ ticketAdditiveId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      const removed = await ctx.repositories.ticket.removeAdditive(input.ticketAdditiveId);
-      if (!removed) throwNotFound("TicketAdditive", input.ticketAdditiveId);
       return { success: true };
     }),
 });

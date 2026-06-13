@@ -122,6 +122,8 @@ export const ticketLineCreateSchema = z.object({
   dischargedQty: z.number().min(0).nullable().optional(),
   returnedQty: z.number().min(0).nullable().optional(),
   billableQty: z.number().min(0).nullable().optional(),
+  dosage: z.number().min(0).nullable().optional(),
+  dosageUom: z.string().min(1).max(20).nullable().optional(),
   unit: z.string().min(1).max(20),
   unitPrice: z.number().min(0).nullable().optional(),
   amount: z.number().min(0).nullable().optional(),
@@ -136,6 +138,8 @@ export const ticketLineUpdateSchema = z.object({
   dischargedQty: z.number().min(0).nullable().optional(),
   returnedQty: z.number().min(0).nullable().optional(),
   billableQty: z.number().min(0).nullable().optional(),
+  dosage: z.number().min(0).nullable().optional(),
+  dosageUom: z.string().min(1).max(20).nullable().optional(),
   unitPrice: z.number().min(0).nullable().optional(),
   amount: z.number().min(0).nullable().optional(),
   waived: z.boolean().optional(),
@@ -218,25 +222,6 @@ export const ticketUpdateSchema = z.object({
   overtimeSurcharge: z.number().nullable().optional(),
 });
 
-export const ticketExtraCreateSchema = z.object({
-  ticketId: z.string().min(1),
-  extraId: z.string().min(1),
-  quantity: z.number().min(0).default(1),
-  unitPrice: z.number().min(0),
-  amount: z.number().min(0),
-  waived: z.boolean().default(false),
-  waivedBy: z.string().nullable().optional(),
-  notes: z.string().max(2000).nullable().optional(),
-});
-
-export const ticketAdditiveCreateSchema = z.object({
-  ticketId: z.string().min(1),
-  additiveId: z.string().min(1),
-  dosage: z.number().min(0),
-  dosageUom: z.string().min(1).max(20),
-  notes: z.string().max(2000).nullable().optional(),
-});
-
 /**
  * Allowed ticket status transitions — purely physical flow, no cancel.
  * Cancellation is an outcome, not a status transition.
@@ -294,7 +279,5 @@ export const ticketTransitionSchema = z.object({
 export type TicketCreateInput = z.input<typeof ticketCreateSchema>;
 export type TicketUpdateInput = z.infer<typeof ticketUpdateSchema>;
 export type TicketTransitionInput = z.infer<typeof ticketTransitionSchema>;
-export type TicketExtraCreateInput = z.infer<typeof ticketExtraCreateSchema>;
-export type TicketAdditiveCreateInput = z.infer<typeof ticketAdditiveCreateSchema>;
 export type TicketLineCreateInput = z.input<typeof ticketLineCreateSchema>;
 export type TicketLineUpdateInput = z.infer<typeof ticketLineUpdateSchema>;

@@ -622,7 +622,7 @@ async function seedDemoTenant(clients: DatabaseClients, now = new Date()) {
       plantId: ticket.plantId,
       truckId: ticket.truckId,
       mixId: ticket.mixId,
-      quantityYd: ticket.quantityYd,
+      quantityYd: String(ticket.quantityYd),
       status: ticket.status,
       scheduledTime: ticket.scheduledTime,
       batchStartTime: ticket.batchStartTime,
