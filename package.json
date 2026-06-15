@@ -14,6 +14,7 @@
     "db:down": "docker compose down",
     "db:migrate": "DATABASE_URL=${DATABASE_URL:-postgresql://dcop:dcop@127.0.0.1:5432/dcop} pnpm --filter @dcop/db migrate",
     "db:seed": "DATABASE_URL=${DATABASE_URL:-postgresql://dcop:dcop@127.0.0.1:5432/dcop} pnpm --filter @dcop/db seed",
+    "db:seed:prod": "DATABASE_URL=${DATABASE_URL:-postgresql://dcop:dcop@127.0.0.1:5432/dcop} pnpm --filter @dcop/db seed:prod",
     "db:reset": "docker compose down -v && docker compose up -d postgres && pnpm db:migrate && pnpm db:seed",
     "test": "pnpm test:unit",
     "test:unit": "node --import tsx --test \"apps/**/*.test.ts\" \"packages/types/**/*.test.ts\" \"packages/shared/**/*.test.ts\"",

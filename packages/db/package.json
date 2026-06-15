@@ -24,6 +24,7 @@
     "build": "tsup src/index.ts --format esm --dts --clean --sourcemap",
     "migrate": "node --import tsx src/scripts/migrate.ts",
     "seed": "node --import tsx src/scripts/seed.ts",
+    "seed:prod": "node --import tsx src/scripts/seed-prod-tenant.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   }
 }
