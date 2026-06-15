@@ -51,7 +51,6 @@ git log --since="2 days ago" --merges --format="%h %s"
 Read the commit messages carefully. Understand the intent of each change. If a commit says "implement ticket fulfillment flow", you need to understand what ticket fulfillment MEANS in the ready-mix domain before reviewing the code.
 
 Cross-reference with:
-- `docs/ticket-lifecycle-v1.md` for the ticket state model and status transitions
 - `packages/types/src/entities.ts` for the canonical entity types
 - `packages/copilot/src/default-rules.ts` for operational thresholds
 

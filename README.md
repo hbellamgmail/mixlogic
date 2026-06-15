@@ -7,8 +7,6 @@ and accounting systems, normalizes them into one live operating model, and layer
 deterministic rules plus asynchronous LLM reasoning on top — surfaced to dispatchers
 as an exception-first board with an approve/edit/dismiss copilot.
 
-> Taking over this codebase? Read **[HANDOVER.md](./HANDOVER.md)** first.
-
 ---
 
 ## Quick start (local demo — no auth, no cloud accounts)
@@ -57,7 +55,7 @@ apps/
   api/      Hono + tRPC + WebSocket. Serves the web app, runs the synchronous
             copilot rules layer, reads Postgres. One router per entity.
   worker/   Per-tenant adapter manager. Polls/receives external-system updates,
-            writes live state. (Intentionally thin today — see HANDOVER.)
+            writes live state. (Intentionally thin today.)
   web/      Vite + React. Dispatcher, plant, GM, admin, and customer views.
 
 packages/
@@ -69,7 +67,6 @@ packages/
 ```
 
 Dependency direction is one-way: `types` → `db`/`shared`/`adapters` → `copilot` → apps.
-See [docs/](./docs) for the spec, ERD, and design notes.
 
 ---
 
@@ -87,8 +84,7 @@ Auth has two modes, switched by `NODE_ENV`:
 
 A new owner who doesn't want WorkOS can run and demo indefinitely in dev mode, and swap
 the provider later — the auth seam is small and isolated (`apps/api/src/lib/workos.ts`,
-the `/auth/*` routes, and one block in `apps/api/src/context.ts`). Details in
-[HANDOVER.md](./HANDOVER.md).
+the `/auth/*` routes, and one block in `apps/api/src/context.ts`).
 
 ---
 
@@ -130,12 +126,8 @@ Copilot decision logic is developed harness-first:
 - fixtures and expected outcomes live in `packages/copilot/src/scenarios.ts`
 - `pnpm harness` runs the deterministic scenario evals
 
-See [docs/harness-engineering.md](./docs/harness-engineering.md) for the operating model.
-
 ---
 
-## Docs
+## Repository conventions
 
-- **[HANDOVER.md](./HANDOVER.md)** — start here if you're taking over the project
-- [docs/](./docs) — product spec, ERD (`erd.dbml`), adapter & SST design, lifecycle notes
-- [AGENTS.md](./AGENTS.md) — repository conventions and the project-local skill set
+See [AGENTS.md](./AGENTS.md) for repository conventions and the project-local skill set.

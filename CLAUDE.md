@@ -6,12 +6,6 @@ This repository uses a deliberately small, project-local skill set.
 
 `dcop` is ReadyMix Copilot: an AI-native dispatch intelligence platform for ready-mix concrete operations. The product sits on top of dispatch, batch, GPS, CRM, QC, and accounting systems, normalizes them into a unified model, and applies deterministic rules plus asynchronous LLM reasoning.
 
-Primary references:
-- `docs/readymix-copilot-spec.docx`
-- `docs/adapter-design.ts`
-- `docs/api-server-explained.ts`
-- `docs/sst-config.ts`
-
 ## Enabled Skills
 
 Use only these project-local skills unless the user explicitly asks for others:

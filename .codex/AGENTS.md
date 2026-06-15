@@ -10,13 +10,7 @@ Codex should use the root `AGENTS.md` as the primary project instruction file.
 
 ## Project Anchors
 
-Prefer the local ReadyMix Copilot references before reaching for generic patterns:
-- `docs/readymix-copilot-spec.docx`
-- `docs/adapter-design.ts`
-- `docs/api-server-explained.ts`
-- `docs/sst-config.ts`
-
-For most product or systems tasks, start with `readymix-copilot-domain`.
+For most product or systems tasks, start with the `readymix-copilot-domain` skill and prefer the code over generic patterns.
 
 ## Harness Reminder
 

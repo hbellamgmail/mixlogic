@@ -4,13 +4,7 @@
 
 `dcop` is the ReadyMix Copilot project: an AI-native dispatch intelligence layer for ready-mix concrete operators.
 
-Primary local references:
-- `docs/readymix-copilot-spec.docx`
-- `docs/adapter-design.ts`
-- `docs/api-server-explained.ts`
-- `docs/sst-config.ts`
-
-Prefer those docs over generic assumptions when reasoning about product behavior, runtime boundaries, or roadmap sequencing.
+Prefer the code and these instructions over generic assumptions when reasoning about product behavior, runtime boundaries, or roadmap sequencing.
 
 ## Skills
 
