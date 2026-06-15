@@ -4,8 +4,18 @@
 // ============================================================
 //
 // This document defines dcop's authorization architecture.
-// It is a reference spec — not executable code. When we build
-// the auth system, this is the blueprint.
+// It is a reference spec — not executable code. It was the original
+// blueprint; the system has since been built.
+//
+// ⚠️  STATUS: IMPLEMENTED — historical design snapshot, NOT the source of truth.
+//     The live RBAC model lives in:
+//       - packages/types/src/rbac.ts    (Resource/Action unions, zod schemas)
+//       - packages/shared/src/rbac.ts   (PRESET_ROLES, canAccess)
+//     Known deltas from this spec:
+//       - The `driver_pii` resource was removed and never shipped — driver PII
+//         is currently gated by `drivers`. Ignore every driver_pii row below.
+//       - Destructive deletes require the `delete` action across all entities
+//         (the API enforces permissionProcedure(resource, "delete")).
 //
 // Design principles:
 //   1. Multiple roles per user (no one-role-per-user limitation)
