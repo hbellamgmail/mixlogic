@@ -138,6 +138,10 @@ Ordered roughly by impact:
    points at a stub Calendly link. Swap before any real marketing traffic.
 5. **Several stale branches** — a few unmerged `codex/*` and `fix/*` branches remain
    locally and on origin; prune once you've confirmed they're not needed.
+6. **Repository-layer test coverage** — the tRPC routers now have permission/guard tests,
+   but the ~25 DB repositories still lack integration tests. The pattern exists
+   (`packages/db/src/repositories/price-rules.test.ts`); a focused repo-test pass is a good
+   next step (CI already runs `pnpm test:db` against Postgres).
 
 ---
 
