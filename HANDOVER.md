@@ -51,7 +51,7 @@ change as permissions shrink:
 
 | Email | User | Role | Effective permissions |
 |-------|------|------|----------------------|
-| `admin@demo.dcop.dev` | Maria Santos | Owner | 15 resources (everything) |
+| `admin@demo.dcop.dev` | Maria Santos | Owner | 14 resources (everything) |
 | `dispatch@demo.dcop.dev` | Jake Morrison | Dispatcher | 12 resources |
 | `plant@demo.dcop.dev` | Ray Chen | Plant Manager | scoped to a plant |
 | `driver@demo.dcop.dev` | Carlos Rivera | Driver | 3 resources (read-only) |
@@ -96,11 +96,11 @@ Be calibrated about where the maturity is.
 
 **Production-quality (real logic, tested):**
 - Web UI — ~30 feature pages, design system, the landing page
-- API — 24 tRPC routers, ticket state machine, order→ticket→billing sync, pricing engine
+- API — ~20 tRPC routers (one per domain entity), ticket state machine, order→ticket→billing sync, pricing engine
 - RBAC — roles, permissions, plant scoping, audit logging
 - Multi-tenancy + platform admin (cross-tenant)
 - Copilot rules engine + scenario eval harness (`pnpm harness`)
-- Database — 41 migrations, 30+ repositories, seed data
+- Database — 40+ migrations, 30+ repositories, seed data
 
 **Thin / early (know this before you rely on it):**
 - **`apps/worker` + `packages/adapters`** — the ingestion layer is a skeleton (a stub
@@ -115,13 +115,12 @@ Be calibrated about where the maturity is.
 ## 5. Tests
 
 ```bash
-pnpm test       # 140 unit tests — no database needed (safe on any fresh clone)
-pnpm test:db    # 20 repository tests — requires `pnpm db:up` first
+pnpm test       # unit tests (routers, schemas, RBAC) — no database needed
+pnpm test:db    # repository integration tests — requires `pnpm db:up` first
 ```
 
-Note: **CI does not run the tests yet** — it only runs typecheck, build, and the copilot
-harness (`.github/workflows/ci.yml`). Adding `pnpm test` (and a Postgres service for
-`test:db`) to CI is a high-value, low-risk next step.
+**CI runs both** — `.github/workflows/ci.yml` has a `test` job that runs `pnpm test` plus
+`pnpm test:db` against a Postgres service, alongside the typecheck / build / harness job.
 
 ---
 
@@ -130,15 +129,14 @@ harness (`.github/workflows/ci.yml`). Adding `pnpm test` (and a Postgres service
 Ordered roughly by impact:
 
 1. **Worker/adapter layer is a skeleton** (see §4) — the main build-out ahead.
-2. **CI runs no tests** — wire `pnpm test` into `.github/workflows/ci.yml`.
-3. **59 Dependabot alerts** on GitHub (15 high) — dependency updates are queued as
+2. **59 Dependabot alerts** on GitHub (15 high) — dependency updates are queued as
    Dependabot PRs but unmerged. Triage them.
-4. **`pnpm design:check` fails** — ~38 design-token violations remain in app components
+3. **`pnpm design:check` fails** — ~38 design-token violations remain in app components
    (arbitrary `text-[10px]` sizes, `bg-black/80` overlays). The landing page is clean (0).
    Not in CI, so it's advisory today.
-5. **`DEMO_URL` is a placeholder** — `apps/web/src/pages/landing/components/landing-header.tsx`
+4. **`DEMO_URL` is a placeholder** — `apps/web/src/pages/landing/components/landing-header.tsx`
    points at a stub Calendly link. Swap before any real marketing traffic.
-6. **Several stale branches** — a few unmerged `codex/*` and `fix/*` branches remain
+5. **Several stale branches** — a few unmerged `codex/*` and `fix/*` branches remain
    locally and on origin; prune once you've confirmed they're not needed.
 
 ---
@@ -158,3 +156,19 @@ Done in the handoff pass: removed the dead mock-data layer and obsolete logo ass
 stopped tracking the generated `sst-env.d.ts`, pruned stale worktrees and merged
 branches, added real `pnpm test` / `test:db` scripts, and rewrote the README + this doc.
 The repo typechecks, builds, and passes unit + DB tests as handed over.
+
+---
+
+## 9. Intentional placeholders & naming conventions
+
+Surfaces that are **deliberately** incomplete (not bugs):
+- **Connectors page** (`/connectors`) renders a "coming soon" placeholder.
+- **Billing self-serve** — the "Manage Subscription" button is disabled (contact-support
+  copy); Stripe wiring exists but self-serve plan changes are deferred.
+- **Platform admin** — the "Users" and "Audit" nav items are gated with a "Soon" badge.
+
+Naming that looks odd but is intentional and consistent end-to-end:
+- The **`drivers`** RBAC resource powers the **Workforce** page (all workers — drivers,
+  mechanics, yard — not only truck drivers).
+- **Extras** ride the **`pricing`** resource (commercial fees); **additives** ride the
+  **`materials`** resource (batch admixtures). See the inline note in `apps/web/src/App.tsx`.

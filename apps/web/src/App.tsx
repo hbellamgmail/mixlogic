@@ -76,6 +76,7 @@ export function App() {
       {/* Configuration */}
       <Route path="/plants" element={<RequirePermission resource="plant_ops" action="read" redirect><PlantsPage /></RequirePermission>} />
       <Route path="/fleet" element={<RequirePermission resource="fleet" action="read" redirect><FleetPage /></RequirePermission>} />
+      {/* 'drivers' resource powers Workforce — all workers (drivers, mechanics, yard), not just truck drivers. */}
       <Route path="/workforce" element={<RequirePermission resource="drivers" action="read" redirect><WorkforcePage /></RequirePermission>} />
       <Route path="/mix-designs" element={<RequirePermission resource="mix_designs" action="read" redirect><MixDesignsPage /></RequirePermission>} />
       <Route path="/mix-designs/:id" element={<RequirePermission resource="mix_designs" action="read" redirect><MixDetailPage /></RequirePermission>} />

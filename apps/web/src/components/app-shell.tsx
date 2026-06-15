@@ -316,7 +316,7 @@ export function AppShell({ children, flush }: AppShellProps) {
     parentLabel = "Projects";
     parentTo = "/projects";
   }
-  const notificationCount = 3; // placeholder
+  const notificationCount = 0; // TODO: wire to a real notifications source (no backend yet)
 
   return (
     <div className="app-shell flex bg-background text-foreground">
