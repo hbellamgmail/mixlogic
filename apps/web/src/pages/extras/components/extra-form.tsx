@@ -159,7 +159,7 @@ export function ExtraForm({ extra, onSubmit, onCancel, isSubmitting }: ExtraForm
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit as any)} className="flex flex-1 flex-col overflow-hidden">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="flex flex-1 flex-col overflow-hidden">
       <div className="flex-1 space-y-6 overflow-y-auto px-6 py-4">
         {/* Identity */}
         <div className="space-y-4">

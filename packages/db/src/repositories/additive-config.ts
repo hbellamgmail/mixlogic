@@ -6,6 +6,9 @@ import { requireDatabase, type DatabaseClients } from "../client";
 import { additives } from "../schema";
 import type { ListOptions } from "./mappers";
 import { retireUnifiedPricesByProduct, syncAdditiveBasePrice } from "./price-sync";
+import { createLogger } from "@dcop/shared";
+
+const logger = createLogger("additive-config");
 
 function mapAdditive(row: typeof additives.$inferSelect): Additive {
   return {
@@ -141,7 +144,7 @@ export function createAdditiveConfigRepository(clients: DatabaseClients): Additi
       try {
         await syncAdditiveBasePrice(db, tenantId, id, data.pricePerUnit);
       } catch (err) {
-        console.warn("Price sync failed for additive create:", err);
+        logger.warn("Price sync failed for additive create:", err);
       }
       return mapAdditive(row);
     },
@@ -172,7 +175,7 @@ export function createAdditiveConfigRepository(clients: DatabaseClients): Additi
         try {
           await syncAdditiveBasePrice(db, tenantId, additiveId, data.pricePerUnit);
         } catch (err) {
-          console.warn("Price sync failed for additive update:", err);
+          logger.warn("Price sync failed for additive update:", err);
         }
       }
       return mapAdditive(row);
@@ -189,7 +192,7 @@ export function createAdditiveConfigRepository(clients: DatabaseClients): Additi
         try {
           await retireUnifiedPricesByProduct(db, tenantId, "additive", additiveId);
         } catch (err) {
-          console.warn("Price cleanup failed for additive delete:", err);
+          logger.warn("Price cleanup failed for additive delete:", err);
         }
       }
       return !!row;

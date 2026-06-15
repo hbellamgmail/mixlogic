@@ -14,6 +14,9 @@ import { projects } from "../schema";
 import type { ListOptions } from "./mappers";
 import { retireUnifiedPricesByScope } from "./price-sync";
 import { insertProjectLineInTx, syncLineToPricesInTx } from "./project-line-config";
+import { createLogger } from "@dcop/shared";
+
+const logger = createLogger("project-config");
 
 /** Pre-generated IDs paired with each line input for the create-with-lines flow. */
 export type ProjectLineEntry = {
@@ -317,7 +320,7 @@ export function createProjectConfigRepository(clients: DatabaseClients): Project
         try {
           await retireUnifiedPricesByScope(db, tenantId, "project", projectId);
         } catch (err) {
-          console.warn("Price cleanup failed for project delete:", err);
+          logger.warn("Price cleanup failed for project delete:", err);
         }
       }
       return !!row;

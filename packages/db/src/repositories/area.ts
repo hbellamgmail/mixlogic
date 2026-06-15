@@ -6,6 +6,9 @@ import { requireDatabase, type DatabaseClients } from "../client";
 import { areas } from "../schema";
 import type { ListOptions } from "./mappers";
 import { retireUnifiedPricesByScope } from "./price-sync";
+import { createLogger } from "@dcop/shared";
+
+const logger = createLogger("area-config");
 
 function mapArea(row: typeof areas.$inferSelect): Area {
   return {
@@ -94,7 +97,7 @@ export function createAreaRepository(clients: DatabaseClients): AreaRepository {
         try {
           await retireUnifiedPricesByScope(db, tenantId, "area", areaId);
         } catch (err) {
-          console.warn("Price cleanup failed for area delete:", err);
+          logger.warn("Price cleanup failed for area delete:", err);
         }
       }
       return !!row;

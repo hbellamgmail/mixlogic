@@ -6,6 +6,9 @@ import { requireDatabase, type DatabaseClients } from "../client";
 import { customers } from "../schema";
 import type { ListOptions } from "./mappers";
 import { retireUnifiedPricesByScope } from "./price-sync";
+import { createLogger } from "@dcop/shared";
+
+const logger = createLogger("customer-config");
 
 function mapCustomer(row: typeof customers.$inferSelect): Customer {
   return {
@@ -256,7 +259,7 @@ export function createCustomerConfigRepository(clients: DatabaseClients): Custom
         try {
           await retireUnifiedPricesByScope(db, tenantId, "customer", customerId);
         } catch (err) {
-          console.warn("Price cleanup failed for customer delete:", err);
+          logger.warn("Price cleanup failed for customer delete:", err);
         }
       }
       return !!row;

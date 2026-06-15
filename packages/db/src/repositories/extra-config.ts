@@ -6,6 +6,9 @@ import { requireDatabase, type DatabaseClients } from "../client";
 import { extras } from "../schema";
 import type { ListOptions } from "./mappers";
 import { retireUnifiedPricesByProduct, syncExtraBasePrice } from "./price-sync";
+import { createLogger } from "@dcop/shared";
+
+const logger = createLogger("extra-config");
 
 function mapExtra(row: typeof extras.$inferSelect): Extra {
   return {
@@ -149,7 +152,7 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
       try {
         await syncExtraBasePrice(db, tenantId, id, data.calcRate, data.calcMethod, data.calcThreshold ?? null);
       } catch (err) {
-        console.warn("Price sync failed for extra create:", err);
+        logger.warn("Price sync failed for extra create:", err);
       }
       return mapExtra(row);
     },
@@ -189,7 +192,7 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
             row.calcThreshold != null ? Number(row.calcThreshold) : null,
           );
         } catch (err) {
-          console.warn("Price sync failed for extra update:", err);
+          logger.warn("Price sync failed for extra update:", err);
         }
       }
       return mapExtra(row);
@@ -206,7 +209,7 @@ export function createExtraConfigRepository(clients: DatabaseClients): ExtraConf
         try {
           await retireUnifiedPricesByProduct(db, tenantId, "extra", extraId);
         } catch (err) {
-          console.warn("Price cleanup failed for extra delete:", err);
+          logger.warn("Price cleanup failed for extra delete:", err);
         }
       }
       return !!row;

@@ -6,6 +6,9 @@ import { requireDatabase, type DatabaseClients } from "../client";
 import { plants } from "../schema";
 import { mapPlant, type ListOptions } from "./mappers";
 import { retireUnifiedPricesByScope } from "./price-sync";
+import { createLogger } from "@dcop/shared";
+
+const logger = createLogger("plant-config");
 
 export interface PlantConfigRepository {
   getById(plantId: string, tenantId: string): Promise<Plant | null>;
@@ -163,7 +166,7 @@ export function createPlantConfigRepository(clients: DatabaseClients): PlantConf
         try {
           await retireUnifiedPricesByScope(db, tenantId, "plant", plantId);
         } catch (err) {
-          console.warn("Price cleanup failed for plant delete:", err);
+          logger.warn("Price cleanup failed for plant delete:", err);
         }
       }
       return !!row;
