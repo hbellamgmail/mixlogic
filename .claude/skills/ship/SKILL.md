@@ -9,7 +9,7 @@ tools: Bash, Read, Edit, Grep, Glob
 
 Non-interactive release automation for dcop. Runs the full pre-PR checklist in sequence: sync, test, harness, coverage audit, and PR creation.
 
-Pair this skill with `review` for pre-landing code audit and `tdd-workflow` for coverage gaps.
+Pair this skill with `review` for pre-landing code audit.
 
 ## When to Activate
 
