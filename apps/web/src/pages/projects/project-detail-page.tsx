@@ -19,7 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjectDetail } from "@/hooks/use-project-detail";
-import { formatCurrency } from "@/lib/format";
+import { capitalize, formatCurrency } from "@/lib/format";
 import { SoldProductsTab } from "./components/sold-products-tab";
 import { ProjectForm } from "./components/project-form";
 
@@ -29,10 +29,6 @@ const statusBadgeVariant = {
   on_hold: "warning",
   cancelled: "danger",
 } as const;
-
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
-}
 
 function DetailField({ label, value }: { label: string; value: string }) {
   return (

@@ -41,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useFleet } from "@/hooks/use-fleet";
+import { capitalize } from "@/lib/format";
 import { TruckForm } from "./components/truck-form";
 
 const PAGE_SIZE = 50;
@@ -89,10 +90,6 @@ const pmBadgeVariant = {
   overdue: "danger",
   unknown: "secondary",
 } as const;
-
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
-}
 
 function renderComplianceBadge(status: DotComplianceStatus) {
   if (status === "expired") return <Badge variant="danger">Exp</Badge>;

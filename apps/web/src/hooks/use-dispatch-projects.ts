@@ -22,7 +22,7 @@ import type {
   Worker,
 } from "@dcop/types";
 
-import { formatAddress, formatLastUpdate, formatTime } from "@/lib/format";
+import { capitalize, formatAddress, formatLastUpdate, formatTime } from "@/lib/format";
 import {
   getDispatchOrderState,
   getDispatchPipelineSummary,
@@ -982,10 +982,6 @@ export function useDispatchProjects() {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
 
 function describeTruckLocation(
   stage: TicketStage | "idle" | "down",

@@ -11,7 +11,3 @@ export const STATUS_COLORS: Record<string, string> = {
   offline: "#ef4444",     // red-500
   maintenance: "#f59e0b", // amber-500
 };
-
-export function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}

@@ -41,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useWorkers } from "@/hooks/use-workers";
+import { capitalize } from "@/lib/format";
 import { WorkerForm } from "./components/worker-form";
 
 const PAGE_SIZE = 50;
@@ -93,10 +94,6 @@ const cdlLabel = {
   expired: "Expired",
   none: "N/A",
 } as const;
-
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
-}
 
 /* ---- Convert FilterState Sets → sorted arrays for API ---- */
 function toFilterValues<T extends string>(values: Set<string> | undefined): T[] | undefined {

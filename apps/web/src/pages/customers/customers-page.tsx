@@ -5,6 +5,7 @@ import { MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app-shell";
+import { capitalize } from "@/lib/format";
 import { useAuth } from "@/hooks/use-auth";
 import type { FilterDimension, FilterState } from "@/components/faceted-filter";
 import { FilterBar } from "@/components/filter-bar";
@@ -82,10 +83,6 @@ const creditBadgeVariant = {
   hold: "danger",
   pending: "warning",
 } as const;
-
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
-}
 
 /* ---- Convert FilterState Sets → sorted arrays for API ---- */
 function toFilterValues<T extends string>(values: Set<string> | undefined): T[] | undefined {

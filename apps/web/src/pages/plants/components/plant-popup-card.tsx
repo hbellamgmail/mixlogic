@@ -2,7 +2,8 @@ import type { PlantConfigViewModel } from "@dcop/types";
 import { Clock, Factory, Layers, Phone } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { capitalize, statusBadgeVariant } from "../constants";
+import { statusBadgeVariant } from "../constants";
+import { capitalize } from "@/lib/format";
 
 interface PlantPopupCardProps {
   plant: PlantConfigViewModel;

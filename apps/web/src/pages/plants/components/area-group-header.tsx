@@ -10,15 +10,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { capitalize } from "@/lib/format";
 
 const statusBadgeVariant = {
   active: "success",
   inactive: "secondary",
 } as const;
-
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
 
 interface AreaGroupHeaderProps {
   area: AreaConfigViewModel;

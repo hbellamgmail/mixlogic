@@ -47,7 +47,8 @@ import { usePlants } from "@/hooks/use-plants";
 import { AreaForm } from "./components/area-form";
 import { AreaGroupHeader } from "./components/area-group-header";
 import { PlantForm } from "./components/plant-form";
-import { capitalize, statusBadgeVariant } from "./constants";
+import { statusBadgeVariant } from "./constants";
+import { capitalize } from "@/lib/format";
 
 const PlantMapView = lazy(() =>
   import("./components/plant-map-view").then((m) => ({ default: m.PlantMapView })),

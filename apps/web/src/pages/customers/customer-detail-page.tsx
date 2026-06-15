@@ -46,7 +46,7 @@ import { PriceActivationDialog } from "@/pages/pricing/components/price-activati
 import { PricingForm } from "@/pages/pricing/components/pricing-form";
 import { getPricingSubmitError, type PricingSubmitError } from "@/pages/pricing/components/pricing-submit-error";
 import { PricingTable } from "@/pages/pricing/components/pricing-table";
-import { formatCurrency } from "@/lib/format";
+import { capitalize, formatCurrency } from "@/lib/format";
 
 const statusBadgeVariant = {
   active: "success",
@@ -68,10 +68,6 @@ const projectStatusBadgeVariant = {
   on_hold: "warning",
   cancelled: "danger",
 } as const;
-
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
-}
 
 function DetailField({ label, value }: { label: string; value: string }) {
   return (
