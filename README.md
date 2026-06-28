@@ -15,6 +15,7 @@ You need **Node 22+**, **pnpm 10+**, and **Docker** (for local Postgres). You do
 need a WorkOS account, AWS, or any API keys to run the demo.
 
 ```bash
+brew install pnpm # installing pnpm also install with  npm install -g pnpm@latest-11 
 git clone <repo-url> dcop && cd dcop
 cp .env.example .env          # the example is intentionally WorkOS-free
 pnpm install
