@@ -28,4 +28,5 @@ export PATH
   brew install nvm
   nvm install node
 8. Download Docker desktop from docker website and install
-9. 
+9. Install pnpm
+    brew install pnpm # installing pnpm also install with  npm install -g pnpm@latest-11 
